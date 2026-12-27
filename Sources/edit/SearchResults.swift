@@ -11,7 +11,10 @@ struct SearchResults: View {
         .padding(.leading, search.term.isEmpty ? CGFloat(min(symbol.depth, 8)) * 12 : 0)
       Text(symbol.name).strikethrough(symbol.deprecated)
       Spacer()
-      if let context = symbol.container ?? symbol.detail {
+      if search.mode == .workspaceSymbols {
+        if let container = symbol.container { Text(container).foregroundStyle(theme.muted) }
+        Text(search.path(symbol.url)).foregroundStyle(theme.muted).truncationMode(.middle)
+      } else if let context = symbol.container ?? symbol.detail {
         Text(context).foregroundStyle(theme.muted)
       }
       if let line = symbol.target?.selectionRange.start.line, (0..<Int.max).contains(line) {
@@ -36,7 +39,7 @@ struct SearchResults: View {
         if search.results.isEmpty {
           Text(search.searching ? "Searching…" : search.message).padding()
         } else {
-          matches
+          matches.opacity(search.searching ? 0.6 : 1).disabled(search.searching)
           Divider().padding(.vertical, 7)
           HStack {
             Text("↑↓  Navigate")

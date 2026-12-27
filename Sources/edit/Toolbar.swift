@@ -166,7 +166,9 @@ final class ProjectToolbar: NSObject, NSMenuItemValidation, NSToolbarDelegate {
     scope.isHidden = !search.mode.local
     caseButton.isHidden = !search.mode.local
     modeLabel.isHidden = search.mode.local
-    modeLabel.stringValue = "File Symbols"
+    modeLabel.stringValue =
+      search.mode == .workspaceSymbols
+      ? "\(model.languageService.language ?? "Project") symbols" : "File Symbols"
     if searchField.stringValue != search.query { searchField.stringValue = search.query }
     scope.selectedSegment = model.search.mode == .text ? 1 : 0
     if focus {

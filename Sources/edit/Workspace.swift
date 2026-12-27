@@ -679,6 +679,8 @@ extension Workspace: NSMenuItemValidation {
     case #selector(togglePreview): return canPreview
     case #selector(goBack): return location != nil && navigation.next(.back) != nil
     case #selector(goForward): return location != nil && navigation.next(.forward) != nil
+    case #selector(showWorkspaceSymbols):
+      return location != nil && languageService.capabilities.workspaceSymbol
     case #selector(showDocumentSymbols):
       return location != nil && languageService.capabilities.documentSymbol
     case #selector(goToTypeDefinition):
@@ -799,6 +801,7 @@ extension Workspace {
     }
   }
 
+  @objc func showWorkspaceSymbols() { search.showSymbols("#") }
   @objc func showDocumentSymbols() { search.showSymbols("@") }
 
   @objc func goToDefinition() {
@@ -899,6 +902,7 @@ extension Workspace {
     add("Go to Implementation", #selector(goToImplementation), f12, .option)
     add("Go to Type Definition", #selector(goToTypeDefinition), f12, .control)
     add("Go to Symbol in File", #selector(showDocumentSymbols), "o", [.command, .shift])
+    add("Go to Symbol in Project", #selector(showWorkspaceSymbols), "t", .command)
     add("Show Hover", #selector(showHover), "k", [.command, .option])
   }
 }

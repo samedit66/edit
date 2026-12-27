@@ -47,6 +47,13 @@ final class LanguageService {
     try await query { try await $0.signature(offset: offset, version: $1) }
   }
 
+  func workspaceSymbols(_ term: String) async throws -> [LSPSymbol] {
+    try await query { client, _ in try await client.workspaceSymbols(term) }
+  }
+  func resolveSymbol(_ symbol: LSPSymbol) async throws -> DefinitionTarget {
+    try await query { client, _ in try await client.resolveSymbol(symbol) }
+  }
+
   private var symbolCache: [LSPSymbol]?
   func documentSymbols() async throws -> [LSPSymbol] {
     if let symbolCache { return symbolCache }
