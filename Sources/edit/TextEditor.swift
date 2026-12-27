@@ -2,6 +2,7 @@ import AppKit
 import LanguageServer
 
 final class TextEditor: NSTextView {
+  let inlays = InlayHints()
   let highlights = DocumentHighlights()
   lazy var completions = CompletionController(self)
   @objc func showCompletions() { completions.complete() }

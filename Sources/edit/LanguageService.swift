@@ -36,7 +36,45 @@ final class LanguageService {
       refresh()
     }
   }
+  func enabled(_ setting: HintSetting) -> Bool {
+    !registry.preferences.bool(forKey: "hide." + setting.key + "." + (language ?? ""))
+  }
+  func setHint(_ setting: HintSetting, enabled: Bool) {
+    guard let language else { return }
+    registry.preferences.set(!enabled, forKey: "hide." + setting.key + "." + language)
+    editor.inlays.clear(editor)
+    updateHints()
+    refresh()
+  }
+  func resolveHint(_ hint: InlayHint) async throws -> InlayHint {
+    try await query { try await $0.resolveHint(hint, version: $1) }
+  }
+  private func updateHints(scrolling: Bool = false) {
+    guard capabilities.inlayHints else { return }
+    updates.schedule(.hints, after: scrolling ? .milliseconds(110) : .milliseconds(330)) {
+      [weak self] in
+      guard let self, self.enabled(.enabled), !self.editor.hasMarkedText() else { return }
+      let editor = self.editor
+      let visible = editor.characters(in: editor.visibleRect)
+      if scrolling, let cached = editor.inlays.window, visible.location >= cached.location,
+        NSMaxRange(visible) <= NSMaxRange(cached)
+      {
+        return
+      }
+      let index = self.updates.lines(editor.string)
+      let range = index.lines(around: visible, padding: 40)
+      guard let window = index.range(range) else { return }
+      let hints = try await self.query { try await $0.hints(range: range, version: $1) }
+      guard !editor.hasMarkedText() else { return }
+      let types = self.enabled(.types)
+      let params = self.enabled(.parameters)
+      editor.inlays.set(
+        hints.filter { ($0.kind != 1 || types) && ($0.kind != 2 || params) }, index: index,
+        window: window, editor: editor)
+    }
+  }
   func viewportChanged() {
+    if editor.inlays.window != nil { updateHints(scrolling: true) }
     if tokenWindow != nil { updateTokens(scrolling: true) }
   }
   private func updateTokens(scrolling: Bool = false) {
@@ -365,6 +403,7 @@ final class LanguageService {
           if kind == .diagnostics { self.requestProject(session) }
           if self.current === session {
             if kind == .diagnostics { self.refreshDiagnostics() }
+            if kind == .hints { self.updateHints() }
             if kind == .tokens { self.updateTokens() }
           }
         case .diagnostics(let report):
@@ -394,6 +433,7 @@ final class LanguageService {
     version += 1
     refreshDiagnostics()
     updateTokens()
+    updateHints()
     editor.highlights.update(editor)
     enqueue { [client = session.client, version, text = editor.string] in
       await client.open(url: doc.url, language: doc.language, text: text, version: version)
@@ -405,6 +445,7 @@ final class LanguageService {
     if !editing { editor.completions.dismiss(reset: true) }
     editor.refactor.cancel()
     updates.cancel()
+    editor.inlays.clear(editor)
     tokenWindow = nil
     if !editor.semanticTokens.isEmpty {
       editor.semanticTokens = []
@@ -425,6 +466,7 @@ final class LanguageService {
     clear(editing: true)
     refreshDiagnostics()
     updateTokens()
+    updateHints()
     editor.highlights.update(editor)
     refresh()
     debounce = Task { [weak self] in

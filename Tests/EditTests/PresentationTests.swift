@@ -105,3 +105,21 @@ extension ProjectTests {
     await model.languageService.shutdown()
   }
 }
+extension ProjectTests {
+  @MainActor @Test func hintWindow() async throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture("visual")
+    let state = model.editor.inlays
+    for _ in 0..<250 where state.window == nil { try await Task.sleep(for: .milliseconds(15)) }
+    #expect(state.items.map(\.offset) == [5, 8])
+    model.languageService.setHint(.types, enabled: false)
+    for _ in 0..<250 where state.window == nil { try await Task.sleep(for: .milliseconds(15)) }
+    #expect(state.items.map(\.offset) == [8])
+    model.languageService.select(nil)
+    #expect(state.items.isEmpty && state.window == nil)
+    await model.languageService.shutdown()
+  }
+}
