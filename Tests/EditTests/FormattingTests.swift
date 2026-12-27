@@ -173,3 +173,34 @@ extension ProjectTests {
     await model.languageService.shutdown()
   }
 }
+extension ProjectTests {
+  @MainActor @Test func staleFormatting() async throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture("formatSlow")
+    model.editor.formatDocument()
+    try await Task.sleep(for: .milliseconds(260))
+    #expect(model.formattingStatus != nil)
+    model.editor.string = "new draft"
+    model.editor.didChangeText()
+    try await Task.sleep(for: .milliseconds(220))
+    #expect(model.editor.string == "new draft" && model.formattingStatus == nil)
+    model.languageService.select(nil)
+    let registry = try #require(model.formatters)
+    registry.store(
+      CLIFormatter(
+        id: "slow", name: "Sleep", language: "python", executable: "/bin/sleep", arguments: ["5"],
+        selectionArguments: []))
+    model.editor.formatDocument()
+    try await Task.sleep(for: .milliseconds(80))
+    #expect(model.formattingID != nil)
+    registry.choice = "none"
+    model.formatterChanged()
+    try await Task.sleep(for: .milliseconds(80))
+    #expect(model.formattingID == nil && !model.editor.refactor.busy)
+    #expect(model.editor.string == "new draft")
+    await model.languageService.shutdown()
+  }
+}

@@ -37,6 +37,22 @@ extension Workspace {
     else {
       throw RefactorError("Formatter unavailable")
     }
+    let id = UUID()
+    formattingID = id
+    formattingStatus = nil
+    let progress = Task {
+      try await Task.sleep(for: .milliseconds(200))
+      if formattingID == id {
+        formattingStatus = "Formatting with " + provider.name + " · Esc to cancel"
+      }
+    }
+    defer {
+      progress.cancel()
+      if formattingID == id {
+        formattingStatus = nil
+        formattingID = nil
+      }
+    }
     let request = FormattingRequest(
       source: editor.string, file: file.url, project: root,
       selection: selection ? editor.selectedRange() : nil,
@@ -61,7 +77,8 @@ extension Workspace {
     let plan = await Task.detached { TextEditPlan.replacement(from: request.source, to: result) }
       .value
     try Task.checkCancellation()
-    guard provider == formatter, let current = document, current.url == request.file,
+    guard formattingID == id, provider == formatter, settings.options == request.options,
+      let current = document, current.url == request.file,
       request.source.utf8.elementsEqual(editor.string.utf8), revision == languageService.revision,
       canFormat(selection: selection), !selection || request.selection == editor.selectedRange()
     else { throw CancellationError() }

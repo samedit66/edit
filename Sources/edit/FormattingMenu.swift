@@ -14,6 +14,7 @@ extension FormatterRegistry {
 
 extension Workspace {
   func formatterChanged() {
+    if formattingID != nil { editor.refactor.cancel() }
     objectWillChange.send()
   }
 }

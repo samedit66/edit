@@ -390,8 +390,8 @@ struct EditWindow: View {
       } else if model.dirty {
         Button("Save") { model.saveExplicitly() }.foregroundStyle(theme.accent).help("Save (⌘S)")
       }
-      if let message = model.navigationMessage {
-        Text(message).foregroundStyle(theme.muted).lineLimit(1)
+      if let message = model.formattingStatus ?? model.navigationMessage {
+        Text(message).foregroundStyle(theme.muted).lineLimit(1).help(message)
       }
       if model.canSave {
         let errors = model.editor.diagnostics.filter { $0.severity == 1 }.count

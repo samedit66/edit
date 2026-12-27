@@ -24,6 +24,8 @@ private enum DocumentSession {
 final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
   var projectHistory: WorkspaceEditHistory?
   @Published private(set) var navigation = NavigationHistory()
+  @Published var formattingStatus: String?
+  var formattingID: UUID?
   @Published private(set) var navigationMessage: String?
   private var messageTask: Task<Void, Never>?
   private var definitionTask: Task<Void, Never>?
@@ -402,6 +404,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
   }
   func textDidChange(_ notification: Notification) {
     guard canSave else { return }
+    if formattingID != nil { editor.refactor.cancel() }
     editor.highlighting.update(
       editor, syntax: language?.syntax, registry: registry, typing: true)
     if let url = document?.url { search.edited(url) }
