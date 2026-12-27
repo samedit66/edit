@@ -194,7 +194,7 @@ final class ProjectToolbar: NSObject, NSMenuItemValidation, NSToolbarDelegate {
   func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
     menuItem.action != #selector(save) || model.canSave
   }
-  @objc private func save() { _ = model.finish() }
+  @objc private func save() { model.saveExplicitly() }
   @objc private func refresh() { model.refresh() }
   @objc private func moveSidebar() {
     Preferences.shared.set(!left, forKey: "sidebarLeft")
