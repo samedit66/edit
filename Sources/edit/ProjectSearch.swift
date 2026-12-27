@@ -304,14 +304,18 @@ enum SearchResult {
     if lastReferences?.language == language { reset() }
   }
   func edited(_ file: URL) {
+    invalidateReferences(file)
+    if mode == .references { clear() }
+  }
+  func invalidateReferences(_ file: URL) {
     if let lastReferences {
       let url = file.standardizedFileURL
       if lastReferences.origin.standardizedFileURL == url { lastReferences.originChanged = true }
       if lastReferences.originChanged || lastReferences.urls.contains(url) {
         lastReferences.stale = true
+        objectWillChange.send()
       }
     }
-    if mode == .references { clear() }
   }
 
   func references(at offset: Int) {

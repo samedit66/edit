@@ -205,6 +205,13 @@ extension TextEditor {
     let y = below >= h ? point.y + 22 : point.y - 22 - h
     tip.frame = NSRect(x: x, y: y, width: width, height: h)
     tip.configure(text, anchor: point, color: NSColor(diagnosticTheme.result))
+    if let offset = character(at: point), let word = word(at: offset), let layout = layoutManager,
+      let container = textContainer
+    {
+      let glyphs = layout.glyphRange(forCharacterRange: word, actualCharacterRange: nil)
+      let rect = layout.boundingRect(forGlyphRange: glyphs, in: container)
+      tip.sourceRect = rect.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
+    }
     if fix, let index = character(at: point) {
       let button = NSButton(title: "Quick Fix…", target: self, action: #selector(quickFix(_:)))
       button.tag = index
@@ -227,17 +234,20 @@ extension TextEditor: NSPopoverDelegate {
 }
 
 final class DiagnosticTip: NSScrollView {
+  var sourceRect = NSRect.zero
   private var anchor = NSPoint.zero
   var stringValue: String { (documentView as? NSTextView)?.string ?? "" }
 
   func contains(_ point: NSPoint) -> Bool {
-    if frame.contains(point) { return true }
-    // Keep the gap between the hovered glyph and the nearest edge interactive.
+    if frame.contains(point) || sourceRect.contains(point) { return true }
+    // Bridge the full width of the word to the near edge of the popup.
     let edge = anchor.y < frame.minY ? frame.minY : frame.maxY
     let fraction = (point.y - anchor.y) / (edge - anchor.y)
+    let left = sourceRect.isEmpty ? anchor.x : sourceRect.minX
+    let right = sourceRect.isEmpty ? anchor.x : sourceRect.maxX
     return (0...1).contains(fraction)
-      && point.x >= anchor.x + (frame.minX - anchor.x) * fraction - 8
-      && point.x <= anchor.x + (frame.maxX - anchor.x) * fraction + 8
+      && point.x >= left + (frame.minX - left) * fraction - 4
+      && point.x <= right + (frame.maxX - right) * fraction + 4
   }
 
   func configure(_ text: NSAttributedString, anchor: NSPoint, color: NSColor) {

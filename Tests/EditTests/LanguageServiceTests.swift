@@ -163,3 +163,53 @@ extension ProjectTests {
     await service.shutdown()
   }
 }
+extension ProjectTests {
+  @Test(.enabled(if: ProcessInfo.processInfo.environment["EDIT_TEST_TY"] == "1"))
+  @MainActor func realScrollableHover() async throws {
+    _ = NSApplication.shared
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = Workspace(root: root, preferences: UserDefaults(suiteName: root.lastPathComponent)!)
+    let py = root.appendingPathComponent("hover.py")
+    let doc = (1...80).map { "Paragraph \($0) with documentation." }.joined(separator: "\n\n")
+    try Data("class ExampleDocumentation:\n    \"\"\"\(doc)\"\"\"\n\nExampleDocumentation()\n".utf8)
+      .write(to: py)
+    model.open(py)
+    let editor = model.editor
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 680, height: 400), styleMask: [.titled],
+      backing: .buffered, defer: false)
+    let scroll = NSScrollView()
+    window.contentView = scroll
+    editor.setFrameSize(NSSize(width: 680, height: 400))
+    scroll.documentView = editor
+    defer { withExtendedLifetime(window) {} }
+    scroll.layoutSubtreeIfNeeded()
+    try await waitFor { model.languageService.ready }
+    let layout = try #require(editor.layoutManager)
+    layout.ensureLayout(for: try #require(editor.textContainer))
+    let start = editor.anchor(at: 6)
+    editor.trackSymbol(at: start, modifiers: [])
+    try await waitFor { editor.diagnosticTip?.stringValue.contains("Paragraph 80") == true }
+    let tip = try #require(editor.diagnosticTip)
+    let end = editor.anchor(at: 23)
+    editor.trackSymbol(at: end, modifiers: [])
+    for i in 1...8 {
+      let point = NSPoint(x: end.x, y: end.y + CGFloat(i) * 4)
+      editor.trackSymbol(at: point, modifiers: [])
+    }
+    try #require(editor.diagnosticTip === tip)
+    let body = try #require(tip.documentView as? NSTextView)
+    #expect(tip.frame.height <= 220)
+    let target = NSPoint(x: tip.frame.midX, y: tip.frame.midY)
+    #expect(tip.hitTest(target)?.isDescendant(of: tip) == true)
+    body.scrollRangeToVisible(NSRange(location: body.string.utf16.count, length: 0))
+    #expect(tip.contentView.bounds.minY > 0)
+    #expect(editor.diagnosticTip === tip)
+    editor.trackSymbol(at: .zero, modifiers: [])
+    #expect(editor.diagnosticTip == nil)
+    await model.languageService.shutdown()
+  }
+}

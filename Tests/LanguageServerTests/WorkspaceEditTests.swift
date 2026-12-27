@@ -18,3 +18,14 @@ import Testing
   }
   #expect(throws: (any Error).self) { try parse(#"{"changes":{"file://remote/tmp/foo":[]}}"#) }
 }
+@Test func workspaceAnnotations() throws {
+  let payload =
+    #"{"changeAnnotations":{"a":{"label":"Public API","needsConfirmation":true}},"documentChanges":[{"textDocument":{"uri":"file:///tmp/x","version":null},"edits":[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":0}},"newText":"x","annotationId":"a"}]}]}"#
+  let batch = try JSONDecoder().decode(WorkspaceEdit.self, from: Data(payload.utf8))
+  #expect(batch.annotations["a"]?.needsConfirmation == true)
+  let missing = payload.replacingOccurrences(
+    of: "\"annotationId\":\"a\"", with: "\"annotationId\":\"b\"")
+  #expect(throws: (any Error).self) {
+    try JSONDecoder().decode(WorkspaceEdit.self, from: Data(missing.utf8))
+  }
+}

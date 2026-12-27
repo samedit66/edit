@@ -127,3 +127,98 @@ extension ProjectTests {
     await model.languageService.shutdown()
   }
 }
+
+extension ProjectTests {
+  @MainActor @Test func rejectStaleAndExternalEdits() async throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture("rename")
+    let active = try #require(model.document)
+    let edit = try await model.languageService.rename(at: 2, to: "beta")
+    let prepared = try await model.prepareEdits(edit)
+    let outside = root.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
+    try Data("outside".utf8).write(to: outside)
+    defer { try? FileManager.default.removeItem(at: outside) }
+    let link = root.appendingPathComponent("alias")
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: outside)
+    #expect(throws: (any Error).self) { try WorkspaceEdits.checked(outside, root: root) }
+    #expect(throws: (any Error).self) { try WorkspaceEdits.checked(link, root: root) }
+    let payload =
+      #"{"documentChanges":[{"textDocument":{"uri":"\#(active.url.absoluteString)","version":-1},"edits":[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":5}},"newText":"beta"}]}]}"#
+    let stale = try JSONDecoder().decode(WorkspaceEdit.self, from: Data(payload.utf8))
+    #expect(throws: (any Error).self) {
+      try WorkspaceEdits.prepare(
+        stale, root: root, active: active, draft: active.text,
+        revision: model.languageService.revision, registry: model.registry)
+    }
+    model.languageService.select(nil)
+    #expect(throws: (any Error).self) { try model.applyEdits(prepared) }
+    #expect(model.editor.string == "alpha = 2")
+    await model.languageService.shutdown()
+  }
+
+  @MainActor @Test func quickFixHoverButton() async throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture("actions")
+    let editor = model.editor
+    for _ in 0..<100 where editor.diagnostics.isEmpty {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    editor.setFrameSize(NSSize(width: 600, height: 350))
+    editor.layoutManager?.ensureLayout(for: try #require(editor.textContainer))
+    editor.scheduleDiagnostic(at: editor.anchor(at: 0))
+    for _ in 0..<100 where editor.diagnosticTip == nil {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    let tip = try #require(editor.diagnosticTip)
+    let button = try #require(tip.subviews.compactMap { $0 as? NSButton }.first)
+    tip.layoutSubtreeIfNeeded()
+    #expect(button.title == "Quick Fix…")
+    #expect(button.tag == 0)
+    #expect(tip.bounds.contains(button.frame))
+    let point = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: editor)
+    #expect(tip.hitTest(point) === button)
+    await model.languageService.shutdown()
+  }
+}
+extension ProjectTests {
+  @MainActor @Test func undoLargeCodeAction() throws {
+    _ = NSApplication.shared
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = Workspace(root: root, preferences: UserDefaults(suiteName: root.lastPathComponent)!)
+    let original = String(repeating: "header\n", count: 200) + "f(x)\n"
+    try Data(original.utf8).write(to: file)
+    model.open(file)
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled],
+      backing: .buffered, defer: false)
+    let scroll = NSScrollView()
+    window.contentView = scroll
+    let editor = model.editor
+    scroll.documentView = editor
+    let span = (original as NSString).range(of: "f(x)")
+    editor.setSelectedRange(span)
+    let new = original.replacingOccurrences(of: "f(x)", with: "result = f(x)\nresult")
+    let next = NSRange(location: span.location, length: 0)
+    #expect(
+      editor.applyTextChanges(
+        [.init(range: NSRange(location: 0, length: original.utf16.count), text: new)],
+        selection: next))
+    window.undoManager?.undo()
+    #expect(editor.string == original)
+    #expect(editor.selectedRange() == span)
+    window.undoManager?.redo()
+    #expect(editor.string == new)
+    #expect(editor.selectedRange() == next)
+    window.undoManager?.undo()
+    #expect(editor.selectedRange() == span)
+  }
+}

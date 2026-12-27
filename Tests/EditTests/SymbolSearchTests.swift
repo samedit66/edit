@@ -144,6 +144,7 @@ extension ProjectTests {
     try Data("new line\nalpha+alpha".utf8).write(to: other)
     model.search.select(1)
     #expect(model.document?.url != other)
+    #expect(model.search.lastReferences?.stale == true)
     #expect(model.navigation.back.isEmpty)
     #expect(model.navigationMessage?.contains("References changed") == true)
     await model.languageService.shutdown()

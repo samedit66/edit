@@ -152,11 +152,27 @@ extension TextEditor {
   @discardableResult func applyCompletion(_ plan: CompletionEdits) -> Bool {
     applyTextChanges(plan.changes, selection: plan.selection)
   }
+  // AppKit selects the entire replaced range on undo. Some servers replace
+  // most of a file for one small change. Bracket the native text undo so the
+  // selection is restored after the text in both directions.
+  private func rememberSelection(_ range: NSRange, restore: Bool) {
+    undoManager?.registerUndo(withTarget: self) { editor in
+      MainActor.assumeIsolated {
+        editor.rememberSelection(range, restore: !restore)
+        if restore, NSMaxRange(range) <= editor.string.utf16.count {
+          editor.setSelectedRange(range)
+          editor.scrollRangeToVisible(range)
+        }
+      }
+    }
+  }
+
   @discardableResult func applyTextChanges(_ changes: [TextEditPlan.Change], selection: NSRange)
     -> Bool
   {
     guard isEditable, let storage = textStorage else { return false }
     breakUndoCoalescing()
+    rememberSelection(selectedRange(), restore: true)
     guard
       shouldChangeText(
         inRanges: changes.map { NSValue(range: $0.range) },
@@ -169,6 +185,7 @@ extension TextEditor {
     storage.endEditing()
     setSelectedRange(selection)
     didChangeText()
+    rememberSelection(selection, restore: false)
     breakUndoCoalescing()
     scrollRangeToVisible(selection)
     return true

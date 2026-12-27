@@ -418,8 +418,12 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
       && !editor.hasMarkedText()
   }
 
-  func pauseForReview() { saveTask?.cancel() }
+  func pauseForReview() {
+    dialog = true
+    saveTask?.cancel()
+  }
   func resumeAfterReview() {
+    dialog = false
     editor.window?.makeFirstResponder(editor)
     if dirty { save() }
   }
@@ -446,7 +450,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
   }
 
   func save() {
-    guard canSave, dirty, !paused, var file = document else { return }
+    guard canSave, dirty, !paused, !dialog, var file = document else { return }
     do {
       let previous = file
       try file.save(editor.string)
@@ -826,9 +830,14 @@ extension Workspace {
     do {
       let file = try destination(target.url)
       let source = file.url == document?.url ? editor.string : file.text
-      if let expectedHash, expectedHash != source.hashValue {
-        notice("References changed. Run Find All References again.")
-        return false
+      if let expectedHash {
+        let changedOnDisk =
+          file.url == document?.url && (try? Data(contentsOf: file.url)) != file.original
+        if changedOnDisk || expectedHash != source.hashValue {
+          search.invalidateReferences(file.url)
+          notice("References changed. Run Find All References again.")
+          return false
+        }
       }
       guard let range = LineIndex(source).range(target.selectionRange, strict: true),
         Range(range, in: source) != nil
