@@ -118,6 +118,10 @@ extension ProjectTests {
     model.languageService.setHint(.types, enabled: false)
     for _ in 0..<250 where state.window == nil { try await Task.sleep(for: .milliseconds(15)) }
     #expect(state.items.map(\.offset) == [8])
+    model.languageService.semanticEnabled = false
+    let prefs = model.languageService.registry.preferences
+    #expect(prefs.bool(forKey: "hide.types.python") && prefs.bool(forKey: "hideTokens.python"))
+    #expect(!prefs.bool(forKey: "hide.types.elixir"))
     model.languageService.select(nil)
     #expect(state.items.isEmpty && state.window == nil)
     await model.languageService.shutdown()

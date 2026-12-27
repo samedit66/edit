@@ -11,6 +11,29 @@ struct ServerMenu: View {
   var body: some View {
     if let language = service.language {
       let servers = service.servers
+      Toggle(
+        "Semantic Highlighting",
+        isOn: Binding(
+          get: { service.semanticEnabled && service.capabilities.semanticTokens != nil },
+          set: { service.semanticEnabled = $0 })
+      )
+      .disabled(service.capabilities.semanticTokens == nil)
+      .help(
+        service.capabilities.semanticTokens == nil
+          ? "Server does not provide semantic tokens" : "Color symbols by type")
+      Menu("Inlay Hints") {
+        ForEach(HintSetting.allCases, id: \.self) { setting in
+          Toggle(
+            setting.rawValue,
+            isOn: Binding(
+              get: { service.enabled(setting) }, set: { service.setHint(setting, enabled: $0) })
+          )
+          .disabled(setting != .enabled && !service.enabled(.enabled))
+        }
+      }.disabled(!service.capabilities.inlayHints).help(
+        service.capabilities.inlayHints
+          ? "Show types and parameters" : "Server does not provide hints")
+      Divider()
       Picker(
         "Language Server",
         selection: Binding(
