@@ -22,6 +22,7 @@ public actor LSPClient {
   private var stopping = false
   private var initialized = false
   package private(set) var support = ServerCapabilities()
+  var fullTokens: SemanticTokens?
   private var lines: LineIndex?
   private var stopWaiters: [CheckedContinuation<Void, Never>] = []
   private var reader: Task<Void, Never>?
@@ -326,6 +327,7 @@ public actor LSPClient {
   }
 
   public func close() {
+    fullTokens = nil
     if sync.openClose, let doc = document {
       notify("textDocument/didClose", ["textDocument": ["uri": doc.uri]])
     }

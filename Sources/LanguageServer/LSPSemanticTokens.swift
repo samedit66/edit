@@ -10,6 +10,31 @@ package struct SemanticToken: Sendable {
 package struct SemanticTokens: Decodable, Sendable {
   let data: [Int]
   let resultId: String?
+  func applying(_ response: Data) throws -> Self {
+    struct Delta: Decodable {
+      struct Edit: Decodable {
+        let start: Int
+        let deleteCount: Int
+        let data: [Int]?
+      }
+      let edits: [Edit]
+      let resultId: String?
+    }
+    if let full = try? JSONDecoder().decode(Self.self, from: response) { return full }
+    let delta = try JSONDecoder().decode(Delta.self, from: response)
+    var output = [Int]()
+    var previous = 0
+    for edit in delta.edits.sorted(by: { $0.start < $1.start }) {
+      guard edit.start >= previous, edit.start <= data.count, edit.deleteCount >= 0,
+        edit.deleteCount <= data.count - edit.start
+      else { throw LSPError("Invalid semantic token delta") }
+      output += data[previous..<edit.start]
+      output += edit.data ?? []
+      previous = edit.start + edit.deleteCount
+    }
+    output += data[previous...]
+    return Self(data: output, resultId: delta.resultId)
+  }
 
   func decode(legend: SemanticOptions.Legend, source: String, index: LineIndex) throws
     -> [SemanticToken]
@@ -57,7 +82,7 @@ package struct SemanticTokens: Decodable, Sendable {
 extension LSPClient {
   static var semanticCapabilities: [String: Any] {
     [
-      "requests": ["full": true, "range": true],
+      "requests": ["full": ["delta": true], "range": true],
       "tokenTypes":
         "namespace type class enum interface struct typeParameter parameter variable property enumMember event function method macro keyword modifier comment string number regexp operator decorator"
         .split(separator: " ").map(String.init),
@@ -77,10 +102,26 @@ extension LSPClient {
     if let range {
       extra["range"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(range))
     }
+    if range == nil, options.delta, let old = fullTokens, let id = old.resultId {
+      do {
+        let changes = try await query(
+          "textDocument/semanticTokens/full/delta", version: version, timeout: .seconds(6),
+          extra: ["previousResultId": id])
+        let updated = try old.applying(changes)
+        let tokens = try updated.decode(legend: options.legend, source: doc.text, index: index)
+        fullTokens = updated
+        return tokens
+      } catch is CancellationError { throw CancellationError() } catch {
+        try Task.checkCancellation()
+        fullTokens = nil
+      }
+    }
     let method = range == nil ? "full" : "range"
     let data = try await query(
       "textDocument/semanticTokens/" + method, version: version, timeout: .seconds(8), extra: extra)
-    guard let stream = try JSONDecoder().decode(SemanticTokens?.self, from: data) else { return [] }
-    return try stream.decode(legend: options.legend, source: doc.text, index: index)
+    let stream = try JSONDecoder().decode(SemanticTokens?.self, from: data)
+    let tokens = try stream?.decode(legend: options.legend, source: doc.text, index: index) ?? []
+    if range == nil && options.delta { fullTokens = stream }
+    return tokens
   }
 }

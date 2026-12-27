@@ -56,3 +56,30 @@ import Testing
     #expect(throws: LSPError.self) { try decode(data) }
   }
 }
+@Test func tokenDelta() async throws {
+  let old = SemanticTokens(data: [0, 0, 1, 1, 0], resultId: "one")
+  let next = try old.applying(
+    Data(
+      #"{"resultId":"two","edits":[{"start":3,"deleteCount":1,"data":[0]},{"start":2,"deleteCount":1,"data":[2]}]}"#
+        .utf8))
+  #expect(next.data == [0, 0, 2, 0, 0])
+  let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: root) }
+  let client = LSPClient()
+  let script = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    .deletingLastPathComponent().appendingPathComponent("Fixtures/server.py")
+  _ = try await client.start(
+    executable: URL(fileURLWithPath: "/usr/bin/python3"), arguments: [script.path, "visual"],
+    root: root)
+  await client.open(
+    url: root.appendingPathComponent("doc.py"), language: "python", text: "test", version: 1)
+  let index = LineIndex("test")
+  for range in [nil, index.lines(around: .init(location: 0, length: 1), padding: 0), nil] {
+    let result = try await client.semanticTokens(version: 1, range: range, index: index)
+    #expect(result.first?.type == (range == nil ? "class" : "parameter"))
+  }
+  await client.stop()
+  let events = try String(contentsOf: root.appendingPathComponent("events"), encoding: .utf8)
+  #expect(events.contains("full/delta"))
+}

@@ -37,6 +37,8 @@ while line := stream.readline():
         sync = dict(openClose=True, change=2 if mode == "incremental" else 1,
                     save=dict(includeText=True))
         capabilities = dict(textDocumentSync=sync)
+        if mode == "visual":
+            capabilities["semanticTokensProvider"]=dict(legend=dict(tokenTypes=["class","parameter"],tokenModifiers=["readonly"]),full=dict(delta=True),range=True)
         if mode == "pull":
             capabilities["diagnosticProvider"] = dict(identifier="test", interFileDependencies=True, workspaceDiagnostics=True)
         if mode in ("navigation", "delay"):
@@ -76,6 +78,13 @@ while line := stream.readline():
             send(method="textDocument/publishDiagnostics",
                  params=dict(uri=doc["uri"], version=doc["version"] + delta,
                              diagnostics=[item] if not delta else []))
+    elif method == "textDocument/semanticTokens/full":
+        send(id=packet["id"],result=dict(resultId="original",data=[0,0,1,0,0]))
+    elif method == "textDocument/semanticTokens/range":
+        send(id=packet["id"],result=dict(data=[0,0,1,1,0]))
+    elif method == "textDocument/semanticTokens/full/delta":
+        assert params["previousResultId"]=="original"
+        send(id=packet["id"],result=dict(edits=[dict(start=77,deleteCount=1)]))
     elif method == "workspace/diagnostic":
         other = doc["uri"].rsplit("/",1)[0]+"/closed.py"
         send(method="$/progress",params=dict(token=params["partialResultToken"],value=dict(items=[dict(uri=other,kind="full",items=[item],resultId="C")])))
