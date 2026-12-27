@@ -90,6 +90,7 @@ final class TextEditor: NSTextView {
     else { return original }
     guard
       workspace.languageService.canDefine || workspace.languageService.canImplement
+        || workspace.languageService.capabilities.references
         || workspace.languageService.capabilities.typeDefinition
         || workspace.languageService.canHover
     else {
@@ -98,6 +99,7 @@ final class TextEditor: NSTextView {
     menu.insertItem(.separator(), at: 0)
     for (title, action) in [
       ("Show Hover", #selector(contextHover(_:))),
+      ("Find All References", #selector(contextReferences(_:))),
       ("Go to Type Definition", #selector(contextType(_:))),
       ("Go to Implementation", #selector(contextImplementation(_:))),
       ("Go to Definition", #selector(contextDefinition(_:))),
@@ -113,6 +115,9 @@ final class TextEditor: NSTextView {
     workspace?.lookup(.definition, at: item.tag)
   }
 
+  @objc private func contextReferences(_ item: NSMenuItem) {
+    workspace?.search.references(at: item.tag)
+  }
   @objc private func contextType(_ item: NSMenuItem) {
     workspace?.lookup(.typeDefinition, at: item.tag)
   }
@@ -129,6 +134,9 @@ final class TextEditor: NSTextView {
     }
     if item.action == #selector(contextHover(_:)) {
       return workspace?.languageService.canHover == true
+    }
+    if item.action == #selector(contextReferences(_:)) {
+      return workspace?.languageService.capabilities.references == true
     }
     if item.action == #selector(contextType(_:)) {
       return workspace?.languageService.capabilities.typeDefinition == true

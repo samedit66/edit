@@ -36,7 +36,7 @@ while line := stream.readline():
         if mode in ("navigation", "delay"):
             capabilities.update(hoverProvider=True, definitionProvider={"workDoneProgress": True})
         if mode == "symbols":
-            capabilities.update(typeDefinitionProvider=True, documentHighlightProvider=True, documentSymbolProvider=True,
+            capabilities.update(referencesProvider=True, typeDefinitionProvider=True, documentHighlightProvider=True, documentSymbolProvider=True,
                                 workspaceSymbolProvider=dict(resolveProvider=True))
         if mode == "complete":
             capabilities.update(completionProvider=dict(resolveProvider=True, triggerCharacters=["."]),
@@ -54,6 +54,16 @@ while line := stream.readline():
             send(method="textDocument/publishDiagnostics",
                  params=dict(uri=doc["uri"], version=doc["version"] + delta,
                              diagnostics=[item] if not delta else []))
+    elif method == "textDocument/references":
+        here = params["textDocument"]["uri"]
+        other = here.rsplit("/", 1)[0] + "/other.py"
+        def ref(uri, col):
+            return dict(uri=uri, range=dict(start=dict(line=0, character=col),
+                                            end=dict(line=0, character=col+5)))
+        rows = [ref(other, 6), ref(other, 0), ref(other, 6)]
+        if params["context"]["includeDeclaration"]:
+            rows.append(ref(here, 0))
+        send(id=packet["id"], result=rows)
     elif method == "workspace/symbol":
         send(id=packet["id"], result=[dict(name=params["query"], kind=12, data=91,
                                             location=dict(uri=doc["uri"]))])

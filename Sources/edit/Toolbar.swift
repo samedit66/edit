@@ -169,6 +169,9 @@ final class ProjectToolbar: NSObject, NSMenuItemValidation, NSToolbarDelegate {
     modeLabel.stringValue =
       search.mode == .workspaceSymbols
       ? "\(model.languageService.language ?? "Project") symbols" : "File Symbols"
+    if search.mode == .references { modeLabel.stringValue = "References" }
+    searchField.placeholderString =
+      search.mode == .references ? "Filter references" : "Search project"
     if searchField.stringValue != search.query { searchField.stringValue = search.query }
     scope.selectedSegment = model.search.mode == .text ? 1 : 0
     if focus {

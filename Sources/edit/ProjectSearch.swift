@@ -10,8 +10,10 @@ enum SearchMode {
 enum SearchResult {
   case hit(Hit)
   case symbol(LSPSymbol)
+  case reference(ReferenceRow)
   var group: String? {
     switch self {
+    case .reference(let row): return row.path
     case .symbol: return nil
     case .hit(let hit): return hit.snippet == nil ? nil : hit.item.path
     }
@@ -30,6 +32,7 @@ enum SearchResult {
   @Published private(set) var searching = false
   @Published private(set) var visible = false
   @Published private(set) var message = "No matches"
+  @Published private(set) var lastReferences: ReferenceSession?
   private var workspaceCache: [String: [LSPSymbol]] = [:]
   private var task: Task<Void, Never>?
   var syncField: (_ focus: Bool) -> Void = { _ in }
@@ -67,6 +70,10 @@ enum SearchResult {
   func update(_ text: String) {
     guard text != query else { return }
     query = text
+    if mode == .references {
+      filterReferences()
+      return
+    }
     if mode != .text {
       let next: SearchMode =
         text.first == "@" ? .documentSymbols : text.first == "#" ? .workspaceSymbols : .files
@@ -229,6 +236,7 @@ enum SearchResult {
   func select(_ index: Int) {
     guard !searching, results.indices.contains(index) else { return }
     switch results[index] {
+    case .reference(let row): visitReference(row.index)
     case .hit(let hit): model.select(hit)
     case .symbol(let symbol):
       if let target = symbol.target {
@@ -272,5 +280,131 @@ enum SearchResult {
     message = "No matches"
     syncField(false)
   }
-  func reset() { clear() }
+  func reset() {
+    clear()
+    lastReferences?.cancel()
+    lastReferences = nil
+  }
+  func serverChanged(_ language: String) {
+    if lastReferences?.language == language { reset() }
+  }
+  func edited(_ file: URL) {
+    if let lastReferences,
+      lastReferences.origin == file
+        || lastReferences.rows.contains(where: { $0.target.url == file })
+    {
+      lastReferences.stale = true
+    }
+    if mode == .references { clear() }
+  }
+
+  func references(at offset: Int) {
+    let editor = model.editor
+    let service = model.languageService
+    guard service.capabilities.references, let server = service.selected, let file = model.document,
+      let range = editor.word(at: offset), !editor.hasMarkedText()
+    else {
+      model.notice("No symbol here")
+      return
+    }
+    let session = ReferenceSession(
+      name: (editor.string as NSString).substring(with: range), origin: file.url,
+      position: LineIndex(editor.string).position(offset), language: server.languageID,
+      serverID: server.id, includeDeclaration: true)
+    requestReferences(session)
+  }
+
+  func toggleDeclaration() {
+    guard let old = lastReferences, !old.stale, model.languageService.selected?.id == old.serverID
+    else { return }
+    requestReferences(
+      ReferenceSession(
+        name: old.name, origin: old.origin, position: old.position,
+        language: old.language, serverID: old.serverID, includeDeclaration: !old.includeDeclaration)
+    )
+  }
+
+  private func requestReferences(_ session: ReferenceSession) {
+    model.editor.cancelNavigation()
+    model.editor.completions.dismiss()
+    reset()
+    lastReferences = session
+    mode = .references
+    visible = true
+    searching = true
+    syncField(true)
+    let service = model.languageService
+    task = Task { [weak self] in
+      do {
+        let targets = try await service.references(session)
+        guard let self, !Task.isCancelled else { return }
+        session.load(targets, model: self.model) { [weak self, weak session = session] in
+          guard let self, self.mode == .references, self.lastReferences === session else { return }
+          self.filterReferences(preserve: true)
+        }
+        self.searching = false
+        self.filterReferences()
+      } catch {
+        if !Task.isCancelled {
+          self?.searching = false
+          self?.message = "References unavailable"
+        }
+      }
+    }
+  }
+
+  func showLastReferences() {
+    guard let session = lastReferences else { return }
+    clear()
+    mode = .references
+    visible = true
+    filterReferences()
+    selectedIndex = session.selected ?? 0
+    syncField(true)
+  }
+
+  private func filterReferences(preserve: Bool = false) {
+    guard let session = lastReferences else { return }
+    var old: Int?
+    if preserve, results.indices.contains(selectedIndex),
+      case .reference(let row) = results[selectedIndex]
+    {
+      old = row.index
+    }
+    results = session.rows.compactMap { row in
+      guard
+        query.isEmpty || row.path.localizedCaseInsensitiveContains(query)
+          || row.preview?.localizedCaseInsensitiveContains(query) == true
+      else { return nil }
+      return .reference(row)
+    }
+    selectedIndex =
+      old.flatMap { id in
+        results.firstIndex {
+          if case .reference(let row) = $0 { return row.index == id }
+          return false
+        }
+      } ?? 0
+    message = query.isEmpty ? "No references" : "No matches"
+  }
+
+  func stepReference(_ step: Int) {
+    guard let session = lastReferences, !session.rows.isEmpty else { return }
+    let count = session.rows.count
+    let current = session.selected ?? (step > 0 ? -1 : 0)
+    visitReference((current + step + count) % count)
+  }
+
+  private func visitReference(_ index: Int) {
+    guard let session = lastReferences, session.rows.indices.contains(index) else { return }
+    guard !session.stale else {
+      model.notice("References changed. Run Find All References again.")
+      return
+    }
+    let row = session.rows[index]
+    let hash = session.hashes[row.target.url.standardizedFileURL]
+    if model.followLocation(row.target, label: "Reference", expectedHash: hash) {
+      session.selected = index
+    }
+  }
 }

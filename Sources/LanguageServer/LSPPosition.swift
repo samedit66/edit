@@ -28,7 +28,7 @@ package struct LineIndex {
     ends.append(text.utf16.count)
   }
 
-  func position(_ offset: Int) -> LSPPosition {
+  package func position(_ offset: Int) -> LSPPosition {
     var low = 0
     var high = starts.count
     while low + 1 < high {

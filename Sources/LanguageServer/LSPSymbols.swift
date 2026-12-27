@@ -87,13 +87,17 @@ extension LSPClient {
         "textDocument/typeDefinition", offset: offset, version: version, timeout: .seconds(5)))
   }
 
-  package func references(offset: Int, version: Int, includeDeclaration: Bool) async throws
+  package func references(url: URL, position: LSPPosition, includeDeclaration: Bool) async throws
     -> [DefinitionTarget]
   {
     guard support.references else { return [] }
-    let data = try await query(
-      "textDocument/references", offset: offset, version: version, timeout: .seconds(10),
-      context: ["includeDeclaration": includeDeclaration])
+    let data = try await request(
+      "textDocument/references",
+      [
+        "textDocument": ["uri": url.absoluteString],
+        "position": ["line": position.line, "character": position.character],
+        "context": ["includeDeclaration": includeDeclaration],
+      ], .seconds(10))
     return try DefinitionTarget.decode(data)
   }
 

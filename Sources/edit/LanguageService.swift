@@ -47,6 +47,16 @@ final class LanguageService {
     try await query { try await $0.signature(offset: offset, version: $1) }
   }
 
+  func references(_ session: ReferenceSession) async throws -> [DefinitionTarget] {
+    guard selected?.id == session.serverID else { throw CancellationError() }
+    let url = session.origin
+    let point = session.position
+    let include = session.includeDeclaration
+    return try await query { client, _ in
+      try await client.references(url: url, position: point, includeDeclaration: include)
+    }
+  }
+
   func workspaceSymbols(_ term: String) async throws -> [LSPSymbol] {
     try await query { client, _ in try await client.workspaceSymbols(term) }
   }
@@ -147,6 +157,7 @@ final class LanguageService {
 
   func restart() {
     guard let language else { return }
+    editor.workspace?.search.serverChanged(language)
     if let old = sessions.removeValue(forKey: language) { retire([old]) }
     current = nil
     clear()

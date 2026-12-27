@@ -6,6 +6,20 @@ struct SearchResults: View {
 
   @ViewBuilder private func label(_ result: SearchResult) -> some View {
     switch result {
+    case .reference(let row):
+      Text(row.label).monospacedDigit().foregroundStyle(theme.muted)
+      if let text = row.preview {
+        if let span = row.emphasis {
+          (Text(String(text[..<span.lowerBound]))
+            + Text(String(text[span])).foregroundColor(theme.accent)
+            + Text(String(text[span.upperBound...]))).font(Font(Typography.font(13)))
+            .truncationMode(.middle)
+        } else {
+          Text(text).font(Font(Typography.font(13)))
+        }
+      } else {
+        Text(row.target.url.lastPathComponent)
+      }
     case .symbol(let symbol):
       Image(systemName: SymbolIcon(symbol: symbol.kind).rawValue).foregroundStyle(theme.accent)
         .padding(.leading, search.term.isEmpty ? CGFloat(min(symbol.depth, 8)) * 12 : 0)
@@ -36,6 +50,27 @@ struct SearchResults: View {
   var body: some View {
     if search.visible {
       VStack(alignment: .leading, spacing: 0) {
+        if search.mode == .references, let session = search.lastReferences {
+          HStack {
+            Text(session.name).bold().lineLimit(1)
+            Text("\(session.rows.count) in \(session.files) files").foregroundStyle(theme.muted)
+            Spacer()
+            Toggle(
+              "Include Declaration",
+              isOn: Binding(
+                get: { session.includeDeclaration }, set: { _ in search.toggleDeclaration() })
+            )
+            .toggleStyle(.checkbox).focusable(false)
+            .disabled(
+              search.searching || session.stale
+                || search.model.languageService.selected?.id != session.serverID)
+          }.padding(5)
+          if session.stale {
+            Text("References changed. Run Find All References again.").foregroundStyle(
+              theme.warning)
+          }
+          Divider()
+        }
         if search.results.isEmpty {
           Text(search.searching ? "Searching…" : search.message).padding()
         } else {
@@ -95,6 +130,7 @@ struct SearchResults: View {
 extension SearchResult {
   var hint: String {
     switch self {
+    case .reference(let row): "\(row.path):\(row.label)"
     case .symbol(let symbol): symbol.url.path
     case .hit(let hit):
       hit.snippet == nil ? hit.item.path : "\(hit.item.path):\(hit.line):\(hit.column)"

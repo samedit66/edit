@@ -403,6 +403,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     guard canSave else { return }
     editor.highlighting.update(
       editor, syntax: language?.syntax, registry: registry, typing: true)
+    if let url = document?.url { search.edited(url) }
     languageService.update()
     dirty = true
     saveTask?.cancel()
@@ -679,6 +680,10 @@ extension Workspace: NSMenuItemValidation {
     case #selector(togglePreview): return canPreview
     case #selector(goBack): return location != nil && navigation.next(.back) != nil
     case #selector(goForward): return location != nil && navigation.next(.forward) != nil
+    case #selector(findReferences):
+      return location != nil && languageService.capabilities.references
+    case #selector(nextReference), #selector(previousReference), #selector(showLastReferences):
+      return location != nil && search.lastReferences?.rows.isEmpty == false
     case #selector(showWorkspaceSymbols):
       return location != nil && languageService.capabilities.workspaceSymbol
     case #selector(showDocumentSymbols):
@@ -775,11 +780,17 @@ extension Workspace {
   func follow(_ target: DefinitionTarget, action: SymbolAction = .definition) {
     followLocation(target, label: action.rawValue)
   }
-  @discardableResult func followLocation(_ target: DefinitionTarget, label: String) -> Bool {
+  @discardableResult func followLocation(
+    _ target: DefinitionTarget, label: String, expectedHash: Int? = nil
+  ) -> Bool {
     guard let origin = location else { return false }
     do {
       let file = try destination(target.url)
       let source = file.url == document?.url ? editor.string : file.text
+      if let expectedHash, expectedHash != source.hashValue {
+        notice("References changed. Run Find All References again.")
+        return false
+      }
       guard let range = LineIndex(source).range(target.selectionRange, strict: true),
         Range(range, in: source) != nil
       else {
@@ -801,6 +812,12 @@ extension Workspace {
     }
   }
 
+  @objc func findReferences() {
+    search.references(at: editor.symbolOffset(at: editor.selectedRange().location))
+  }
+  @objc func nextReference() { search.stepReference(1) }
+  @objc func previousReference() { search.stepReference(-1) }
+  @objc func showLastReferences() { search.showLastReferences() }
   @objc func showWorkspaceSymbols() { search.showSymbols("#") }
   @objc func showDocumentSymbols() { search.showSymbols("@") }
 
@@ -901,6 +918,13 @@ extension Workspace {
     add("Go to Definition", #selector(goToDefinition), f12, [])
     add("Go to Implementation", #selector(goToImplementation), f12, .option)
     add("Go to Type Definition", #selector(goToTypeDefinition), f12, .control)
+    menu.addItem(.separator())
+    let f8 = String(UnicodeScalar(NSF8FunctionKey)!)
+    add("Find All References", #selector(findReferences), f12, .shift)
+    add("Next Reference", #selector(nextReference), f8, .option)
+    add("Previous Reference", #selector(previousReference), f8, [.option, .shift])
+    add("Show Last References", #selector(showLastReferences), "", [])
+    menu.addItem(.separator())
     add("Go to Symbol in File", #selector(showDocumentSymbols), "o", [.command, .shift])
     add("Go to Symbol in Project", #selector(showWorkspaceSymbols), "t", .command)
     add("Show Hover", #selector(showHover), "k", [.command, .option])
