@@ -196,6 +196,8 @@ extension ProjectTests {
     editor.trackSymbol(at: start, modifiers: [])
     try await waitFor { editor.diagnosticTip?.stringValue.contains("Paragraph 80") == true }
     let tip = try #require(editor.diagnosticTip)
+    editor.renderDiagnostics()
+    #expect(editor.diagnosticTip === tip)
     let end = editor.anchor(at: 23)
     editor.trackSymbol(at: end, modifiers: [])
     for i in 1...8 {

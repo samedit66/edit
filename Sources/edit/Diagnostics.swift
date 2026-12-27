@@ -4,7 +4,6 @@ import LanguageServer
 extension TextEditor {
   func renderDiagnostics() {
     guard let layout = layoutManager else { return }
-    hideDiagnostic()
     definitionLink = nil
     let text = string as NSString
     let full = NSRange(location: 0, length: text.length)

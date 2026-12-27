@@ -239,7 +239,17 @@ final class TextEditor: NSTextView {
   var semanticTokens = [SemanticToken]()
   var diagnosticTheme = Theme.icy
   var diagnostics: [Diagnostic] = [] {
-    didSet { if !oldValue.isEmpty || !diagnostics.isEmpty { renderDiagnostics() } }
+    didSet {
+      guard !oldValue.isEmpty || !diagnostics.isEmpty else { return }
+      if let hoverRange,
+        (oldValue + diagnostics).contains(where: {
+          NSIntersectionRange($0.range, hoverRange).length > 0
+        })
+      {
+        hideDiagnostic()
+      }
+      renderDiagnostics()
+    }
   }
   // SwiftUI detaches the editor during preview. Keep access to the window's
   // undo stack so switching documents while detached also clears old edits.
