@@ -289,6 +289,17 @@ final class LanguageService {
     enqueue { [text = editor.string, version] in await client.change(text: text, version: version) }
   }
 
+  func filesChanged(_ urls: [URL]) {
+    for session in sessions.values where session.ready {
+      let files = urls.filter {
+        session !== current || $0.standardizedFileURL != document?.url.standardizedFileURL
+      }
+      if !files.isEmpty {
+        enqueue { [client = session.client] in await client.filesChanged(files) }
+      }
+    }
+  }
+
   func save() {
     guard ready, let client = current?.client else { return }
     flush()

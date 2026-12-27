@@ -3,6 +3,7 @@ import SwiftUI
 
 struct EditExcerpt {
   let number: Int
+  let context: String?
   let before: String
   let after: String
 
@@ -27,8 +28,14 @@ struct EditExcerpt {
           location: change.range.location - range.location, length: change.range.length)
         result.replaceCharacters(in: local, with: change.text)
       }
+      let previous =
+        range.location > 0 && changes.contains(where: { $0.text.contains("\n") })
+        ? source.substring(
+          with: source.lineRange(for: NSRange(location: range.location - 1, length: 1))
+        ).trimmingCharacters(in: .newlines) : nil
       return Self(
-        number: index.position(range.location).line + 1, before: text, after: result as String)
+        number: index.position(range.location).line + 1, context: previous, before: text,
+        after: result as String)
     }
   }
 }
@@ -48,6 +55,7 @@ private struct FilePreview: View {
           HStack(alignment: .top) {
             Text("\(line.number)").foregroundStyle(theme.muted).monospacedDigit()
             VStack(alignment: .leading, spacing: 4) {
+              if let context = line.context { Text("  " + context).foregroundStyle(theme.muted) }
               Text("− " + line.before.trimmingCharacters(in: .newlines)).foregroundStyle(
                 theme.error)
               Text("+ " + line.after.trimmingCharacters(in: .newlines)).foregroundStyle(
@@ -144,9 +152,9 @@ extension Workspace {
       }
       guard response == .OK else { return }
       try Task.checkCancellation()
-      try applyEdits(batch)
+      try await applyEdits(batch)
       return
     }
-    try applyEdits(batch)
+    try await applyEdits(batch)
   }
 }

@@ -53,20 +53,20 @@ extension ProjectTests {
     }
     #expect(try Data(contentsOf: file) == original)
     try Data("external".utf8).write(to: other)
-    #expect(throws: (any Error).self) { try model.applyEdits(batch) }
+    await #expect(throws: (any Error).self) { try await model.applyEdits(batch) }
     #expect(try Data(contentsOf: file) == original)
     try Data("two".utf8).write(to: other)
-    try model.applyEdits(batch)
+    try await model.applyEdits(batch)
     #expect(model.editor.string.hasPrefix("XXdraft"))
     #expect(try String(contentsOf: other, encoding: .utf8) == "XXtwo")
     #expect(!model.dirty)
-    try model.replayProjectEdit()
+    try await model.replayProjectEdit()
     #expect(model.editor.string.hasPrefix("draft"))
     #expect(try String(contentsOf: other, encoding: .utf8) == "two")
-    try model.replayProjectEdit()
+    try await model.replayProjectEdit()
     #expect(model.editor.string.hasPrefix("XXdraft"))
     try Data("external".utf8).write(to: other)
-    #expect(throws: (any Error).self) { try model.replayProjectEdit() }
+    await #expect(throws: (any Error).self) { try await model.replayProjectEdit() }
     #expect(model.editor.string.hasPrefix("XXdraft"))
     #expect(try String(contentsOf: other, encoding: .utf8) == "external")
     await model.languageService.shutdown()
@@ -154,7 +154,7 @@ extension ProjectTests {
         revision: model.languageService.revision, registry: model.registry)
     }
     model.languageService.select(nil)
-    #expect(throws: (any Error).self) { try model.applyEdits(prepared) }
+    await #expect(throws: (any Error).self) { try await model.applyEdits(prepared) }
     #expect(model.editor.string == "alpha = 2")
     await model.languageService.shutdown()
   }

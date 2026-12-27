@@ -54,8 +54,11 @@ struct WorkspaceEdits: Sendable {
       }
       let result = plan.applying(to: source)
       if result.utf8.elementsEqual(source.utf8) { continue }
+      let compact =
+        plan.changes.count == 1 && plan.changes[0].range.length > 256
+        ? TextEditPlan.replacement(from: source, to: result) : plan
       files.append(
-        File(before: file, source: source, after: try file.replacingText(result), plan: plan))
+        File(before: file, source: source, after: try file.replacingText(result), plan: compact))
     }
     guard !files.isEmpty else { throw RefactorError("No changes") }
     let value = Self(
@@ -137,19 +140,13 @@ extension Workspace {
     }
   }
 
-  func applyEdits(_ batch: WorkspaceEdits) throws {
+  func applyEdits(_ batch: WorkspaceEdits) async throws {
     try validate(batch)
     if batch.local, let file = batch.files.first {
       try batch.validateDisk()
-      let offset = file.plan.position(editor.selectedRange().location)
-      editor.completions.dismiss(reset: true)
-      guard
-        editor.applyTextChanges(file.plan.changes, selection: NSRange(location: offset, length: 0))
-      else {
-        throw RefactorError("Cannot edit this document")
-      }
+      try editor.applyPlan(file.plan)
     } else {
-      try commitProjectEdits(batch)
+      try await commitProjectEdits(batch)
       projectHistory = WorkspaceEditHistory(batch: batch)
     }
   }

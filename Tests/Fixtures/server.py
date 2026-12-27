@@ -18,7 +18,7 @@ while line := stream.readline():
     assert stream.readline() == b"\r\n"
     packet = json.loads(stream.read(size))
     method = packet["method"]
-    params = packet["params"]
+    params = packet.get("params")
     with open("events", "a") as log:
         print(os.getpid(), mode, method, json.dumps(params), file=log)
     if method == "initialize":

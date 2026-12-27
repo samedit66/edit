@@ -34,7 +34,7 @@ struct WorkspaceEditHistory {
 }
 
 extension Workspace {
-  func replayProjectEdit() throws {
+  func replayProjectEdit() async throws {
     guard var history = projectHistory, canRefactor, history.batch.root == root else {
       throw EditError.conflict
     }
@@ -45,7 +45,7 @@ extension Workspace {
         throw RefactorError("Unsaved changes in \(file.url.lastPathComponent)")
       }
     }
-    try commitProjectEdits(operation)
+    try await commitProjectEdits(operation)
     history.undone.toggle()
     projectHistory = history
   }
@@ -53,6 +53,6 @@ extension Workspace {
   @objc func redoProjectEdit() { performHistory(redo: true) }
   private func performHistory(redo: Bool) {
     guard projectHistory?.undone == redo else { return }
-    do { try replayProjectEdit() } catch { show(error) }
+    Task { do { try await replayProjectEdit() } catch { show(error) } }
   }
 }

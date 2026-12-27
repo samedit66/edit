@@ -33,7 +33,13 @@ extension TextEditor {
         try Task.checkCancellation()
         try await action(model)
       } catch is CancellationError {} catch {
-        if !Task.isCancelled { model.notice(error.localizedDescription) }
+        if !Task.isCancelled {
+          if error is CocoaError || error.localizedDescription.contains("Could not restore files") {
+            model.show(error)
+          } else {
+            model.notice(error.localizedDescription)
+          }
+        }
       }
     }
   }

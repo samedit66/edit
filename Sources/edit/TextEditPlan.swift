@@ -7,6 +7,7 @@ struct TextEditPlan: Sendable {
     let text: String
   }
   let changes: [Change]
+  init(ordered: [Change]) { changes = ordered }
 
   static func valid(_ range: NSRange, in source: NSString) -> Bool {
     guard range.location >= 0, range.length >= 0, range.location <= source.length,

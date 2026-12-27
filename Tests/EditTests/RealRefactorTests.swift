@@ -55,7 +55,7 @@ extension ProjectTests {
     var initial = model.editor.string
     let change = ex ? "Encode.encode(input" : "StyleBuilder()"
     func verify(_ batch: WorkspaceEdits, _ operation: String) async throws {
-      try model.applyEdits(batch)
+      try await model.applyEdits(batch)
       if batch.local { model.save() }
       if let python = env["EDIT_REFACTOR_PYTHON"] {
         let process = Process()
@@ -80,7 +80,7 @@ extension ProjectTests {
         try item.before.original.write(to: item.url, options: .atomic)
         model.checkDisk()
       } else {
-        try model.replayProjectEdit()
+        try await model.replayProjectEdit()
       }
       for item in batch.files {
         #expect(try Data(contentsOf: item.url) == item.before.original)
@@ -230,7 +230,7 @@ extension ProjectTests {
             batch.files.first?.after.text.debugDescription ?? "")
         }
         if let chosen {
-          try model.applyEdits(chosen)
+          try await model.applyEdits(chosen)
           #expect(model.editor.string != snippet)
           if name == "ruff" && only == "source.organizeImports" {
             #expect(model.editor.string.hasPrefix("import os\nimport sys"))

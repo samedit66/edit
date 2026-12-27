@@ -407,6 +407,9 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     if let url = document?.url { search.edited(url) }
     languageService.update()
     dirty = true
+    scheduleSave()
+  }
+  private func scheduleSave() {
     saveTask?.cancel()
     saveTask = Task {
       do { try await Task.sleep(for: .seconds(1)) } catch { return }
@@ -428,24 +431,34 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     if dirty { save() }
   }
 
-  func commitProjectEdits(_ batch: WorkspaceEdits) throws {
-    // No suspension on the main actor between final verification and updating the buffer.
-    try batch.write()
+  func commitProjectEdits(_ batch: WorkspaceEdits) async throws {
+    let wasDialog = dialog
+    dialog = true
+    editor.isEditable = false
+    defer {
+      editor.isEditable = true
+      dialog = wasDialog
+      if !dialog && dirty { scheduleSave() }
+    }
+    try await Task.detached(priority: .userInitiated) { try batch.write() }.value
     if let current = batch.files.first(where: {
       $0.url.standardizedFileURL == document?.url.standardizedFileURL
     }) {
       saveTask?.cancel()
-      let offset = current.plan.position(editor.selectedRange().location)
+      let selection = current.plan.mapSelection(editor.selectedRange(), in: editor.string)
+      editor.keepScroll()
       editor.resetHistory()
       session = .text(current.after)
       editor.string = current.after.text
       editor.highlighting.update(
         editor, syntax: language?.syntax, registry: registry, typing: false)
-      editor.setSelectedRange(NSRange(location: offset, length: 0))
+      editor.setSelectedRange(selection)
+      editor.restoreScroll()
       dirty = false
       languageService.update()
       languageService.save()
     }
+    languageService.filesChanged(batch.files.map(\.url))
     search.reset()
   }
 

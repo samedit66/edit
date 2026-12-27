@@ -135,7 +135,7 @@ public actor LSPClient {
   private func notify(_ method: String, _ params: [String: Any]) {
     write(["jsonrpc": "2.0", "method": method, "params": params])
   }
-  func request(_ method: String, _ params: [String: Any], _ timeout: Duration) async throws -> Data
+  func request(_ method: String, _ params: [String: Any]?, _ timeout: Duration) async throws -> Data
   {
     nextID += 1
     let id = nextID
@@ -148,7 +148,9 @@ public actor LSPClient {
       try Task.checkCancellation()
       return try await withCheckedThrowingContinuation { continuation in
         pending[id] = continuation
-        write(["jsonrpc": "2.0", "id": id, "method": method, "params": params])
+        var message: [String: Any] = ["jsonrpc": "2.0", "id": id, "method": method]
+        message["params"] = params
+        write(message)
       }
     } onCancel: {
       Task { await self.cancel(id, error: CancellationError()) }
@@ -289,6 +291,12 @@ public actor LSPClient {
     } catch { fail(error) }
   }
 
+  package func filesChanged(_ urls: [URL]) {
+    guard initialized, !stopping else { return }
+    let events: [[String: Any]] = urls.map { ["uri": $0.absoluteString, "type": 2] }
+    notify("workspace/didChangeWatchedFiles", ["changes": events])
+  }
+
   public func save() {
     guard sync.save, let doc = document else { return }
     var params: [String: Any] = ["textDocument": ["uri": doc.uri]]
@@ -318,8 +326,8 @@ public actor LSPClient {
     close()
     fail(LSPError("Server stopped"))
     if graceful && initialized {
-      _ = try? await request("shutdown", [:], .milliseconds(750))
-      notify("exit", [:])
+      _ = try? await request("shutdown", nil, .milliseconds(750))
+      write(["jsonrpc": "2.0", "method": "exit"])
     }
     await connection.stop()
     reader?.cancel()
