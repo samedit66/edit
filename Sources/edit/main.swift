@@ -28,6 +28,10 @@ final class Delegate: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSW
     }
     let edit = menu("Edit")
     edit.addItem(
+      withTitle: "Format Selection", action: #selector(TextEditor.formatSelection),
+      keyEquivalent: "f"
+    ).keyEquivalentModifierMask = [.control, .option]
+    edit.addItem(
       withTitle: "Format Document", action: #selector(TextEditor.formatDocument), keyEquivalent: "f"
     ).keyEquivalentModifierMask = [.option, .shift]
     for (name, key, action) in [

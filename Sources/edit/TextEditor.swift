@@ -90,6 +90,9 @@ final class TextEditor: NSTextView {
     menu.insertItem(
       withTitle: "Format Document", action: #selector(formatDocument), keyEquivalent: "", at: 0
     ).target = self
+    menu.insertItem(
+      withTitle: "Format Selection", action: #selector(formatSelection), keyEquivalent: "", at: 0
+    ).target = self
     guard let index = character(at: convert(event.locationInWindow, from: nil))
     else { return menu }
     guard
@@ -134,6 +137,9 @@ final class TextEditor: NSTextView {
   }
 
   override func validateMenuItem(_ item: NSMenuItem) -> Bool {
+    if item.action == #selector(formatSelection) {
+      return workspace?.canFormat(selection: true) == true
+    }
     if item.action == #selector(formatDocument) { return workspace?.canFormat() == true }
     if item.action == #selector(organizeImports) || item.action == #selector(showCodeActions)
       || item.action == #selector(contextActions(_:))

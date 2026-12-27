@@ -94,3 +94,25 @@ extension ProjectTests {
     await model.languageService.shutdown()
   }
 }
+extension ProjectTests {
+  @MainActor @Test func selectionFormatting() async throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture("format")
+    #expect(!model.canFormat(selection: true))
+    model.editor.setSelectedRange(NSRange(location: 1, length: 3))
+    #expect(try await model.formatDocument(selection: true))
+    #expect(model.editor.string == "aALPHAa = 2")
+    let request = FormattingRequest(
+      source: "abc\n🌊=1\nend", file: root, project: root,
+      selection: NSRange(location: 4, length: 2), options: model.formatters!.options)
+    #expect(!request.requiresReview("abc\n🌊 = 1\nend"))
+    #expect(request.requiresReview("ABC\n🌊 = 1\nend"))
+    #expect(request.requiresReview("abc\n🌊 = 1end"))
+    model.formatters?.choice = "blue"
+    #expect(!model.canFormat(selection: true))
+    await model.languageService.shutdown()
+  }
+}

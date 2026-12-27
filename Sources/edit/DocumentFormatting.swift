@@ -1,24 +1,45 @@
 import AppKit
 import LanguageServer
 
+extension FormattingRequest {
+  func requiresReview(_ result: String) -> Bool {
+    guard let selection else { return false }
+    let line = (source as NSString).lineRange(for: selection)
+    let before = (source as NSString).substring(to: line.location)
+    let after = (source as NSString).substring(from: NSMaxRange(line))
+    return result.utf8.count < before.utf8.count + after.utf8.count
+      || !result.utf8.starts(with: before.utf8)
+      || !result.utf8.reversed().starts(with: after.utf8.reversed())
+      || (!after.isEmpty && !result.utf8.dropLast(after.utf8.count).isEmpty
+        && result.utf8.dropLast(after.utf8.count).last != 10)
+  }
+}
+
 extension TextEditor {
+  @objc func formatSelection() {
+    refactor.run { model in try await model.formatDocument(selection: true) }
+  }
+
   @objc func formatDocument() {
     refactor.run { model in try await model.formatDocument() }
   }
 }
 
 extension Workspace {
-  func canFormat() -> Bool {
-    canRefactor && formatter?.supports(selection: false) == true
+  func canFormat(selection: Bool = false) -> Bool {
+    canRefactor && (!selection || editor.selectedRange().length > 0)
+      && formatter?.supports(selection: selection) == true
   }
 
-  @discardableResult func formatDocument() async throws -> Bool {
-    guard canFormat(), let provider = formatter, let file = document, let settings = formatters
+  @discardableResult func formatDocument(selection: Bool = false) async throws -> Bool {
+    guard canFormat(selection: selection), let provider = formatter, let file = document,
+      let settings = formatters
     else {
       throw RefactorError("Formatter unavailable")
     }
     let request = FormattingRequest(
-      source: editor.string, file: file.url, project: root, selection: nil,
+      source: editor.string, file: file.url, project: root,
+      selection: selection ? editor.selectedRange() : nil,
       options: settings.options)
     let revision = languageService.revision
     let result: String
@@ -42,7 +63,7 @@ extension Workspace {
     try Task.checkCancellation()
     guard provider == formatter, let current = document, current.url == request.file,
       request.source.utf8.elementsEqual(editor.string.utf8), revision == languageService.revision,
-      canFormat()
+      canFormat(selection: selection), !selection || request.selection == editor.selectedRange()
     else { throw CancellationError() }
     guard !plan.changes.isEmpty else {
       notice("Already formatted")
@@ -53,6 +74,9 @@ extension Workspace {
     let batch = WorkspaceEdits(
       root: request.project, files: [change], annotations: [], revision: revision,
       origin: request.file)
+    if request.requiresReview(result) {
+      return try await review(batch, title: "Formatting affects other lines")
+    }
     try await applyEdits(batch)
     return true
   }
