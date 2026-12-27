@@ -412,6 +412,32 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
       save()
     }
   }
+  var canRefactor: Bool {
+    canSave && !showingPreview && !paused && launchSession == nil && editor.isEditable
+      && !editor.hasMarkedText()
+  }
+
+  func commitProjectEdits(_ batch: WorkspaceEdits) throws {
+    // No suspension on the main actor between final verification and updating the buffer.
+    try batch.write()
+    if let current = batch.files.first(where: {
+      $0.url.standardizedFileURL == document?.url.standardizedFileURL
+    }) {
+      saveTask?.cancel()
+      let offset = current.plan.position(editor.selectedRange().location)
+      editor.resetHistory()
+      session = .text(current.after)
+      editor.string = current.after.text
+      editor.highlighting.update(
+        editor, syntax: language?.syntax, registry: registry, typing: false)
+      editor.setSelectedRange(NSRange(location: offset, length: 0))
+      dirty = false
+      languageService.update()
+      languageService.save()
+    }
+    search.reset()
+  }
+
   func save() {
     guard canSave, dirty, !paused, var file = document else { return }
     do {

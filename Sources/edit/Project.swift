@@ -88,6 +88,13 @@ struct Document {
     return try Self.modificationDate(url) == modified
   }
 
+  func replacingText(_ value: String) throws -> Self {
+    var copy = self
+    copy.original = try editor.encode(value)
+    copy.text = value
+    copy.modified = nil
+    return copy
+  }
   mutating func save(_ value: String) throws {
     let bytes = try editor.encode(value)
     guard bytes != original else { return }

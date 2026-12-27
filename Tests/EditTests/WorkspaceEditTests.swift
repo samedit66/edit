@@ -19,3 +19,43 @@ import Testing
       == nil)
   #expect(TextEditPlan.normalize("x\n", crlf: true) == "x\r\n")
 }
+
+extension ProjectTests {
+  @MainActor @Test func workspaceTransaction() async throws {
+    _ = NSApplication.shared
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = Workspace(root: root, preferences: UserDefaults(suiteName: root.lastPathComponent)!)
+    let other = root.appendingPathComponent("second.txt")
+    try Data("two".utf8).write(to: other)
+    model.open(file)
+    model.editor.insertText("draft", replacementRange: NSRange(location: 0, length: 0))
+    let original = try Data(contentsOf: file)
+    let e =
+      #"{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":0}},"newText":"XX"}"#
+    func request(_ url: URL) throws -> WorkspaceEdit {
+      try JSONDecoder().decode(
+        WorkspaceEdit.self,
+        from: Data(
+          #"{"changes":{"\#(file.absoluteString)":[\#(e)],"\#(url.absoluteString)":[\#(e)]}}"#.utf8)
+      )
+    }
+    let batch = try await model.prepareEdits(request(other))
+    #expect(batch.needsPreview)
+    #expect(throws: (any Error).self) {
+      try batch.write { if $0 == 1 { throw EditError.conflict } }
+    }
+    #expect(try Data(contentsOf: file) == original)
+    try Data("external".utf8).write(to: other)
+    #expect(throws: (any Error).self) { try model.applyEdits(batch) }
+    #expect(try Data(contentsOf: file) == original)
+    try Data("two".utf8).write(to: other)
+    try model.applyEdits(batch)
+    #expect(model.editor.string.hasPrefix("XXdraft"))
+    #expect(try String(contentsOf: other, encoding: .utf8) == "XXtwo")
+    #expect(!model.dirty)
+    await model.languageService.shutdown()
+  }
+}
