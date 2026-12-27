@@ -65,14 +65,24 @@ package struct SemanticTokens: Decodable, Sendable {
       line += dl
       column = dl == 0 ? column + dc : dc
       guard let start = index.offset(.init(line: line, character: column)), start >= end,
-        let finish = index.offset(.init(line: line, character: column + length)),
-        !UTF16.isTrailSurrogate(text.character(at: start)),
-        finish == text.length || !UTF16.isTrailSurrogate(text.character(at: finish))
+        start < text.length,
+        !UTF16.isTrailSurrogate(text.character(at: start))
+      else { throw invalid }
+      // ty includes the terminator in string tokens on each line of a docstring.
+      var finish = start + length
+      if index.offset(.init(line: line, character: column + length)) == nil {
+        guard legend.tokenTypes[kind] == "string",
+          let next = index.offset(.init(line: line + 1, character: 0)), finish <= next
+        else { throw invalid }
+        while finish > start && [10, 13].contains(text.character(at: finish - 1)) { finish -= 1 }
+        if finish == start { continue }
+      }
+      guard finish == text.length || !UTF16.isTrailSurrogate(text.character(at: finish))
       else { throw invalid }
       end = finish
       tokens.append(
         SemanticToken(
-          range: NSRange(location: start, length: length), type: legend.tokenTypes[kind],
+          range: NSRange(location: start, length: finish - start), type: legend.tokenTypes[kind],
           readonly: flags & readonly != 0, deprecated: flags & deprecated != 0))
     }
     return tokens

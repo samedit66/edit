@@ -45,7 +45,7 @@ public actor LSPClient {
         for try await data in connection.messages { try await self?.receive(data) }
       } catch { await self?.fail(error) }
     }
-    let params: [String: Any] = [
+    var params: [String: Any] = [
       "processId": ProcessInfo.processInfo.processIdentifier, "clientInfo": ["name": "Edit"],
       "rootUri": root.absoluteString,
       "workspaceFolders": [["uri": root.absoluteString, "name": root.lastPathComponent]],
@@ -117,6 +117,10 @@ public actor LSPClient {
         ],
       ],
     ]
+    // ty otherwise holds workspace/diagnostic open in openFilesOnly mode.
+    if executable.lastPathComponent == "ty" && arguments.contains("server") {
+      params["initializationOptions"] = ["diagnosticMode": "workspace"]
+    }
     do {
       let result = try await request("initialize", params, timeout)
       let info = try JSONDecoder().decode(InitializeResult.self, from: result)
