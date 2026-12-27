@@ -417,6 +417,12 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
       && !editor.hasMarkedText()
   }
 
+  func pauseForReview() { saveTask?.cancel() }
+  func resumeAfterReview() {
+    editor.window?.makeFirstResponder(editor)
+    if dirty { save() }
+  }
+
   func commitProjectEdits(_ batch: WorkspaceEdits) throws {
     // No suspension on the main actor between final verification and updating the buffer.
     try batch.write()

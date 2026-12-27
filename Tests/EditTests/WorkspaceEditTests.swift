@@ -44,6 +44,10 @@ extension ProjectTests {
     }
     let batch = try await model.prepareEdits(request(other))
     #expect(batch.needsPreview)
+    let preview = try #require(batch.files.first.map(EditExcerpt.lines))
+    #expect(preview.first?.number == 1)
+    #expect(preview.first?.after.hasPrefix("XXdraft") == true)
+    #expect(preview.first?.before.hasPrefix("draft") == true)
     #expect(throws: (any Error).self) {
       try batch.write { if $0 == 1 { throw EditError.conflict } }
     }
