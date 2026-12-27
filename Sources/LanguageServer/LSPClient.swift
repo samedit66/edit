@@ -13,6 +13,7 @@ public actor LSPClient {
   }
   public nonisolated let events: AsyncStream<Event>
   private let sink: AsyncStream<Event>.Continuation
+  var diagnosticProgress = [String: @Sendable ([DiagnosticReport]) -> Void]()
   private var transport: LSPTransport?
   private var nextID = 0
   private var pending: [Int: CheckedContinuation<Data, Error>] = [:]
@@ -251,6 +252,11 @@ public actor LSPClient {
         write([
           "jsonrpc": "2.0", "id": id, "error": ["code": -32601, "message": "Method not found"],
         ])
+      } else if method == "$/progress", let params = packet["params"] as? [String: Any],
+        let token = params["token"] as? String, let handler = diagnosticProgress[token],
+        let value = params["value"] as? [String: Any]
+      {
+        handler(Self.reports(value))
       } else if method == "textDocument/publishDiagnostics",
         let params = packet["params"] as? [String: Any], let report = DiagnosticReport(params)
       {

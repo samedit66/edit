@@ -93,3 +93,27 @@ extension LSPClient {
     return [result] + related.compactMap { DiagnosticReport($0.value, uri: $0.key) }
   }
 }
+extension LSPClient {
+  static func reports(_ value: [String: Any]) -> [DiagnosticReport] {
+    (value["items"] as? [[String: Any]] ?? []).compactMap { DiagnosticReport($0) }
+  }
+
+  package func workspaceDiagnostics(
+    previous: [URL: String], progress: @escaping @Sendable ([DiagnosticReport]) -> Void
+  ) async throws -> [DiagnosticReport] {
+    guard support.diagnostic?.workspaceDiagnostics == true else { return [] }
+    let token = UUID().uuidString
+    var params: [String: Any] = [
+      "previousResultIds": previous.map { ["uri": $0.key.absoluteString, "value": $0.value] },
+      "partialResultToken": token,
+    ]
+    params["identifier"] = support.diagnostic?.identifier
+    diagnosticProgress[token] = progress
+    defer { diagnosticProgress[token] = nil }
+    let data = try await request("workspace/diagnostic", params, .seconds(60))
+    guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+      throw LSPError("Invalid workspace diagnostics")
+    }
+    return Self.reports(object)
+  }
+}

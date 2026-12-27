@@ -76,6 +76,10 @@ while line := stream.readline():
             send(method="textDocument/publishDiagnostics",
                  params=dict(uri=doc["uri"], version=doc["version"] + delta,
                              diagnostics=[item] if not delta else []))
+    elif method == "workspace/diagnostic":
+        other = doc["uri"].rsplit("/",1)[0]+"/closed.py"
+        send(method="$/progress",params=dict(token=params["partialResultToken"],value=dict(items=[dict(uri=other,kind="full",items=[item],resultId="C")])))
+        send(id=packet["id"],result=dict(items=[dict(uri=doc["uri"],kind="full",items=[])]))
     elif method == "textDocument/diagnostic":
         if params.get("previousResultId") == "A":
             send(id=packet["id"], result=dict(kind="unchanged", resultId="B"))

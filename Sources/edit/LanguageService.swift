@@ -4,10 +4,13 @@ import PluginAPI
 
 @MainActor
 final class LanguageService {
-  private final class Session {
+  @MainActor private final class Session {
     let client = LSPClient()
     let provider: LanguageServerProvider
     var state = "Starting…"
+    var projectTask: Task<Void, Never>?
+    var projectError: String?
+    var projectSequence = 0
     var ready = false
     var support = ServerCapabilities()
     init(_ provider: LanguageServerProvider) { self.provider = provider }
@@ -219,6 +222,7 @@ final class LanguageService {
           self?.refresh()
         }
         self?.listen(session)
+        self?.requestProject(session)
       } catch {
         self?.failed(session, error.localizedDescription)
       }
@@ -245,6 +249,50 @@ final class LanguageService {
     }
     refresh()
   }
+  var checkingProject: Bool { sessions.values.contains { $0.projectTask != nil } }
+  var projectError: String? { sessions.values.compactMap(\.projectError).first }
+  var checksWorkspace: Bool {
+    sessions.values.contains { $0.ready && $0.support.diagnostic?.workspaceDiagnostics == true }
+  }
+  func refreshProject() {
+    refreshDiagnostics()
+    for session in sessions.values { requestProject(session) }
+  }
+  private func requestProject(_ session: Session) {
+    guard session.ready, session.support.diagnostic?.workspaceDiagnostics == true else { return }
+    session.projectTask?.cancel()
+    session.projectError = nil
+    let language = session.provider.languageID
+    let sequence = problems.next()
+    session.projectSequence = sequence
+    session.projectTask = Task(priority: .utility) { [weak self, weak session] in
+      defer {
+        if session?.projectSequence == sequence {
+          session?.projectTask = nil
+          self?.refresh()
+        }
+      }
+      do {
+        try await Task.sleep(for: .milliseconds(700))
+        guard let self, let session else { return }
+        await self.operations?.value
+        try Task.checkCancellation()
+        let previous = self.problems.entries[language]?.compactMapValues(\.resultID) ?? [:]
+        let reports = try await session.client.workspaceDiagnostics(previous: previous) {
+          [weak self, weak session] partial in
+          Task { @MainActor in
+            guard let self, let session, session.projectSequence == sequence else { return }
+            self.receive(partial, from: session, sequence: sequence)
+          }
+        }
+        try Task.checkCancellation()
+        self.receive(reports, from: session, sequence: sequence)
+      } catch {
+        if !Task.isCancelled { session?.projectError = error.localizedDescription }
+      }
+    }
+    refresh()
+  }
   func refreshDiagnostics() {
     guard let doc = document, let session = current, capabilities.diagnostic != nil else { return }
     updates.schedule(.diagnostics, after: .milliseconds(280)) { [weak self, weak session] in
@@ -266,6 +314,7 @@ final class LanguageService {
         }
         switch event {
         case .refresh(let kind):
+          if kind == .diagnostics { self.requestProject(session) }
           if self.current === session {
             if kind == .diagnostics { self.refreshDiagnostics() }
             self.serverRefresh(kind)
@@ -282,6 +331,7 @@ final class LanguageService {
   }
 
   private func failed(_ session: Session, _ reason: String) {
+    session.projectTask?.cancel()
     problems.clear(session.provider.languageID)
     session.ready = false
     session.state = "Failed · " + reason
@@ -341,6 +391,8 @@ final class LanguageService {
         session !== current || $0.standardizedFileURL != document?.url.standardizedFileURL
       }
       if !files.isEmpty {
+        for url in files { problems.invalidate(url, language: session.provider.languageID) }
+        requestProject(session)
         enqueue { [client = session.client] in await client.filesChanged(files) }
       }
     }
@@ -350,6 +402,7 @@ final class LanguageService {
     guard ready, let client = current?.client else { return }
     flush()
     enqueue { await client.save() }
+    if let current { requestProject(current) }
     refreshDiagnostics()
   }
 
@@ -362,7 +415,10 @@ final class LanguageService {
   }
 
   private func retire(_ old: [Session]) {
-    for session in old { problems.clear(session.provider.languageID) }
+    for session in old {
+      session.projectTask?.cancel()
+      problems.clear(session.provider.languageID)
+    }
     let clients = old.map(\.client)
     stopping = Task { [previous = stopping, operations] in
       await previous?.value

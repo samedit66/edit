@@ -48,3 +48,20 @@ extension ProjectTests {
     await service.shutdown()
   }
 }
+extension ProjectTests {
+  @MainActor @Test func workspacePull() async throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture("pull")
+    let service = model.languageService
+    let url = root.appendingPathComponent("closed.py")
+    for _ in 0..<300 where service.problems.items(url, language: "python").isEmpty {
+      try await Task.sleep(for: .milliseconds(15))
+    }
+    #expect(service.problems.items(url, language: "python").count == 1)
+    #expect(model.editor.diagnostics.count == 1)
+    await service.shutdown()
+  }
+}
