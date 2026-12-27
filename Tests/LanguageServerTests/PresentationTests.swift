@@ -39,3 +39,20 @@ import Testing
   #expect(lines.offset(span.start) == 0 && lines.offset(span.end) == 7)
   #expect(lines.offset(.init(line: 1, character: Int.max)) == nil)
 }
+@Test func tokenPositions() throws {
+  let legend = SemanticOptions.Legend(
+    tokenTypes: ["class", "variable"], tokenModifiers: ["readonly", "deprecated"])
+  let source = "🌊ab\r\n c"
+  func decode(_ data: [Int]) throws -> [SemanticToken] {
+    try SemanticTokens(data: data, resultId: nil).decode(
+      legend: legend, source: source, index: LineIndex(source))
+  }
+  let values = try decode([0, 2, 1, 1, 3, 0, 1, 1, 0, 0, 1, 1, 1, 0, 0])
+  #expect(values.map { $0.range.location } == [2, 3, 7])
+  #expect(values[0].readonly && values[0].deprecated)
+  for data in [
+    [1], [0, 1, 2, 0, 0], [0, 2, 3, 0, 0], [0, 2, 1, 4, 0], [0, 2, 2, 0, 0, 0, 1, 1, 1, 0],
+  ] {
+    #expect(throws: LSPError.self) { try decode(data) }
+  }
+}

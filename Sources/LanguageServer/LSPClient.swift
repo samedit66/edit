@@ -63,6 +63,7 @@ public actor LSPClient {
           ],
         ],
         "textDocument": [
+          "semanticTokens": Self.semanticCapabilities,
           "formatting": [:], "rangeFormatting": [:],
           "codeAction": [
             "codeActionLiteralSupport": [
