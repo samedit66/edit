@@ -47,6 +47,14 @@ final class LanguageService {
     try await query { try await $0.signature(offset: offset, version: $1) }
   }
 
+  private var symbolCache: [LSPSymbol]?
+  func documentSymbols() async throws -> [LSPSymbol] {
+    if let symbolCache { return symbolCache }
+    let items = try await query { try await $0.documentSymbols(version: $1) }
+    symbolCache = items
+    return items
+  }
+
   var capabilities: ServerCapabilities {
     ready ? current?.support ?? ServerCapabilities() : ServerCapabilities()
   }
@@ -219,6 +227,8 @@ final class LanguageService {
 
   private func clear(editing: Bool = false) {
     if !editing { editor.completions.dismiss(reset: true) }
+    symbolCache = nil
+    editor.workspace?.search.invalidateSymbols()
     editor.highlights.clear(editor)
     editor.cancelNavigation()
     version += 1

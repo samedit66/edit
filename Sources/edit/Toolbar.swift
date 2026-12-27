@@ -11,6 +11,7 @@ final class ProjectToolbar: NSObject, NSMenuItemValidation, NSToolbarDelegate {
   private let toolbar = NSToolbar(identifier: "project")
   private let searchField = NSSearchField()
   private let caseButton = NSPopUpButton(frame: .zero, pullsDown: true)
+  private let modeLabel = NSTextField(labelWithString: "")
   private let scope = NSSegmentedControl()
   private let sidebarItem = NSToolbarItem(itemIdentifier: NSToolbarItem.Identifier("sidebar"))
 
@@ -28,6 +29,8 @@ final class ProjectToolbar: NSObject, NSMenuItemValidation, NSToolbarDelegate {
     searchField.sendsSearchStringImmediately = true
     searchField.target = self
     searchField.action = #selector(submit)
+    modeLabel.isHidden = true
+    modeLabel.textColor = .secondaryLabelColor
     scope.segmentCount = 2
     scope.setLabel("Files", forSegment: 0)
     scope.setLabel("Text", forSegment: 1)
@@ -104,7 +107,7 @@ final class ProjectToolbar: NSObject, NSMenuItemValidation, NSToolbarDelegate {
   ) -> NSToolbarItem? {
     if id == search {
       let item = NSToolbarItem(itemIdentifier: id)
-      let stack = NSStackView(views: [searchField, caseButton, scope])
+      let stack = NSStackView(views: [searchField, caseButton, scope, modeLabel])
       stack.spacing = 8
       let width = stack.widthAnchor.constraint(equalToConstant: 460)
       width.priority = .defaultHigh
@@ -159,9 +162,18 @@ final class ProjectToolbar: NSObject, NSMenuItemValidation, NSToolbarDelegate {
     searchField.selectText(nil)
   }
   private func sync(focus: Bool) {
-    searchField.stringValue = model.search.query
+    let search = model.search
+    scope.isHidden = !search.mode.local
+    caseButton.isHidden = !search.mode.local
+    modeLabel.isHidden = search.mode.local
+    modeLabel.stringValue = "File Symbols"
+    if searchField.stringValue != search.query { searchField.stringValue = search.query }
     scope.selectedSegment = model.search.mode == .text ? 1 : 0
-    if focus { searchField.window?.makeFirstResponder(searchField) }
+    if focus {
+      searchField.window?.makeFirstResponder(searchField)
+      searchField.currentEditor()?.selectedRange = NSRange(
+        location: search.query.utf16.count, length: 0)
+    }
   }
   @objc private func changeScope() {
     model.search.setScope(scope.selectedSegment == 1 ? .text : .files)

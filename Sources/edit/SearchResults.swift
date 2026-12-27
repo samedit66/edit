@@ -6,6 +6,17 @@ struct SearchResults: View {
 
   @ViewBuilder private func label(_ result: SearchResult) -> some View {
     switch result {
+    case .symbol(let symbol):
+      Image(systemName: SymbolIcon(symbol: symbol.kind).rawValue).foregroundStyle(theme.accent)
+        .padding(.leading, search.term.isEmpty ? CGFloat(min(symbol.depth, 8)) * 12 : 0)
+      Text(symbol.name).strikethrough(symbol.deprecated)
+      Spacer()
+      if let context = symbol.container ?? symbol.detail {
+        Text(context).foregroundStyle(theme.muted)
+      }
+      if let line = symbol.target?.selectionRange.start.line, (0..<Int.max).contains(line) {
+        Text(String(line + 1)).monospacedDigit().foregroundStyle(theme.muted)
+      }
     case .hit(let hit):
       if let snippet = hit.snippet {
         Text("\(hit.line)").foregroundStyle(theme.muted)
@@ -81,6 +92,7 @@ struct SearchResults: View {
 extension SearchResult {
   var hint: String {
     switch self {
+    case .symbol(let symbol): symbol.url.path
     case .hit(let hit):
       hit.snippet == nil ? hit.item.path : "\(hit.item.path):\(hit.line):\(hit.column)"
     }

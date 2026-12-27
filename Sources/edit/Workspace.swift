@@ -679,6 +679,8 @@ extension Workspace: NSMenuItemValidation {
     case #selector(togglePreview): return canPreview
     case #selector(goBack): return location != nil && navigation.next(.back) != nil
     case #selector(goForward): return location != nil && navigation.next(.forward) != nil
+    case #selector(showDocumentSymbols):
+      return location != nil && languageService.capabilities.documentSymbol
     case #selector(goToTypeDefinition):
       return location != nil && languageService.capabilities.typeDefinition
     case #selector(goToImplementation): return location != nil && languageService.canImplement
@@ -769,25 +771,35 @@ extension Workspace {
   }
 
   func follow(_ target: DefinitionTarget, action: SymbolAction = .definition) {
-    guard let origin = location else { return }
+    followLocation(target, label: action.rawValue)
+  }
+  @discardableResult func followLocation(_ target: DefinitionTarget, label: String) -> Bool {
+    guard let origin = location else { return false }
     do {
       let file = try destination(target.url)
       let source = file.url == document?.url ? editor.string : file.text
       guard let range = LineIndex(source).range(target.selectionRange, strict: true),
         Range(range, in: source) != nil
       else {
-        notice("Invalid \(action.rawValue.lowercased()) range")
-        return
+        notice("Invalid \(label.lowercased()) range")
+        return false
       }
       let point = Position.at(range.location, in: source)
-      guard visit(file, at: point) else { return }
+      guard visit(file, at: point) else { return false }
+      search.clear()
       navigation.record(origin, to: location)
       if range.length > 0, editor.window != nil {
         editor.restoreScroll()
         editor.showFindIndicator(for: range)
       }
-    } catch { notice("\(action.rawValue) unavailable") }
+      return true
+    } catch {
+      notice("\(label) unavailable")
+      return false
+    }
   }
+
+  @objc func showDocumentSymbols() { search.showSymbols("@") }
 
   @objc func goToDefinition() {
     lookup(.definition, at: editor.symbolOffset(at: editor.selectedRange().location))
@@ -886,6 +898,7 @@ extension Workspace {
     add("Go to Definition", #selector(goToDefinition), f12, [])
     add("Go to Implementation", #selector(goToImplementation), f12, .option)
     add("Go to Type Definition", #selector(goToTypeDefinition), f12, .control)
+    add("Go to Symbol in File", #selector(showDocumentSymbols), "o", [.command, .shift])
     add("Show Hover", #selector(showHover), "k", [.command, .option])
   }
 }

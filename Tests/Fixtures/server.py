@@ -36,7 +36,7 @@ while line := stream.readline():
         if mode in ("navigation", "delay"):
             capabilities.update(hoverProvider=True, definitionProvider={"workDoneProgress": True})
         if mode == "symbols":
-            capabilities.update(typeDefinitionProvider=True, documentHighlightProvider=True)
+            capabilities.update(typeDefinitionProvider=True, documentHighlightProvider=True, documentSymbolProvider=True)
         if mode == "complete":
             capabilities.update(completionProvider=dict(resolveProvider=True, triggerCharacters=["."]),
                                 signatureHelpProvider=dict(triggerCharacters=["(", ","]))
@@ -53,6 +53,9 @@ while line := stream.readline():
             send(method="textDocument/publishDiagnostics",
                  params=dict(uri=doc["uri"], version=doc["version"] + delta,
                              diagnostics=[item] if not delta else []))
+    elif method == "textDocument/documentSymbol":
+        span = dict(start=start, end=dict(line=0, character=5))
+        send(id=packet["id"], result=[dict(name="alpha", kind=12, range=span, selectionRange=span)])
     elif method == "textDocument/typeDefinition":
         send(id=packet["id"], result=dict(uri=params["textDocument"]["uri"], range=dict(start=start, end=end)))
     elif method == "textDocument/documentHighlight":
