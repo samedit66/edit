@@ -87,6 +87,9 @@ final class TextEditor: NSTextView {
   }
 
   override func menu(for event: NSEvent) -> NSMenu? {
+    if let (piece, _) = hintAt(convert(event.locationInWindow, from: nil)) {
+      return hintMenu(piece)
+    }
     let original = super.menu(for: event)
     guard let menu = original?.copy() as? NSMenu, let workspace else { return original }
     menu.insertItem(
@@ -188,6 +191,12 @@ final class TextEditor: NSTextView {
   override func mouseDown(with event: NSEvent) {
     cancelNavigation()
     completions.dismiss(reset: true)
+    if let (piece, _) = hintAt(convert(event.locationInWindow, from: nil)),
+      event.modifierFlags.contains(.command)
+    {
+      followHint(piece)
+      return
+    }
     if let action = symbolAction(event.modifierFlags),
       let index = character(at: convert(event.locationInWindow, from: nil)), word(at: index) != nil
     {

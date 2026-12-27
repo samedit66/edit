@@ -157,3 +157,31 @@ extension ProjectTests {
     await model.languageService.shutdown()
   }
 }
+extension ProjectTests {
+  @MainActor @Test func hintActions() async throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture("visual")
+    let editor = model.editor
+    let window = NSWindow(
+      contentRect: NSMakeRect(0, 0, 600, 300), styleMask: .titled, backing: .buffered, defer: false)
+    window.contentView = editor
+    for _ in 0..<250 where editor.inlays.window == nil {
+      try await Task.sleep(for: .milliseconds(15))
+    }
+    let (piece, rect) = try #require(editor.inlays.boxes(editor).first { $0.0.part == 1 })
+    editor.scheduleDiagnostic(at: NSPoint(x: rect.midX, y: rect.midY))
+    for _ in 0..<150 where editor.diagnosticTip == nil {
+      try await Task.sleep(for: .milliseconds(15))
+    }
+    #expect(editor.diagnosticTip?.stringValue == "Integer")
+    #expect(editor.hintMenu(piece).items.first?.title == "Insert Type Annotation")
+    try await model.applyHint(piece.item.hint)
+    #expect(editor.string == "alpha: int = 2")
+    window.undoManager?.undo()
+    #expect(editor.string == "alpha = 2")
+    await model.languageService.shutdown()
+  }
+}

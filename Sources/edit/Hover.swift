@@ -39,6 +39,11 @@ extension TextEditor {
 
   func trackSymbol(at point: NSPoint, modifiers: NSEvent.ModifierFlags) {
     guard pinnedHover == nil else { return }
+    if modifiers.contains(.command), hintAt(point) != nil {
+      clearLink()
+      NSCursor.pointingHand.set()
+      return
+    }
     if symbolAction(modifiers) != nil {
       hideDiagnostic()
       guard let offset = character(at: point), let range = word(at: offset) else {
@@ -77,6 +82,10 @@ extension TextEditor {
   func scheduleDiagnostic(at point: NSPoint) {
     if let tip = diagnosticTip, tip.contains(point) { return }
     guard !completions.active else { return }
+    if let (piece, rect) = hintAt(point) {
+      hoverHint(piece, rect: rect)
+      return
+    }
     guard !diagnostics.isEmpty || workspace?.languageService.canHover == true else { return }
     guard let offset = character(at: point) else {
       hideDiagnostic()
@@ -123,7 +132,7 @@ extension TextEditor {
     }
   }
 
-  private func presentHover(
+  func presentHover(
     message: String?, contents: [HoverContent], point: NSPoint, pinned: Bool
   ) {
     let text = DocumentationRenderer.render(
