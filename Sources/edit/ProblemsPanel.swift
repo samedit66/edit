@@ -134,16 +134,23 @@ struct ProblemsPanel: View {
           Text(service.checksWorkspace ? "Project" : "Known Files").tag(false)
           Text("Current File").tag(true)
         }.labelsHidden().frame(width: 124)
+        let counts = service.problems.totals
         ForEach(1...4, id: \.self) { level in
           Button {
             if !model.problemLevels.insert(level).inserted { model.problemLevels.remove(level) }
           } label: {
-            Image(systemName: icons[level]).foregroundStyle(color(level)).opacity(
-              model.problemLevels.contains(level) ? 1 : 0.35)
+            HStack(spacing: 3) {
+              Image(systemName: icons[level])
+              if level <= 2 {
+                Text(String(level == 1 ? counts.errors : counts.warnings)).monospacedDigit()
+              }
+            }.foregroundStyle(color(level)).opacity(model.problemLevels.contains(level) ? 1 : 0.35)
           }.help(["", "Errors", "Warnings", "Information", "Hints"][level])
         }
         TextField("Filter problems", text: $model.problemFilter).onSubmit {
-          if let first = rows.first { model.visitProblem(first) }
+          if let first = rows.first(where: { $0.id == model.selectedProblem }) ?? rows.first {
+            model.visitProblem(first)
+          }
         }
         if service.checkingProject { ProgressView().controlSize(.small).help("Checking project…") }
         Button(action: service.refreshProject) { Image(systemName: "arrow.clockwise") }.help(
