@@ -64,6 +64,11 @@ public actor LSPClient {
           ],
         ],
         "textDocument": [
+          "inlayHint": [
+            "resolveSupport": [
+              "properties": ["tooltip", "textEdits", "label.tooltip", "label.location"]
+            ]
+          ],
           "semanticTokens": Self.semanticCapabilities,
           "formatting": [:], "rangeFormatting": [:],
           "codeAction": [

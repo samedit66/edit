@@ -38,6 +38,7 @@ while line := stream.readline():
                     save=dict(includeText=True))
         capabilities = dict(textDocumentSync=sync)
         if mode == "visual":
+            capabilities["inlayHintProvider"] = dict(resolveProvider=True)
             capabilities["semanticTokensProvider"]=dict(legend=dict(tokenTypes=["class","parameter"],tokenModifiers=["readonly"]),full=dict(delta=True),range=True)
         if mode == "pull":
             capabilities["diagnosticProvider"] = dict(identifier="test", interFileDependencies=True, workspaceDiagnostics=True)
@@ -78,6 +79,14 @@ while line := stream.readline():
             send(method="textDocument/publishDiagnostics",
                  params=dict(uri=doc["uri"], version=doc["version"] + delta,
                              diagnostics=[item] if not delta else []))
+    elif method == "textDocument/inlayHint":
+        send(id=packet["id"], result=[dict(position=dict(line=0,character=5),kind=1,label=[dict(value=": "),dict(value="int")],data={"key":42}),dict(position=dict(line=0,character=8),kind=2,label="n:",paddingRight=True)])
+    elif method == "inlayHint/resolve":
+        assert params["data"]["key"]==42
+        params["label"][1].update(tooltip="Integer",location=dict(uri=doc["uri"],range=item["range"]))
+        pos=params["position"]
+        params["textEdits"]=[dict(range=dict(start=pos,end=pos),newText=": int")]
+        send(id=packet["id"],result=params)
     elif method == "textDocument/semanticTokens/full":
         send(id=packet["id"],result=dict(resultId="original",data=[0,0,1,0,0]))
     elif method == "textDocument/semanticTokens/range":

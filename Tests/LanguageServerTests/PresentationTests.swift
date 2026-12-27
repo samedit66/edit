@@ -83,3 +83,23 @@ import Testing
   let events = try String(contentsOf: root.appendingPathComponent("events"), encoding: .utf8)
   #expect(events.contains("full/delta"))
 }
+@Test func resolveHintParts() async throws {
+  let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: root) }
+  let client = LSPClient()
+  let script = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    .deletingLastPathComponent().appendingPathComponent("Fixtures/server.py")
+  _ = try await client.start(
+    executable: URL(fileURLWithPath: "/usr/bin/python3"), arguments: [script.path, "visual"],
+    root: root)
+  let file = root.appendingPathComponent("doc.py")
+  await client.open(url: file, language: "python", text: "alpha = 2", version: 1)
+  let range = LineIndex("alpha = 2").lines(around: NSRange(location: 0, length: 9), padding: 0)
+  let values = try await client.hints(range: range, version: 1)
+  let hint = try #require(values.first)
+  let resolved = try await client.resolveHint(hint, version: 1)
+  #expect(values.count == 2 && resolved.parts.last?.location?.url == file)
+  #expect(resolved.edits.first?.newText == ": int")
+  await client.stop()
+}
