@@ -76,3 +76,21 @@ extension ProjectTests {
   #expect(try request.arguments(for: py.tools[1]).contains("--line-ranges=1-1"))
   #expect(throws: (any Error).self) { try request.arguments(for: py.tools[2]) }
 }
+extension ProjectTests {
+  @MainActor @Test func documentFormatting() async throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture("format")
+    let window = NSWindow(
+      contentRect: NSMakeRect(0, 0, 500, 300), styleMask: .titled, backing: .buffered, defer: false)
+    window.contentView = model.editor
+    #expect(try await model.formatDocument())
+    #expect(model.editor.string == "ALPHA = 2" && model.dirty)
+    #expect(try await !model.formatDocument())
+    window.undoManager?.undo()
+    #expect(model.editor.string == "alpha = 2")
+    await model.languageService.shutdown()
+  }
+}

@@ -27,6 +27,9 @@ final class Delegate: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSW
       file.addItem(withTitle: name, action: action, keyEquivalent: key).target = self
     }
     let edit = menu("Edit")
+    edit.addItem(
+      withTitle: "Format Document", action: #selector(TextEditor.formatDocument), keyEquivalent: "f"
+    ).keyEquivalentModifierMask = [.option, .shift]
     for (name, key, action) in [
       ("Undo", "z", "undo:"), ("Redo", "Z", "redo:"), ("Cut", "x", "cut:"), ("Copy", "c", "copy:"),
       ("Paste", "v", "paste:"), ("Select All", "a", "selectAll:"),

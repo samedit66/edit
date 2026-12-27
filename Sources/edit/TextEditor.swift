@@ -86,9 +86,12 @@ final class TextEditor: NSTextView {
 
   override func menu(for event: NSEvent) -> NSMenu? {
     let original = super.menu(for: event)
-    guard let menu = original?.copy() as? NSMenu, let workspace,
-      let index = character(at: convert(event.locationInWindow, from: nil))
-    else { return original }
+    guard let menu = original?.copy() as? NSMenu, let workspace else { return original }
+    menu.insertItem(
+      withTitle: "Format Document", action: #selector(formatDocument), keyEquivalent: "", at: 0
+    ).target = self
+    guard let index = character(at: convert(event.locationInWindow, from: nil))
+    else { return menu }
     guard
       workspace.languageService.canDefine || workspace.languageService.canImplement
         || workspace.languageService.capabilities.codeAction
@@ -131,6 +134,7 @@ final class TextEditor: NSTextView {
   }
 
   override func validateMenuItem(_ item: NSMenuItem) -> Bool {
+    if item.action == #selector(formatDocument) { return workspace?.canFormat() == true }
     if item.action == #selector(organizeImports) || item.action == #selector(showCodeActions)
       || item.action == #selector(contextActions(_:))
     {
