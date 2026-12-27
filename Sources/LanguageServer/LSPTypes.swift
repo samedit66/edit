@@ -1,6 +1,8 @@
 import Foundation
 
 package struct ServerCapabilities: Sendable {
+  package var codeAction = false
+  package var codeActionResolve = false
   package var rename = false
   package var prepareRename = false
   package var references = false
@@ -21,6 +23,7 @@ struct InitializeResult: Decodable {
   struct Capabilities: Decodable {
     let completionProvider: CompletionOptions?
     let signatureHelpProvider: CompletionOptions?
+    let codeActionProvider: ProviderSupport?
     let renameProvider: ProviderSupport?
     let referencesProvider: ProviderSupport?
     let documentHighlightProvider: ProviderSupport?
@@ -94,7 +97,9 @@ public struct Diagnostic: Sendable {
   public let range: NSRange
   public let severity: Int
   public let message: String
-  init?(_ item: Published.Item, index: LineIndex) {
+  let original: Data?
+  init?(_ item: Published.Item, index: LineIndex, original: Data? = nil) {
+    self.original = original
     guard let r = index.range(item.range) else { return nil }
     range = r
     severity = item.severity ?? 1

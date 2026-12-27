@@ -58,6 +58,8 @@ final class Delegate: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSW
       withTitle: "Redo Project Edit", action: #selector(Workspace.redoProjectEdit),
       keyEquivalent: ""
     ).target = model
+    edit.addItem(
+      withTitle: "Code Actions…", action: #selector(TextEditor.showCodeActions), keyEquivalent: ".")
     model.addNavigationCommands(to: menu("Navigate"))
     let view = menu("View")
     view.addItem(withTitle: "Toggle Sidebar", action: #selector(toggle), keyEquivalent: "b")

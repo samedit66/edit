@@ -47,6 +47,15 @@ final class LanguageService {
     try await query { try await $0.signature(offset: offset, version: $1) }
   }
 
+  func codeActions(_ range: NSRange, only: String? = nil) async throws -> [CodeAction] {
+    let diagnostics = editor.diagnostics
+    return try await query {
+      try await $0.codeActions(range: range, diagnostics: diagnostics, only: only, version: $1)
+    }
+  }
+  func actionEdit(_ action: CodeAction) async throws -> WorkspaceEdit {
+    try await query { try await $0.actionEdit(action, version: $1) }
+  }
   func prepareRename(at offset: Int) async throws -> String? {
     try await query { try await $0.prepareRename(offset: offset, version: $1) }
   }

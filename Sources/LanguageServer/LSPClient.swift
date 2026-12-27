@@ -53,6 +53,17 @@ public actor LSPClient {
           ],
         ],
         "textDocument": [
+          "codeAction": [
+            "codeActionLiteralSupport": [
+              "codeActionKind": [
+                "valueSet": [
+                  "", "quickfix", "refactor", "refactor.extract", "refactor.inline",
+                  "refactor.rewrite", "source", "source.organizeImports",
+                ]
+              ]
+            ], "disabledSupport": true, "isPreferredSupport": true, "dataSupport": true,
+            "resolveSupport": ["properties": ["edit"]], "honorsChangeAnnotations": true,
+          ],
           "rename": [
             "prepareSupport": true, "prepareSupportDefaultBehavior": 1,
             "honorsChangeAnnotations": true,
@@ -79,7 +90,8 @@ public actor LSPClient {
           "hover": ["contentFormat": ["markdown", "plaintext"]],
           "implementation": ["linkSupport": true],
           "definition": ["linkSupport": true],
-          "publishDiagnostics": ["versionSupport": true], "synchronization": ["didSave": true],
+          "publishDiagnostics": ["versionSupport": true, "dataSupport": true],
+          "synchronization": ["didSave": true],
         ],
       ],
     ]
@@ -92,6 +104,8 @@ public actor LSPClient {
       guard !stopping else { throw CancellationError() }
       support.completion = info.capabilities.completionProvider
       support.signature = info.capabilities.signatureHelpProvider
+      support.codeAction = info.capabilities.codeActionProvider?.enabled == true
+      support.codeActionResolve = info.capabilities.codeActionProvider?.resolve == true
       support.rename = info.capabilities.renameProvider?.enabled == true
       support.prepareRename = info.capabilities.renameProvider?.prepare == true
       support.references = info.capabilities.referencesProvider?.enabled == true
@@ -218,8 +232,13 @@ public actor LSPClient {
         update.version == nil || update.version == doc.version
       {
         let index = index(for: doc.text)
-        sink.yield(
-          .diagnostics(doc.version, update.diagnostics.compactMap { Diagnostic($0, index: index) }))
+        let raw = (params as? [String: Any])?["diagnostics"] as? [[String: Any]]
+        let diagnostics = update.diagnostics.enumerated().compactMap { i, item in
+          Diagnostic(
+            item, index: index,
+            original: raw.flatMap { try? JSONSerialization.data(withJSONObject: $0[i]) })
+        }
+        sink.yield(.diagnostics(doc.version, diagnostics))
       }
     } else if let id = packet["id"] as? Int, let reply = pending.removeValue(forKey: id) {
       if let result = packet["result"] {

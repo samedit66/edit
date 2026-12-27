@@ -151,7 +151,10 @@ extension TextEditor {
       message: message, contents: contents, theme: diagnosticTheme)
     guard text.length > 0 else { return }
     let visible = visibleRect.insetBy(dx: 6, dy: 6)
-    let width = min(520, visible.width, ceil(text.size().width) + (pinned ? 56 : 34))
+    let fix =
+      message != nil && !pinned && workspace?.languageService.capabilities.codeAction == true
+    let width = min(
+      520, visible.width, max(fix ? 168 : 0, ceil(text.size().width) + (pinned ? 56 : 34)))
     guard width > 32 else { return }
     let height =
       ceil(
@@ -196,12 +199,20 @@ extension TextEditor {
     tip.layer?.borderColor = NSColor(diagnosticTheme.muted).withAlphaComponent(0.5).cgColor
     let below = visible.maxY - point.y - 22
     let above = point.y - visible.minY - 22
-    let h = min(height, visible.height * 0.55, max(below, above))
+    let h = min(height + (fix ? 30 : 0), visible.height * 0.55, max(below, above))
     guard h > 16 else { return }
     let x = max(visible.minX, min(point.x - 10, visible.maxX - width))
     let y = below >= h ? point.y + 22 : point.y - 22 - h
     tip.frame = NSRect(x: x, y: y, width: width, height: h)
     tip.configure(text, anchor: point, color: NSColor(diagnosticTheme.result))
+    if fix, let index = character(at: point) {
+      let button = NSButton(title: "Quick Fix…", target: self, action: #selector(quickFix(_:)))
+      button.tag = index
+      button.frame = NSRect(x: 6, y: 0, width: 105, height: 28)
+      tip.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 30, right: 0)
+      tip.addSubview(button)
+      if tip.isFlipped { button.frame.origin.y = h - 29 }
+    }
     addSubview(tip)
     diagnosticTip = tip
   }

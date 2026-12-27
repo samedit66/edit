@@ -91,6 +91,7 @@ final class TextEditor: NSTextView {
     else { return original }
     guard
       workspace.languageService.canDefine || workspace.languageService.canImplement
+        || workspace.languageService.capabilities.codeAction
         || workspace.languageService.capabilities.rename
         || workspace.languageService.capabilities.references
         || workspace.languageService.capabilities.typeDefinition
@@ -100,6 +101,7 @@ final class TextEditor: NSTextView {
     }
     menu.insertItem(.separator(), at: 0)
     for (title, action) in [
+      ("Code Actions…", #selector(contextActions(_:))),
       ("Rename Symbol…", #selector(contextRename(_:))),
       ("Show Hover", #selector(contextHover(_:))),
       ("Find All References", #selector(contextReferences(_:))),
@@ -129,6 +131,10 @@ final class TextEditor: NSTextView {
   }
 
   override func validateMenuItem(_ item: NSMenuItem) -> Bool {
+    if item.action == #selector(showCodeActions) || item.action == #selector(contextActions(_:)) {
+      return workspace?.canRefactor == true
+        && workspace?.languageService.capabilities.codeAction == true
+    }
     if item.action == #selector(renameSymbol) || item.action == #selector(contextRename(_:)) {
       return workspace?.canRefactor == true
         && workspace?.languageService.capabilities.rename == true

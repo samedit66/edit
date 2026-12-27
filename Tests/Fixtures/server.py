@@ -35,6 +35,8 @@ while line := stream.readline():
         capabilities = dict(textDocumentSync=sync)
         if mode in ("navigation", "delay"):
             capabilities.update(hoverProvider=True, definitionProvider={"workDoneProgress": True})
+        if mode == "actions":
+            capabilities.update(codeActionProvider=dict(resolveProvider=True))
         if mode == "rename":
             capabilities.update(renameProvider=dict(prepareProvider=True))
         if mode == "symbols":
@@ -52,10 +54,21 @@ while line := stream.readline():
         start = dict(line=0, character=0)
         end = dict(line=0, character=1)
         item = dict(message=mode, severity=1, code=42, range=dict(start=start, end=end))
+        if mode == "actions":
+            item["data"] = {"opaque": 88}
         for delta in (0, -1):
             send(method="textDocument/publishDiagnostics",
                  params=dict(uri=doc["uri"], version=doc["version"] + delta,
                              diagnostics=[item] if not delta else []))
+    elif method == "textDocument/codeAction":
+        diagnostic = params["context"]["diagnostics"][0]
+        assert diagnostic["data"]["opaque"] == 88 and diagnostic["code"] == 42
+        send(id=packet["id"], result=[dict(title="Command", command="unsupported"),
+             dict(title="Fix", kind="quickfix", isPreferred=True, data=91)])
+    elif method == "codeAction/resolve":
+        assert params["data"] == 91
+        params["edit"] = dict(changes={doc["uri"]: [dict(range=dict(start=start, end=end), newText="A")]})
+        send(id=packet["id"], result=params)
     elif method in ("textDocument/prepareRename", "textDocument/rename"):
         span = dict(start=start, end=dict(line=0, character=5))
         if method.endswith("prepareRename"):

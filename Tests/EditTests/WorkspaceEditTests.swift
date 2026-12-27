@@ -89,3 +89,26 @@ extension ProjectTests {
     await service.shutdown()
   }
 }
+extension ProjectTests {
+  @MainActor @Test func quickFixResolve() async throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture("actions")
+    let service = model.languageService
+    for _ in 0..<100 where model.editor.diagnostics.isEmpty {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    let actions = try await service.codeActions(NSRange(location: 0, length: 0))
+    let fix = try #require(actions.first)
+    #expect(fix.preferred)
+    #expect(actions.last?.disabled != nil)
+    let log = root.appendingPathComponent("events")
+    #expect(try !String(contentsOf: log, encoding: .utf8).contains("codeAction/resolve"))
+    let edits = try await service.actionEdit(fix)
+    try await model.review(edits, title: fix.title)
+    #expect(model.editor.string == "Alpha = 2")
+    await service.shutdown()
+  }
+}
