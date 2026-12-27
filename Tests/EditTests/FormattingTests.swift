@@ -44,3 +44,28 @@ extension ProjectTests {
     #expect(log.contains("shutdown null") && log.contains("exit null"))
   }
 }
+
+@Test func formatterChoiceAndArguments() throws {
+  let suite = UUID().uuidString
+  let preferences = try #require(UserDefaults(suiteName: suite))
+  defer { preferences.removePersistentDomain(forName: suite) }
+  let py = FormatterRegistry(preferences: preferences, language: "python")
+  let ex = FormatterRegistry(preferences: preferences, language: "elixir")
+  let server = FormattingProvider.server("test", true, false)
+  #expect(py.resolve(server: server) == server)
+  py.choice = "black"
+  #expect(py.resolve(server: server)?.name == "Black")
+  py.choice = "none"
+  #expect(py.resolve(server: server) == nil)
+  #expect(ex.resolve(server: server) == server)
+  #expect(py.options.tabSize == 4 && ex.options.tabSize == 2)
+  let root = URL(fileURLWithPath: "/tmp/with space")
+  let request = FormattingRequest(
+    source: "🌊ab\nxyz", file: root.appendingPathComponent("{project}.py"), project: root,
+    selection: NSRange(location: 2, length: 3), options: py.options)
+  let args = try request.arguments(for: py.tools[0])
+  #expect(args.contains("1:2-2:1"))
+  #expect(args.contains(request.file.path))
+  #expect(try request.arguments(for: py.tools[1]).contains("--line-ranges=1-1"))
+  #expect(throws: (any Error).self) { try request.arguments(for: py.tools[2]) }
+}
