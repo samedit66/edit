@@ -28,6 +28,18 @@ package struct LineIndex {
     ends.append(text.utf16.count)
   }
 
+  package var count: Int { starts.count }
+  package func offset(_ p: LSPPosition) -> Int? {
+    guard starts.indices.contains(p.line), p.character >= 0,
+      p.character <= ends[p.line] - starts[p.line]
+    else { return nil }
+    return starts[p.line] + p.character
+  }
+  package func lines(around span: NSRange, padding: Int) -> LSPRange {
+    let a = max(0, position(span.location).line - padding)
+    let b = min(count - 1, position(NSMaxRange(span)).line + padding)
+    return LSPRange(start: position(starts[a]), end: position(ends[b]))
+  }
   package func position(_ offset: Int) -> LSPPosition {
     var low = 0
     var high = starts.count

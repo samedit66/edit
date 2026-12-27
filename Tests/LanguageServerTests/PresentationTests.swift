@@ -33,3 +33,9 @@ import Testing
   #expect(text.components(separatedBy: "\"result\": null").count == 4)
   #expect(text.contains("-32601"))
 }
+@Test func viewportLines() {
+  let lines = LineIndex("a\r\n🌊\nb\nc")
+  let span = lines.lines(around: NSRange(location: 4, length: 1), padding: 1)
+  #expect(lines.offset(span.start) == 0 && lines.offset(span.end) == 7)
+  #expect(lines.offset(.init(line: 1, character: Int.max)) == nil)
+}

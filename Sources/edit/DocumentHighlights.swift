@@ -57,9 +57,7 @@ import LanguageServer
     guard !marks.isEmpty, let layout = editor.layoutManager, let container = editor.textContainer
     else { return }
     let origin = editor.textContainerOrigin
-    let visible = layout.glyphRange(
-      forBoundingRect: dirty.offsetBy(dx: -origin.x, dy: -origin.y), in: container)
-    let chars = layout.characterRange(forGlyphRange: visible, actualGlyphRange: nil)
+    let chars = editor.characters(in: dirty)
     for mark in marks
     where NSIntersectionRange(chars, mark.range).length > 0
       && NSMaxRange(mark.range) <= editor.string.utf16.count
