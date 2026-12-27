@@ -225,6 +225,26 @@ final class LanguageService {
     }
   }
 
+  let problems = DiagnosticStore()
+  private func receive(_ reports: [DiagnosticReport], from session: Session, sequence: Int) {
+    guard sessions[session.provider.languageID] === session, session.ready else { return }
+    let language = session.provider.languageID
+    var redraw = false
+    for report in reports {
+      if current === session, document?.url.standardizedFileURL == report.url {
+        guard report.version == nil || report.version == version else { continue }
+        redraw = true
+      }
+      problems.accept(report, language: language, sequence: sequence)
+    }
+    if redraw, let doc = document {
+      let lines = updates.lines(editor.string)
+      editor.diagnostics = problems.items(doc.url, language: language).compactMap {
+        $0.render(lines)
+      }
+    }
+    refresh()
+  }
   private func listen(_ session: Session) {
     let client = session.client
     Task { [weak self, weak session] in
@@ -235,10 +255,8 @@ final class LanguageService {
         switch event {
         case .refresh(let kind):
           if self.current === session { self.serverRefresh(kind) }
-        case .diagnostics(let version, let items):
-          guard self.current === session, self.version == version else { continue }
-          self.editor.diagnostics = items.filter { (1...3).contains($0.severity) }
-          self.refresh()
+        case .diagnostics(let report):
+          self.receive([report], from: session, sequence: self.problems.next())
         case .failed(let reason):
           self.failed(session, reason)
           await client.stop(graceful: false)
@@ -249,6 +267,7 @@ final class LanguageService {
   }
 
   private func failed(_ session: Session, _ reason: String) {
+    problems.clear(session.provider.languageID)
     session.ready = false
     session.state = "Failed · " + reason
     if current === session {
@@ -267,6 +286,7 @@ final class LanguageService {
   }
 
   private func clear(editing: Bool = false) {
+    if editing, let doc = document { problems.invalidate(doc.url, language: doc.language) }
     if !editing { editor.completions.dismiss(reset: true) }
     editor.refactor.cancel()
     updates.cancel()
@@ -324,6 +344,7 @@ final class LanguageService {
   }
 
   private func retire(_ old: [Session]) {
+    for session in old { problems.clear(session.provider.languageID) }
     let clients = old.map(\.client)
     stopping = Task { [previous = stopping, operations] in
       await previous?.value

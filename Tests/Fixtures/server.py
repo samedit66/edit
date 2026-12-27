@@ -64,6 +64,8 @@ while line := stream.readline():
         start = dict(line=0, character=0)
         end = dict(line=0, character=1)
         item = dict(message=mode, severity=1, code=42, range=dict(start=start, end=end))
+        if mode == "project":
+            send(method="textDocument/publishDiagnostics",params=dict(uri=doc["uri"].rsplit("/",1)[0]+"/other.py", diagnostics=[dict(item, severity=4, tags=[1])]))
         if mode == "actions":
             item["data"] = {"opaque": 88}
         for delta in (0, -1):

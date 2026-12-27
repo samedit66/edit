@@ -1,0 +1,78 @@
+import Foundation
+
+package struct Problem: Sendable {
+  package struct Related: Decodable, Sendable {
+    package let location: DefinitionTarget
+    package let message: String
+  }
+  package let range: LSPRange
+  package let severity: Int
+  package let message: String
+  package let source: String?
+  package let code: String?
+  package let tags: [Int]
+  package let related: [Related]
+  let raw: Data
+
+  init?(_ value: [String: Any]) {
+    struct Payload: Decodable {
+      let range: LSPRange
+      let message: String
+      let relatedInformation: [Related]?
+    }
+    guard let data = try? JSONSerialization.data(withJSONObject: value),
+      let payload = try? JSONDecoder().decode(Payload.self, from: data),
+      payload.range.start.line >= 0, payload.range.start.character >= 0,
+      payload.range.end.line >= 0, payload.range.end.character >= 0,
+      payload.range.start.line < Int.max, payload.range.start.character < Int.max
+    else { return nil }
+    raw = data
+    range = payload.range
+    message = payload.message
+    severity = value["severity"] as? Int ?? 1
+    source = value["source"] as? String
+    code = value["code"] as? String ?? (value["code"] as? Int).map(String.init)
+    tags = value["tags"] as? [Int] ?? []
+    related = payload.relatedInformation ?? []
+  }
+
+  package func render(_ index: LineIndex) -> Diagnostic? {
+    guard let span = index.range(range) else { return nil }
+    let details = [source, code].compactMap { $0 }.joined(separator: " · ")
+    let links = related.map { "\($0.location.url.lastPathComponent) · \($0.message)" }
+    return Diagnostic(
+      range: span, severity: severity,
+      message: ([message, details] + links).filter { !$0.isEmpty }.joined(separator: "\n"),
+      tags: tags, original: raw)
+  }
+}
+
+public struct Diagnostic: Sendable {
+  public let range: NSRange
+  public let severity: Int
+  public let message: String
+  package let tags: [Int]
+  let original: Data?
+}
+
+public struct DiagnosticReport: Sendable {
+  package let url: URL
+  package let version: Int?
+  package let resultID: String?
+  package let items: [Problem]?
+  init?(_ data: [String: Any], uri: String? = nil) {
+    guard let name = uri ?? data["uri"] as? String, let file = URL(string: name), file.isFileURL,
+      ["", "localhost"].contains(file.host ?? "")
+    else { return nil }
+    url = file.standardizedFileURL
+    version = data["version"] as? Int
+    resultID = data["resultId"] as? String
+    if data["kind"] as? String == "unchanged" {
+      items = nil
+    } else if let list = (data["diagnostics"] ?? data["items"]) as? [[String: Any]] {
+      items = list.compactMap(Problem.init)
+    } else {
+      return nil
+    }
+  }
+}

@@ -8,7 +8,7 @@ public actor LSPClient {
   }
   public enum Event: Sendable {
     case refresh(Refresh)
-    case diagnostics(Int, [Diagnostic])
+    case diagnostics(DiagnosticReport)
     case failed(String)
   }
   public nonisolated let events: AsyncStream<Event>
@@ -247,22 +247,10 @@ public actor LSPClient {
         write([
           "jsonrpc": "2.0", "id": id, "error": ["code": -32601, "message": "Method not found"],
         ])
-      } else if method == "textDocument/publishDiagnostics", let params = packet["params"],
-        let doc = document,
-        let update = try? JSONDecoder().decode(
-          Published.self,
-          from: JSONSerialization.data(withJSONObject: params, options: .fragmentsAllowed)),
-        URL(string: update.uri)?.path == URL(string: doc.uri)?.path,
-        update.version == nil || update.version == doc.version
+      } else if method == "textDocument/publishDiagnostics",
+        let params = packet["params"] as? [String: Any], let report = DiagnosticReport(params)
       {
-        let index = index(for: doc.text)
-        let raw = (params as? [String: Any])?["diagnostics"] as? [[String: Any]]
-        let diagnostics = update.diagnostics.enumerated().compactMap { i, item in
-          Diagnostic(
-            item, index: index,
-            original: raw.flatMap { try? JSONSerialization.data(withJSONObject: $0[i]) })
-        }
-        sink.yield(.diagnostics(doc.version, diagnostics))
+        sink.yield(.diagnostics(report))
       }
     } else if let id = packet["id"] as? Int, let reply = pending.removeValue(forKey: id) {
       if let result = packet["result"] {
