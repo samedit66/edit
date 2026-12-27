@@ -123,3 +123,37 @@ extension ProjectTests {
     await model.languageService.shutdown()
   }
 }
+extension ProjectTests {
+  @MainActor @Test func inlineLayout() async throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture("visual")
+    let editor = model.editor
+    let window = NSWindow(
+      contentRect: NSMakeRect(0, 0, 600, 300), styleMask: .titled, backing: .buffered, defer: false)
+    window.contentView = editor
+    editor.setSelectedRange(NSRange(location: 0, length: 5))
+    for _ in 0..<250 where editor.inlays.window == nil {
+      try await Task.sleep(for: .milliseconds(15))
+    }
+    for size in [10, 16, 36] {
+      editor.resizeText(to: size)
+      let boxes = editor.inlays.boxes(editor)
+      #expect(boxes.count == 3)
+      for (part, rect) in boxes {
+        #expect(rect.minX > editor.anchor(at: part.item.offset - 1).x - rect.width)
+        #expect(rect.maxX <= editor.anchor(at: part.item.offset).x)
+      }
+      #expect(
+        editor.selectedRange() == NSRange(location: 0, length: 5) && editor.string == "alpha = 2")
+    }
+    #expect(!model.dirty)
+    editor.insertText("s", replacementRange: NSRange(location: 5, length: 0))
+    #expect(editor.string == "alphas = 2" && editor.inlays.items.isEmpty)
+    window.undoManager?.undo()
+    #expect(editor.string == "alpha = 2")
+    await model.languageService.shutdown()
+  }
+}

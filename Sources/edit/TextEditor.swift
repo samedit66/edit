@@ -37,6 +37,7 @@ final class TextEditor: NSTextView {
     guard super.shouldChangeText(in: affectedCharRange, replacementString: replacementString) else {
       return false
     }
+    inlays.clear(self)
     if let replacementString {
       completions.edited(affectedCharRange, length: replacementString.utf16.count)
     }
@@ -303,6 +304,7 @@ final class TextEditor: NSTextView {
     hideDiagnostic()
     font = Typography.font(size)
     highlighting.restyle(self, size: size)
+    inlays.layout(self)
     gutterFont = Typography.font(max(10, size - 3))
     textContainerInset = NSSize(
       width: max(56, gutterFont.maximumAdvancement.width * 5 + 16), height: 20)
@@ -325,6 +327,10 @@ final class TextEditor: NSTextView {
     needsDisplay = true
   }
 
+  override func draw(_ dirtyRect: NSRect) {
+    super.draw(dirtyRect)
+    inlays.draw(self, dirty: dirtyRect)
+  }
   override func drawBackground(in rect: NSRect) {
     super.drawBackground(in: rect)
     highlights.draw(in: self, dirty: rect)
@@ -371,6 +377,7 @@ final class TextEditor: NSTextView {
   }
 
   override func didChangeText() {
+    inlays.clear(self)
     if !completions.input { completions.dismiss(reset: true) }
     super.didChangeText()
     needsDisplay = true

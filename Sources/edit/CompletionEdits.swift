@@ -171,6 +171,7 @@ extension TextEditor {
     -> Bool
   {
     guard isEditable, let storage = textStorage else { return false }
+    inlays.clear(self)
     breakUndoCoalescing()
     rememberSelection(selectedRange(), restore: true)
     guard
