@@ -1,6 +1,8 @@
 import AppKit
 import Testing
 
+@testable import edit
+
 // Probe TextKit 1 without modifying the backing string.
 private final class FoldProbe: NSObject, NSLayoutManagerDelegate {
   var hidden = NSRange(location: 0, length: 0)
@@ -54,4 +56,14 @@ private final class FoldProbe: NSObject, NSLayoutManagerDelegate {
     actualCharacterRange: nil)
   #expect(point(11).y > point(0).y)
   #expect(view.string == original && view.selectedRange() == selection)
+}
+@MainActor @Test func independentUpdates() async throws {
+  let queue = DocumentUpdates()
+  var seen = Set<Int>()
+  queue.schedule(.hints, after: .seconds(1)) { seen.insert(0) }
+  queue.schedule(.tokens, after: .zero) { seen.insert(1) }
+  queue.schedule(.hints, after: .zero) { seen.insert(2) }
+  for _ in 0..<100 where seen.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+  #expect(seen == [1, 2])
+  queue.cancel()
 }

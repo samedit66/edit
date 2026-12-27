@@ -22,6 +22,7 @@ final class LanguageService {
   private var debounce: Task<Void, Never>?
   private var operations: Task<Void, Never>?
   private var stopping: Task<Void, Never>?
+  let updates = DocumentUpdates()
   var serverRefresh: (LSPClient.Refresh) -> Void = { _ in }
   var refresh: () -> Void = {}
 
@@ -268,6 +269,7 @@ final class LanguageService {
   private func clear(editing: Bool = false) {
     if !editing { editor.completions.dismiss(reset: true) }
     editor.refactor.cancel()
+    updates.cancel()
     symbolCache = nil
     editor.workspace?.search.invalidateSymbols()
     editor.highlights.clear(editor)
