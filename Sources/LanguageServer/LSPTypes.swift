@@ -1,6 +1,8 @@
 import Foundation
 
 package struct ServerCapabilities: Sendable {
+  package var rename = false
+  package var prepareRename = false
   package var references = false
   package var documentHighlight = false
   package var documentSymbol = false
@@ -19,6 +21,7 @@ struct InitializeResult: Decodable {
   struct Capabilities: Decodable {
     let completionProvider: CompletionOptions?
     let signatureHelpProvider: CompletionOptions?
+    let renameProvider: ProviderSupport?
     let referencesProvider: ProviderSupport?
     let documentHighlightProvider: ProviderSupport?
     let documentSymbolProvider: ProviderSupport?

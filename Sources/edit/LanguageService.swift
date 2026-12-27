@@ -47,6 +47,12 @@ final class LanguageService {
     try await query { try await $0.signature(offset: offset, version: $1) }
   }
 
+  func prepareRename(at offset: Int) async throws -> String? {
+    try await query { try await $0.prepareRename(offset: offset, version: $1) }
+  }
+  func rename(at offset: Int, to name: String) async throws -> WorkspaceEdit {
+    try await query { try await $0.rename(offset: offset, version: $1, name: name) }
+  }
   func references(_ session: ReferenceSession) async throws -> [DefinitionTarget] {
     guard selected?.id == session.serverID else { throw CancellationError() }
     let url = session.origin
@@ -245,6 +251,7 @@ final class LanguageService {
 
   private func clear(editing: Bool = false) {
     if !editing { editor.completions.dismiss(reset: true) }
+    editor.refactor.cancel()
     symbolCache = nil
     editor.workspace?.search.invalidateSymbols()
     editor.highlights.clear(editor)

@@ -3,6 +3,7 @@ import Foundation
 struct ProviderSupport: Decodable {
   let enabled: Bool
   var resolve = false
+  var prepare = false
   init(from decoder: Decoder) throws {
     // Options objects (including {}) also advertise support.
     if let flag = try? decoder.singleValueContainer().decode(Bool.self) {
@@ -10,10 +11,11 @@ struct ProviderSupport: Decodable {
     } else {
       let options = try decoder.container(keyedBy: Keys.self)
       resolve = try options.decodeIfPresent(Bool.self, forKey: .resolveProvider) ?? false
+      prepare = try options.decodeIfPresent(Bool.self, forKey: .prepareProvider) ?? false
       enabled = true
     }
   }
-  private enum Keys: CodingKey { case resolveProvider }
+  private enum Keys: CodingKey { case resolveProvider, prepareProvider }
 }
 
 package enum HoverContent: Decodable, Equatable, Sendable {

@@ -35,6 +35,8 @@ while line := stream.readline():
         capabilities = dict(textDocumentSync=sync)
         if mode in ("navigation", "delay"):
             capabilities.update(hoverProvider=True, definitionProvider={"workDoneProgress": True})
+        if mode == "rename":
+            capabilities.update(renameProvider=dict(prepareProvider=True))
         if mode == "symbols":
             capabilities.update(referencesProvider=True, typeDefinitionProvider=True, documentHighlightProvider=True, documentSymbolProvider=True,
                                 workspaceSymbolProvider=dict(resolveProvider=True))
@@ -54,6 +56,13 @@ while line := stream.readline():
             send(method="textDocument/publishDiagnostics",
                  params=dict(uri=doc["uri"], version=doc["version"] + delta,
                              diagnostics=[item] if not delta else []))
+    elif method in ("textDocument/prepareRename", "textDocument/rename"):
+        span = dict(start=start, end=dict(line=0, character=5))
+        if method.endswith("prepareRename"):
+            send(id=packet["id"], result=dict(range=span, placeholder="alpha"))
+        else:
+            change = dict(range=span, newText=params["newName"])
+            send(id=packet["id"], result=dict(changes={doc["uri"]: [change]}))
     elif method == "textDocument/references":
         here = params["textDocument"]["uri"]
         other = here.rsplit("/", 1)[0] + "/other.py"

@@ -53,6 +53,10 @@ public actor LSPClient {
           ],
         ],
         "textDocument": [
+          "rename": [
+            "prepareSupport": true, "prepareSupportDefaultBehavior": 1,
+            "honorsChangeAnnotations": true,
+          ],
           "documentSymbol": [
             "hierarchicalDocumentSymbolSupport": true, "symbolKind": ["valueSet": Array(1...26)],
             "tagSupport": ["valueSet": [1]],
@@ -88,6 +92,8 @@ public actor LSPClient {
       guard !stopping else { throw CancellationError() }
       support.completion = info.capabilities.completionProvider
       support.signature = info.capabilities.signatureHelpProvider
+      support.rename = info.capabilities.renameProvider?.enabled == true
+      support.prepareRename = info.capabilities.renameProvider?.prepare == true
       support.references = info.capabilities.referencesProvider?.enabled == true
       support.documentHighlight = info.capabilities.documentHighlightProvider?.enabled == true
       support.documentSymbol = info.capabilities.documentSymbolProvider?.enabled == true
@@ -150,7 +156,7 @@ public actor LSPClient {
 
   func query(
     _ method: String, offset: Int? = nil, version: Int, timeout: Duration,
-    context: [String: Any]? = nil
+    context: [String: Any]? = nil, extra: [String: Any] = [:]
   ) async throws
     -> Data
   {
@@ -162,6 +168,7 @@ public actor LSPClient {
       params["position"] = ["line": point.line, "character": point.character]
     }
     params["context"] = context
+    for (key, value) in extra { params[key] = value }
     let data = try await request(method, params, timeout)
     try Task.checkCancellation()
     guard document?.version == version, document?.uri == doc.uri, !stopping else {

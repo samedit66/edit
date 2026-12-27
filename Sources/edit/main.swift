@@ -46,6 +46,10 @@ final class Delegate: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSW
       withTitle: "Show Signature Help", action: #selector(TextEditor.showSignature),
       keyEquivalent: " "
     ).keyEquivalentModifierMask = [.control, .shift]
+    edit.addItem(
+      withTitle: "Rename Symbol…", action: #selector(TextEditor.renameSymbol),
+      keyEquivalent: String(UnicodeScalar(NSF2FunctionKey)!)
+    ).keyEquivalentModifierMask = []
     model.addNavigationCommands(to: menu("Navigate"))
     let view = menu("View")
     view.addItem(withTitle: "Toggle Sidebar", action: #selector(toggle), keyEquivalent: "b")

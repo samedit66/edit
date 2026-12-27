@@ -48,6 +48,7 @@ final class TextEditor: NSTextView {
     return result
   }
 
+  lazy var refactor = RenameController(self)
   weak var workspace: Workspace?
   var hoverRange: NSRange?
   var definitionLink: NSRange?
@@ -90,6 +91,7 @@ final class TextEditor: NSTextView {
     else { return original }
     guard
       workspace.languageService.canDefine || workspace.languageService.canImplement
+        || workspace.languageService.capabilities.rename
         || workspace.languageService.capabilities.references
         || workspace.languageService.capabilities.typeDefinition
         || workspace.languageService.canHover
@@ -98,6 +100,7 @@ final class TextEditor: NSTextView {
     }
     menu.insertItem(.separator(), at: 0)
     for (title, action) in [
+      ("Rename Symbol…", #selector(contextRename(_:))),
       ("Show Hover", #selector(contextHover(_:))),
       ("Find All References", #selector(contextReferences(_:))),
       ("Go to Type Definition", #selector(contextType(_:))),
@@ -126,6 +129,10 @@ final class TextEditor: NSTextView {
   }
 
   override func validateMenuItem(_ item: NSMenuItem) -> Bool {
+    if item.action == #selector(renameSymbol) || item.action == #selector(contextRename(_:)) {
+      return workspace?.canRefactor == true
+        && workspace?.languageService.capabilities.rename == true
+    }
     if item.action == #selector(showCompletions) {
       return workspace?.languageService.completion != nil
     }
@@ -174,6 +181,10 @@ final class TextEditor: NSTextView {
   }
 
   override func keyDown(with event: NSEvent) {
+    if event.keyCode == 53 && refactor.busy {
+      refactor.cancel()
+      return
+    }
     cancelNavigation()
     if !completions.handle(event) { super.keyDown(with: event) }
   }

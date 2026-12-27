@@ -63,3 +63,20 @@ extension ProjectTests {
     await model.languageService.shutdown()
   }
 }
+extension ProjectTests {
+  @MainActor @Test func renameLocal() async throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture("rename")
+    let service = model.languageService
+    #expect(try await service.prepareRename(at: 2) == "alpha")
+    let edits = try await service.rename(at: 2, to: "beta")
+    model.editor.setSelectedRange(NSRange(location: 2, length: 0))
+    try await model.review(edits, title: "Rename")
+    #expect(model.editor.string == "beta = 2")
+    #expect(model.editor.selectedRange().location == 2)
+    await service.shutdown()
+  }
+}
