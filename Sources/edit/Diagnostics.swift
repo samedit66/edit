@@ -15,6 +15,7 @@ extension TextEditor {
       layout.removeTemporaryAttribute(key, forCharacterRange: full)
     }
     guard !hasMarkedText(), text.length > 0 else { return }
+    paintTokens(layout, length: text.length)
     guard !diagnostics.isEmpty else { return }
     for item in diagnostics.sorted(by: { $0.severity > $1.severity }) {
       var range = item.range

@@ -76,3 +76,32 @@ extension ProjectTests {
     await service.shutdown()
   }
 }
+extension ProjectTests {
+  @MainActor @Test func semanticLayers() async throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture("visual")
+    let editor = model.editor
+    for _ in 0..<250 where editor.semanticTokens.isEmpty {
+      try await Task.sleep(for: .milliseconds(15))
+    }
+    let layout = try #require(editor.layoutManager)
+    #expect(editor.semanticTokens.first?.type == "class")
+    for theme in Theme.allCases {
+      editor.apply(theme)
+      #expect(
+        layout.temporaryAttribute(.foregroundColor, atCharacterIndex: 0, effectiveRange: nil) != nil
+      )
+      #expect(
+        layout.temporaryAttribute(.underlineColor, atCharacterIndex: 0, effectiveRange: nil) != nil)
+    }
+    model.languageService.semanticEnabled = false
+    for _ in 0..<200 where !editor.semanticTokens.isEmpty {
+      try await Task.sleep(for: .milliseconds(15))
+    }
+    #expect(editor.semanticTokens.isEmpty && editor.string == "alpha = 2" && !model.dirty)
+    await model.languageService.shutdown()
+  }
+}

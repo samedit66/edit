@@ -4,7 +4,7 @@ enum Theme: String, CaseIterable {
   case icy = "Icy"
   case violet = "Violet"
 
-  private func color(_ icy: UInt32, _ violet: UInt32) -> Color {
+  func color(_ icy: UInt32, _ violet: UInt32) -> Color {
     let rgb = self == .icy ? icy : violet
     return Color(
       .sRGB, red: Double(rgb >> 16) / 255,

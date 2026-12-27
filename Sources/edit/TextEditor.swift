@@ -225,6 +225,7 @@ final class TextEditor: NSTextView {
     super.scrollWheel(with: event)
   }
 
+  var semanticTokens = [SemanticToken]()
   var diagnosticTheme = Theme.icy
   var diagnostics: [Diagnostic] = [] {
     didSet { if !oldValue.isEmpty || !diagnostics.isEmpty { renderDiagnostics() } }

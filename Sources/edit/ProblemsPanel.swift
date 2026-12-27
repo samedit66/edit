@@ -88,7 +88,7 @@ extension Workspace {
           self.editor.requestActions(span, only: "quickfix")
           return
         }
-        try await Task.sleep(for: .milliseconds(30))
+        try? await Task.sleep(for: .milliseconds(30))
       }
       self?.notice("Problem no longer available")
     }

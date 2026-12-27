@@ -46,6 +46,7 @@ struct Editor: NSViewRepresentable {
     editor.textContainer?.widthTracksTextView = true
     editor.textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
     scroll.documentView = editor
+    (editor as? TextEditor)?.watchViewport(scroll.contentView)
     return scroll
   }
   func updateNSView(_ nsView: NSScrollView, context: Context) {}

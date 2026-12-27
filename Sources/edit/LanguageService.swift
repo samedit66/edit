@@ -26,7 +26,55 @@ final class LanguageService {
   private var operations: Task<Void, Never>?
   private var stopping: Task<Void, Never>?
   let updates = DocumentUpdates()
-  var serverRefresh: (LSPClient.Refresh) -> Void = { _ in }
+  private var tokenWindow: LSPRange?
+  var semanticEnabled: Bool {
+    get { !registry.preferences.bool(forKey: "hideTokens." + (language ?? "")) }
+    set {
+      guard let language else { return }
+      registry.preferences.set(!newValue, forKey: "hideTokens." + language)
+      updateTokens()
+      refresh()
+    }
+  }
+  func viewportChanged() {
+    if tokenWindow != nil { updateTokens(scrolling: true) }
+  }
+  private func updateTokens(scrolling: Bool = false) {
+    guard let options = capabilities.semanticTokens else { return }
+    updates.schedule(.tokens, after: scrolling ? .milliseconds(90) : .milliseconds(210)) {
+      [weak self] in
+      guard let self else { return }
+      let editor = self.editor
+      guard self.semanticEnabled else {
+        editor.semanticTokens = []
+        editor.renderDiagnostics()
+        return
+      }
+      guard !editor.hasMarkedText() else { return }
+      let index = self.updates.lines(editor.string)
+      var range: LSPRange?
+      if options.range
+        && (!options.full || index.count > 3000 || editor.string.utf16.count > 300000)
+      {
+        let span = editor.characters(in: editor.visibleRect)
+        if scrolling, let cached = self.tokenWindow, let r = index.range(cached),
+          NSIntersectionRange(r, span) == span
+        {
+          return
+        }
+        range = index.lines(around: span, padding: 60)
+      } else if !options.full {
+        return
+      }
+      let tokens = try await self.query {
+        try await $0.semanticTokens(version: $1, range: range, index: index)
+      }
+      guard !editor.hasMarkedText() else { return }
+      self.tokenWindow = range
+      editor.semanticTokens = tokens
+      editor.renderDiagnostics()
+    }
+  }
   var refresh: () -> Void = {}
 
   init(editor: TextEditor, registry: LanguageServerRegistry) {
@@ -317,7 +365,7 @@ final class LanguageService {
           if kind == .diagnostics { self.requestProject(session) }
           if self.current === session {
             if kind == .diagnostics { self.refreshDiagnostics() }
-            self.serverRefresh(kind)
+            if kind == .tokens { self.updateTokens() }
           }
         case .diagnostics(let report):
           self.receive([report], from: session, sequence: self.problems.next())
@@ -345,6 +393,7 @@ final class LanguageService {
     guard let doc = document else { return }
     version += 1
     refreshDiagnostics()
+    updateTokens()
     editor.highlights.update(editor)
     enqueue { [client = session.client, version, text = editor.string] in
       await client.open(url: doc.url, language: doc.language, text: text, version: version)
@@ -356,6 +405,11 @@ final class LanguageService {
     if !editing { editor.completions.dismiss(reset: true) }
     editor.refactor.cancel()
     updates.cancel()
+    tokenWindow = nil
+    if !editor.semanticTokens.isEmpty {
+      editor.semanticTokens = []
+      editor.renderDiagnostics()
+    }
     symbolCache = nil
     editor.workspace?.search.invalidateSymbols()
     editor.highlights.clear(editor)
@@ -370,6 +424,7 @@ final class LanguageService {
     guard ready else { return }
     clear(editing: true)
     refreshDiagnostics()
+    updateTokens()
     editor.highlights.update(editor)
     refresh()
     debounce = Task { [weak self] in
