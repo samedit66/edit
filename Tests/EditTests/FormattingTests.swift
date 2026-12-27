@@ -116,3 +116,27 @@ extension ProjectTests {
     await model.languageService.shutdown()
   }
 }
+@Test func cliFormatting() async throws {
+  let root = FileManager.default.temporaryDirectory
+  let request = FormattingRequest(
+    source: "abc🌊\r\n", file: root.appendingPathComponent("a b.py"), project: root, selection: nil,
+    options: .init(tabSize: 4, insertSpaces: true))
+  func tool(_ path: String, _ args: [String] = []) -> CLIFormatter {
+    CLIFormatter(
+      id: "test", name: "test", language: "python", executable: path, arguments: args,
+      selectionArguments: [])
+  }
+  #expect(try await request.run(tool("/bin/cat")) == request.source)
+  #expect(try await request.run(tool("/usr/bin/tr", ["a", "A"])) == "Abc🌊\r\n")
+  #expect(
+    try await request.run(tool("/bin/echo", ["{file}", "$PATH"])) == request.file.path
+      + " $PATH\r\n")
+  for command in [
+    tool("/missing"), tool("/usr/bin/false"), tool("/usr/bin/true"),
+    tool("/usr/bin/printf", ["\\377"]), tool("/bin/sleep", ["2"]),
+  ] {
+    await #expect(throws: (any Error).self) {
+      try await request.run(command, timeout: .milliseconds(100))
+    }
+  }
+}

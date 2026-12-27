@@ -56,7 +56,7 @@ extension Workspace {
         }
         return plan.applying(to: request.source)
       }.value
-    case .cli: throw RefactorError("CLI formatting unavailable")
+    case .cli(let tool): result = try await request.run(tool)
     }
     let plan = await Task.detached { TextEditPlan.replacement(from: request.source, to: result) }
       .value
