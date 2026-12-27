@@ -1,7 +1,13 @@
 import Foundation
 
 public actor LSPClient {
+  public enum Refresh: String, Sendable, CaseIterable {
+    case diagnostics = "workspace/diagnostic/refresh"
+    case tokens = "workspace/semanticTokens/refresh"
+    case hints = "workspace/inlayHint/refresh"
+  }
   public enum Event: Sendable {
+    case refresh(Refresh)
     case diagnostics(Int, [Diagnostic])
     case failed(String)
   }
@@ -44,6 +50,9 @@ public actor LSPClient {
       "capabilities": [
         "general": ["positionEncodings": ["utf-16"]],
         "workspace": [
+          "diagnostics": ["refreshSupport": true],
+          "semanticTokens": ["refreshSupport": true],
+          "inlayHint": ["refreshSupport": true],
           "workspaceEdit": [
             "documentChanges": true, "changeAnnotationSupport": ["groupsOnLabel": true],
           ],
@@ -230,6 +239,11 @@ public actor LSPClient {
     else { throw LSPError("Invalid JSON-RPC response") }
     if let method = packet["method"] as? String {
       if let id = packet["id"] {
+        if let kind = Refresh(rawValue: method) {
+          write(["jsonrpc": "2.0", "id": id, "result": NSNull()])
+          sink.yield(.refresh(kind))
+          return
+        }
         write([
           "jsonrpc": "2.0", "id": id, "error": ["code": -32601, "message": "Method not found"],
         ])

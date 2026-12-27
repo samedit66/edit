@@ -13,3 +13,23 @@ import Testing
   let tokens = try #require(c.semanticTokensProvider)
   #expect(tokens.full && tokens.range && tokens.delta && tokens.legend.tokenTypes == ["class"])
 }
+@Test func serverRefresh() async throws {
+  let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: root) }
+  let script = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    .deletingLastPathComponent().appendingPathComponent("Fixtures/server.py")
+  let client = LSPClient()
+  _ = try await client.start(
+    executable: URL(fileURLWithPath: "/usr/bin/python3"), arguments: [script.path, "refresh"],
+    root: root)
+  let log = root.appendingPathComponent("events")
+  for _ in 0..<100 {
+    if try String(contentsOf: log, encoding: .utf8).contains("-32601") { break }
+    try await Task.sleep(for: .milliseconds(20))
+  }
+  await client.stop()
+  let text = try String(contentsOf: log, encoding: .utf8)
+  #expect(text.components(separatedBy: "\"result\": null").count == 4)
+  #expect(text.contains("-32601"))
+}

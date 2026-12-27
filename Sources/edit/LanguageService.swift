@@ -22,6 +22,7 @@ final class LanguageService {
   private var debounce: Task<Void, Never>?
   private var operations: Task<Void, Never>?
   private var stopping: Task<Void, Never>?
+  var serverRefresh: (LSPClient.Refresh) -> Void = { _ in }
   var refresh: () -> Void = {}
 
   init(editor: TextEditor, registry: LanguageServerRegistry) {
@@ -231,6 +232,8 @@ final class LanguageService {
           return
         }
         switch event {
+        case .refresh(let kind):
+          if self.current === session { self.serverRefresh(kind) }
         case .diagnostics(let version, let items):
           guard self.current === session, self.version == version else { continue }
           self.editor.diagnostics = items.filter { (1...3).contains($0.severity) }

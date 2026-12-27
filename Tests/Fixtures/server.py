@@ -17,6 +17,10 @@ while line := stream.readline():
     size = int(line.split(b":")[1])
     assert stream.readline() == b"\r\n"
     packet = json.loads(stream.read(size))
+    if "method" not in packet:
+        with open("events", "a") as log:
+            print("response", json.dumps(packet), file=log)
+        continue
     method = packet["method"]
     params = packet.get("params")
     with open("events", "a") as log:
@@ -52,6 +56,9 @@ while line := stream.readline():
             capabilities["definitionProvider"] = True
             capabilities["implementationProvider"] = {"workDoneProgress": True} if mode == "native" else True
         send(id=packet["id"], result=dict(capabilities=capabilities))
+    elif method == "initialized" and mode == "refresh":
+        for name in ("diagnostic", "semanticTokens", "inlayHint", "invalid"):
+            send(id=name, method=f"workspace/{name}/refresh")
     elif method in ("textDocument/didOpen", "textDocument/didChange"):
         doc = params["textDocument"]
         start = dict(line=0, character=0)
