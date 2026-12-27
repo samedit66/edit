@@ -60,6 +60,10 @@ final class Delegate: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSW
     ).target = model
     edit.addItem(
       withTitle: "Code Actions…", action: #selector(TextEditor.showCodeActions), keyEquivalent: ".")
+    edit.addItem(
+      withTitle: "Organize Imports", action: #selector(TextEditor.organizeImports),
+      keyEquivalent: "o"
+    ).keyEquivalentModifierMask = [.option, .shift]
     model.addNavigationCommands(to: menu("Navigate"))
     let view = menu("View")
     view.addItem(withTitle: "Toggle Sidebar", action: #selector(toggle), keyEquivalent: "b")

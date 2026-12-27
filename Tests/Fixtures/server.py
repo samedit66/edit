@@ -61,6 +61,11 @@ while line := stream.readline():
                  params=dict(uri=doc["uri"], version=doc["version"] + delta,
                              diagnostics=[item] if not delta else []))
     elif method == "textDocument/codeAction":
+        if params["context"].get("only") == ["source.organizeImports"]:
+            change = dict(range=dict(start=start,end=start),newText="import os\n")
+            send(id=packet["id"], result=[dict(title="Organize",kind="source.organizeImports",
+                edit=dict(changes={doc["uri"]: [change]}))])
+            continue
         diagnostic = params["context"]["diagnostics"][0]
         assert diagnostic["data"]["opaque"] == 88 and diagnostic["code"] == 42
         send(id=packet["id"], result=[dict(title="Command", command="unsupported"),

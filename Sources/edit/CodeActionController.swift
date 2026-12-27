@@ -2,6 +2,9 @@ import AppKit
 import LanguageServer
 
 extension TextEditor {
+  @objc func organizeImports() {
+    requestActions(NSRange(location: 0, length: string.utf16.count), only: "source.organizeImports")
+  }
   @objc func showCodeActions() { requestActions(selectedRange()) }
   @objc func contextActions(_ item: NSMenuItem) {
     let range = selectedRange()
@@ -24,6 +27,13 @@ extension TextEditor {
         return $0.kind == only || $0.kind?.hasPrefix(only + ".") == true
       }
       guard !actions.isEmpty else { throw RefactorError("No code actions here") }
+      if only == "source.organizeImports", actions.count == 1, let action = actions.first,
+        action.disabled == nil
+      {
+        let changes = try await service.actionEdit(action)
+        try await model.review(changes, title: action.title)
+        return
+      }
       let editor = model.editor
       let menu = NSMenu()
       menu.autoenablesItems = false

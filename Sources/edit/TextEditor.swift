@@ -131,7 +131,9 @@ final class TextEditor: NSTextView {
   }
 
   override func validateMenuItem(_ item: NSMenuItem) -> Bool {
-    if item.action == #selector(showCodeActions) || item.action == #selector(contextActions(_:)) {
+    if item.action == #selector(organizeImports) || item.action == #selector(showCodeActions)
+      || item.action == #selector(contextActions(_:))
+    {
       return workspace?.canRefactor == true
         && workspace?.languageService.capabilities.codeAction == true
     }

@@ -112,3 +112,18 @@ extension ProjectTests {
     await service.shutdown()
   }
 }
+extension ProjectTests {
+  @MainActor @Test func organizeImportsCommand() async throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture("actions")
+    model.editor.organizeImports()
+    for _ in 0..<150 where model.editor.refactor.busy {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(model.editor.string == "import os\nalpha = 2")
+    await model.languageService.shutdown()
+  }
+}
