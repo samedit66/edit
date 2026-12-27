@@ -509,7 +509,14 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     }
   }
   func saveExplicitly() {
-    guard formatters?.onSave == true, canFormat(), let url = document?.url else {
+    guard let settings = formatters, settings.onSave, settings.choice != "none",
+      let url = document?.url
+    else {
+      _ = finish()
+      return
+    }
+    guard canFormat() else {
+      notice("Document formatter unavailable")
       _ = finish()
       return
     }

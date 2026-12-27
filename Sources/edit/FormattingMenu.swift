@@ -34,9 +34,15 @@ struct FormattingMenu: View {
               model.formatterChanged()
             })
         ) {
-          Text("Automatic").tag("auto")
-          Text(model.serverFormatter.map { "Language Server · " + $0.name } ?? "Language Server")
-            .tag("server").disabled(model.serverFormatter == nil)
+          Text(
+            registry.choice == "auto"
+              ? "Automatic · " + (model.formatter?.name ?? "Unavailable") : "Automatic"
+          ).tag("auto")
+          Text(
+            model.serverFormatter.map { "Language Server · " + $0.name }
+              ?? "Language Server (unavailable)"
+          )
+          .tag("server").disabled(model.serverFormatter == nil)
           ForEach(registry.tools) { tool in
             Text(tool.url == nil ? "\(tool.name) (missing)" : tool.name).tag(tool.id).disabled(
               tool.url == nil)

@@ -70,6 +70,8 @@ while line := stream.readline():
                     break
                 time.sleep(.01)
         span = params.get("range",dict(start=start,end=dict(line=0,character=5)))
+        if mode == "formatInvalid":
+            span = dict(start=start, end=dict(line=99, character=0))
         if mode == "formatOutside":
             span = dict(start=start, end=end)
         send(id=packet["id"],result=None if mode == "formatNull" else [dict(range=span,newText="ALPHA")])

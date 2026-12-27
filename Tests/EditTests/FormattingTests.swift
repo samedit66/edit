@@ -237,3 +237,59 @@ extension ProjectTests {
     await model.languageService.shutdown()
   }
 }
+extension ProjectTests {
+  @MainActor @Test(arguments: ["formatInvalid", "formatOutside", "format"]) func rejectedFormatting(
+    _ mode: String
+  ) async throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture(mode)
+    let file = try #require(model.document?.url)
+    if mode == "format" { try Data("external".utf8).write(to: file) }
+    if mode == "formatOutside" {
+      model.editor.string = "alpha = 2\nbeta = 3"
+      model.editor.didChangeText()
+      model.editor.setSelectedRange(NSRange(location: 10, length: 4))
+    }
+    let source = model.editor.string
+    let disk = try Data(contentsOf: file)
+    // An out-of-range edit needs approval and cannot apply without a review window.
+    await #expect(throws: (any Error).self) {
+      try await model.formatDocument(selection: mode == "formatOutside")
+    }
+    #expect(model.editor.string == source)
+    #expect(try Data(contentsOf: file) == disk)
+    await model.languageService.shutdown()
+  }
+
+  @MainActor @Test func cliWithoutServer() async throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture("format")
+    model.languageService.select(nil)
+    let registry = try #require(model.formatters)
+    registry.store(
+      CLIFormatter(
+        id: "caps", name: "Caps", language: "python", executable: "/usr/bin/tr",
+        arguments: ["a-z", "A-Z"], selectionArguments: []))
+    try #require(try await model.formatDocument())
+    #expect(model.editor.string == "ALPHA = 2")
+    registry.store(
+      CLIFormatter(
+        id: "failure", name: "Failure", language: "python", executable: "/usr/bin/false",
+        arguments: [], selectionArguments: []))
+    registry.onSave = true
+    model.saveExplicitly()
+    for _ in 0..<300 where model.editor.refactor.busy {
+      try await Task.sleep(for: .milliseconds(15))
+    }
+    #expect(model.navigationMessage?.contains("Formatting failed") == true)
+    let file = try #require(model.document?.url)
+    #expect(try String(contentsOf: file, encoding: .utf8) == "ALPHA = 2")
+    await model.languageService.shutdown()
+  }
+}
