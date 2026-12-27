@@ -103,6 +103,10 @@ public actor LSPClient {
         throw LSPError("Server requires a different position encoding")
       }
       guard !stopping else { throw CancellationError() }
+      support.diagnostic = info.capabilities.diagnosticProvider
+      support.semanticTokens = info.capabilities.semanticTokensProvider
+      support.inlayHints = info.capabilities.inlayHintProvider?.enabled == true
+      support.resolveInlayHint = info.capabilities.inlayHintProvider?.resolve == true
       support.completion = info.capabilities.completionProvider
       support.signature = info.capabilities.signatureHelpProvider
       support.formatting = info.capabilities.documentFormattingProvider?.enabled == true

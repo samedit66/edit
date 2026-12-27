@@ -1,6 +1,10 @@
 import Foundation
 
 package struct ServerCapabilities: Sendable {
+  package var diagnostic: DiagnosticOptions?
+  package var semanticTokens: SemanticOptions?
+  package var inlayHints = false
+  package var resolveInlayHint = false
   package var formatting = false
   package var rangeFormatting = false
   package var onTypeFormatting = false
@@ -24,6 +28,9 @@ package struct ServerCapabilities: Sendable {
 
 struct InitializeResult: Decodable {
   struct Capabilities: Decodable {
+    let diagnosticProvider: DiagnosticOptions?
+    let semanticTokensProvider: SemanticOptions?
+    let inlayHintProvider: ProviderSupport?
     let completionProvider: CompletionOptions?
     let signatureHelpProvider: CompletionOptions?
     let documentFormattingProvider: ProviderSupport?
