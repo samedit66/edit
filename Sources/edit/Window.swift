@@ -190,7 +190,10 @@ struct EditWindow: View {
             }
           }.frame(minHeight: 150)
           if model.problemsVisible {
-            BottomPanel(title: "Problems", close: model.toggleProblems) {
+            BottomPanel(
+              title: "Problems (\(model.languageService.problems.totals.total))",
+              close: model.toggleProblems
+            ) {
               ProblemsPanel(model: model, theme: theme)
             }
           }
@@ -288,6 +291,13 @@ struct EditWindow: View {
                 ? theme.background : (entry.folder ? theme.accent : theme.text.opacity(0.8)))
             Text(entry.name).fontWeight(active ? .medium : .regular).lineLimit(1)
               .truncationMode(.middle)
+            let count = model.languageService.problems.count(entry.url)
+            if count.errors + count.warnings > 0 {
+              Spacer(minLength: 0)
+              Text(String(count.errors + count.warnings)).monospacedDigit().foregroundStyle(
+                active ? theme.background : (count.errors > 0 ? theme.error : theme.warning)
+              ).padding(.trailing, 8)
+            }
           }.padding(.leading, CGFloat(min(entry.depth, 7)) * 13 + 10).frame(
             maxWidth: .infinity, minHeight: 30, alignment: .leading
           )
@@ -404,16 +414,18 @@ struct EditWindow: View {
       if let message = model.formattingStatus ?? model.navigationMessage {
         Text(message).foregroundStyle(theme.muted).lineLimit(1).help(message)
       }
+      let count = model.languageService.problems.totals
+      if count.total > 0 || model.canSave {
+        Button(action: model.toggleProblems) {
+          HStack(spacing: 6) {
+            Label(String(count.errors), systemImage: "xmark.circle").foregroundStyle(
+              count.errors > 0 ? theme.error : theme.muted)
+            Label(String(count.warnings), systemImage: "exclamationmark.triangle").foregroundStyle(
+              count.warnings > 0 ? theme.warning : theme.muted)
+          }
+        }.help("Show Problems (⌘⇧M)")
+      }
       if model.canSave {
-        let errors = model.editor.diagnostics.filter { $0.severity == 1 }.count
-        let warnings = model.editor.diagnostics.filter { $0.severity == 2 }.count
-        if errors > 0 {
-          Label(String(errors), systemImage: "xmark.circle").foregroundStyle(theme.error)
-        }
-        if warnings > 0 {
-          Label(String(warnings), systemImage: "exclamationmark.triangle").foregroundStyle(
-            theme.warning)
-        }
         if !model.showingPreview {
           Button("\(model.position.line):\(model.position.column)") {
             location = ""

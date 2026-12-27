@@ -66,6 +66,33 @@ extension Workspace {
     }
     selectedProblem = row.id
   }
+  func fixProblem(_ row: ProblemRow) {
+    visitProblem(row)
+    guard document?.url.standardizedFileURL == row.url, languageService.language == row.id.language
+    else { return }
+    let revision = languageService.revision
+    Task { [weak self] in
+      for _ in 0..<100 {
+        guard let self, self.languageService.revision == revision,
+          self.document?.url.standardizedFileURL == row.url
+        else { return }
+        if self.languageService.ready, !self.languageService.capabilities.codeAction {
+          self.notice("Quick Fix unavailable")
+          return
+        }
+        if let span = LineIndex(self.editor.string).range(row.item.range),
+          self.editor.diagnostics.contains(where: {
+            $0.range == span && $0.message.hasPrefix(row.item.message)
+          })
+        {
+          self.editor.requestActions(span, only: "quickfix")
+          return
+        }
+        try await Task.sleep(for: .milliseconds(30))
+      }
+      self?.notice("Problem no longer available")
+    }
+  }
   @objc func nextProblem() { stepProblem(1) }
   @objc func previousProblem() { stepProblem(-1) }
   private func stepProblem(_ delta: Int) {
@@ -187,6 +214,7 @@ struct ProblemsPanel: View {
       }.padding(.vertical, 3).padding(.leading, 18).padding(.trailing, 4).contentShape(Rectangle())
         .background(model.selectedProblem == row.id ? theme.result : Color.clear)
     }.help(problem.message).contextMenu {
+      Button("Quick Fix…") { model.fixProblem(row) }
       Button("Copy Message") {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(problem.message, forType: .string)

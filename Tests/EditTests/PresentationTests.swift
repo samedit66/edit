@@ -19,6 +19,7 @@ extension ProjectTests {
     let item = try #require(service.problems.items(url, language: "python").first)
     #expect(item.tags == [1] && item.severity == 4 && item.code == "42")
     #expect(model.editor.diagnostics.first?.severity == 1)
+    #expect(service.problems.count(root).errors == 1 && service.problems.totals.total == 2)
     #expect(model.filteredProblems.count == 2)
     model.problemFilter = "other.py"
     #expect(model.filteredProblems.count == 1)
@@ -29,6 +30,7 @@ extension ProjectTests {
     model.nextProblem()
     #expect(model.selectedProblem?.url == model.document?.url)
     service.select(nil)
+    #expect(service.problems.totals.total == 0)
     #expect(service.problems.items(url, language: "python").isEmpty)
     await service.shutdown()
   }
