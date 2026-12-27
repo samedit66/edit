@@ -145,6 +145,7 @@ struct EditWindow: View {
     PluginContext(fontSize: model.fontSize, accent: theme.accent)
   }
   @State private var managingServers = false
+  @State private var formatterDraft: CLIFormatter?
   @State private var serverDraft: LanguageServerProvider?
   @State var go = false
   @State var location = ""
@@ -201,6 +202,7 @@ struct EditWindow: View {
     .tint(theme.accent)
     .preferredColorScheme(.dark)
     .sheet(isPresented: $managingServers) { ServerManager(model: model) }
+    .sheet(item: $formatterDraft) { FormatterForm(model: model, tool: $0) }
     .sheet(item: $serverDraft) { server in
       ServerForm(service: model.languageService, server: server)
     }
@@ -436,6 +438,7 @@ struct EditWindow: View {
             }
           }.pickerStyle(.inline)
           Divider()
+          FormattingMenu(model: model, draft: $formatterDraft)
           ServerMenu(model: model, draft: $serverDraft, managing: $managingServers)
           if model.hasLanguageOverride {
             Button("Reset to Automatic", action: model.resetLanguage)

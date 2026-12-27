@@ -53,6 +53,13 @@ extension ProjectTests {
   let ex = FormatterRegistry(preferences: preferences, language: "elixir")
   let server = FormattingProvider.server("test", true, false)
   #expect(py.resolve(server: server) == server)
+  let custom = CLIFormatter(
+    id: "custom", name: "Cat", language: "python", executable: "/bin/cat", arguments: [],
+    selectionArguments: [])
+  py.store(custom)
+  #expect(py.resolve(server: server) == .cli(custom) && ex.custom.isEmpty)
+  py.remove(custom)
+  #expect(py.choice == "auto" && py.custom.isEmpty)
   py.choice = "black"
   #expect(py.resolve(server: server)?.name == "Black")
   py.choice = "none"
