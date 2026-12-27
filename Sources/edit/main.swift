@@ -50,6 +50,14 @@ final class Delegate: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSW
       withTitle: "Rename Symbol…", action: #selector(TextEditor.renameSymbol),
       keyEquivalent: String(UnicodeScalar(NSF2FunctionKey)!)
     ).keyEquivalentModifierMask = []
+    edit.addItem(
+      withTitle: "Undo Project Edit", action: #selector(Workspace.undoProjectEdit),
+      keyEquivalent: ""
+    ).target = model
+    edit.addItem(
+      withTitle: "Redo Project Edit", action: #selector(Workspace.redoProjectEdit),
+      keyEquivalent: ""
+    ).target = model
     model.addNavigationCommands(to: menu("Navigate"))
     let view = menu("View")
     view.addItem(withTitle: "Toggle Sidebar", action: #selector(toggle), keyEquivalent: "b")

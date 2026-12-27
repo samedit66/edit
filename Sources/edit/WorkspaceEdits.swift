@@ -150,6 +150,7 @@ extension Workspace {
       }
     } else {
       try commitProjectEdits(batch)
+      projectHistory = WorkspaceEditHistory(batch: batch)
     }
   }
 }

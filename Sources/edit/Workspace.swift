@@ -22,6 +22,7 @@ private enum DocumentSession {
 
 @MainActor
 final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
+  var projectHistory: WorkspaceEditHistory?
   @Published private(set) var navigation = NavigationHistory()
   @Published private(set) var navigationMessage: String?
   private var messageTask: Task<Void, Never>?
@@ -620,6 +621,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     if root != folder {
       search.reset()
       languageService.reset()
+      projectHistory = nil
       navigation = NavigationHistory()
     }
     root = folder
@@ -709,6 +711,8 @@ extension Workspace: NSMenuItemValidation {
   }
   func validateMenuItem(_ item: NSMenuItem) -> Bool {
     switch item.action {
+    case #selector(undoProjectEdit): return canRefactor && projectHistory?.undone == false
+    case #selector(redoProjectEdit): return canRefactor && projectHistory?.undone == true
     case #selector(togglePreview): return canPreview
     case #selector(goBack): return location != nil && navigation.next(.back) != nil
     case #selector(goForward): return location != nil && navigation.next(.forward) != nil

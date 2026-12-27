@@ -60,6 +60,15 @@ extension ProjectTests {
     #expect(model.editor.string.hasPrefix("XXdraft"))
     #expect(try String(contentsOf: other, encoding: .utf8) == "XXtwo")
     #expect(!model.dirty)
+    try model.replayProjectEdit()
+    #expect(model.editor.string.hasPrefix("draft"))
+    #expect(try String(contentsOf: other, encoding: .utf8) == "two")
+    try model.replayProjectEdit()
+    #expect(model.editor.string.hasPrefix("XXdraft"))
+    try Data("external".utf8).write(to: other)
+    #expect(throws: (any Error).self) { try model.replayProjectEdit() }
+    #expect(model.editor.string.hasPrefix("XXdraft"))
+    #expect(try String(contentsOf: other, encoding: .utf8) == "external")
     await model.languageService.shutdown()
   }
 }
