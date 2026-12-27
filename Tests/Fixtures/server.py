@@ -80,7 +80,8 @@ while line := stream.readline():
                  params=dict(uri=doc["uri"], version=doc["version"] + delta,
                              diagnostics=[item] if not delta else []))
     elif method == "textDocument/inlayHint":
-        send(id=packet["id"], result=[dict(position=dict(line=0,character=5),kind=1,label=[dict(value=": "),dict(value="int")],data={"key":42}),dict(position=dict(line=0,character=8),kind=2,label="n:",paddingRight=True)])
+        line_number = params["range"]["start"]["line"]
+        send(id=packet["id"], result=[dict(position=dict(line=line_number,character=5),kind=1,label=[dict(value=": "),dict(value="int")],data={"key":42}),dict(position=dict(line=line_number,character=8),kind=2,label="n:",paddingRight=True)])
     elif method == "inlayHint/resolve":
         assert params["data"]["key"]==42
         params["label"][1].update(tooltip="Integer",location=dict(uri=doc["uri"],range=item["range"]))
@@ -90,7 +91,7 @@ while line := stream.readline():
     elif method == "textDocument/semanticTokens/full":
         send(id=packet["id"],result=dict(resultId="original",data=[0,0,1,0,0]))
     elif method == "textDocument/semanticTokens/range":
-        send(id=packet["id"],result=dict(data=[0,0,1,1,0]))
+        send(id=packet["id"],result=dict(data=[params["range"]["start"]["line"],0,1,1,0]))
     elif method == "textDocument/semanticTokens/full/delta":
         assert params["previousResultId"]=="original"
         send(id=packet["id"],result=dict(edits=[dict(start=77,deleteCount=1)]))

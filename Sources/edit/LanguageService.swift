@@ -66,6 +66,10 @@ final class LanguageService {
       guard let window = index.range(range) else { return }
       let hints = try await self.query { try await $0.hints(range: range, version: $1) }
       guard !editor.hasMarkedText() else { return }
+      if index.lines(around: editor.characters(in: editor.visibleRect), padding: 40) != range {
+        self.updateHints()
+        return
+      }
       let types = self.enabled(.types)
       let params = self.enabled(.parameters)
       editor.inlays.set(
@@ -108,6 +112,12 @@ final class LanguageService {
         try await $0.semanticTokens(version: $1, range: range, index: index)
       }
       guard !editor.hasMarkedText() else { return }
+      if let range,
+        index.lines(around: editor.characters(in: editor.visibleRect), padding: 60) != range
+      {
+        self.updateTokens()
+        return
+      }
       self.tokenWindow = range
       editor.semanticTokens = tokens
       editor.renderDiagnostics()

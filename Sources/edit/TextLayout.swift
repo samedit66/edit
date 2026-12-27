@@ -20,7 +20,12 @@ extension TextEditor {
     let glyph = layout.glyphIndexForCharacter(at: offset)
     let rect = layout.boundingRect(
       forGlyphRange: NSRange(location: glyph, length: 1), in: container)
-    return NSPoint(x: rect.midX + textContainerOrigin.x, y: rect.midY + textContainerOrigin.y)
+    let spacing =
+      (textStorage?.attribute(.kern, at: offset, effectiveRange: nil) as? NSNumber)?.doubleValue
+      ?? 0
+    return NSPoint(
+      x: rect.minX + max(0, rect.width - spacing) / 2 + textContainerOrigin.x,
+      y: rect.midY + textContainerOrigin.y)
   }
 
   func characters(in area: NSRect) -> NSRange {

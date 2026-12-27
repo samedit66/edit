@@ -147,7 +147,7 @@ extension ProjectTests {
       let boxes = editor.inlays.boxes(editor)
       #expect(boxes.count == 3)
       for (part, rect) in boxes {
-        #expect(rect.minX > editor.anchor(at: part.item.offset - 1).x - rect.width)
+        #expect(rect.minX > editor.anchor(at: part.item.offset - 1).x)
         #expect(rect.maxX <= editor.anchor(at: part.item.offset).x)
       }
       #expect(
@@ -231,6 +231,44 @@ extension ProjectTests {
       }
       #expect(try received(), "Missing file event \(event)")
       #expect(model.languageService.problems.items(url, language: "python").isEmpty)
+    }
+    await model.languageService.shutdown()
+  }
+}
+
+extension ProjectTests {
+  @MainActor @Test func scrollPresentation() async throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture("visual")
+    let editor = model.editor
+    let window = NSWindow(
+      contentRect: NSMakeRect(0, 0, 600, 300), styleMask: .titled, backing: .buffered, defer: false)
+    defer { withExtendedLifetime(window) {} }
+    let scroll = NSScrollView()
+    window.contentView = scroll
+    editor.setFrameSize(scroll.contentSize)
+    scroll.documentView = editor
+    editor.watchViewport(scroll.contentView)
+    let text = String(repeating: "alpha = 2\n", count: 3500)
+    editor.insertText(
+      text, replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+    editor.setSelectedRange(NSRange(location: 0, length: 0))
+    editor.layoutManager?.ensureLayout(for: try #require(editor.textContainer))
+    for target in [0, 32000, 1000] {
+      editor.scrollRangeToVisible(NSRange(location: target, length: 1))
+      func loaded() -> Bool {
+        guard let hint = editor.inlays.items.first, let token = editor.semanticTokens.first else {
+          return false
+        }
+        return abs(hint.offset - target) < 1100 && abs(token.range.location - target) < 1100
+          && token.type == "parameter"
+      }
+      for _ in 0..<200 where !loaded() { try await Task.sleep(for: .milliseconds(15)) }
+      #expect(loaded(), "Expected both features at \(target), visible \(editor.visibleRect)")
+      #expect(editor.string == text)
     }
     await model.languageService.shutdown()
   }
