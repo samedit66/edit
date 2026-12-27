@@ -44,10 +44,13 @@ public actor LSPClient {
       "capabilities": [
         "general": ["positionEncodings": ["utf-16"]],
         "workspace": [
+          "workspaceEdit": [
+            "documentChanges": true, "changeAnnotationSupport": ["groupsOnLabel": true],
+          ],
           "symbol": [
             "symbolKind": ["valueSet": Array(1...26)], "tagSupport": ["valueSet": [1]],
             "resolveSupport": ["properties": ["location.range"]],
-          ]
+          ],
         ],
         "textDocument": [
           "documentSymbol": [
