@@ -49,6 +49,17 @@ extension ProjectTests {
     let tip = try #require(editor.diagnosticTip)
     #expect(tip.stringValue == "first\n42")
     #expect(editor.visibleRect.contains(tip.frame))
+    editor.scheduleDiagnostic(at: NSPoint(x: tip.frame.midX, y: tip.frame.midY))
+    #expect(editor.diagnosticTip === tip)
+    #expect(tip.hitTest(NSPoint(x: tip.frame.midX, y: tip.frame.midY)) != nil)
+    let longTip = DiagnosticTip(frame: NSRect(x: 0, y: point.y + 22, width: 220, height: 100))
+    longTip.configure(
+      NSAttributedString(string: String(repeating: "long line of documentation\n", count: 100)),
+      anchor: point, color: .white)
+    #expect(longTip.contains(NSPoint(x: point.x, y: point.y + 11)))
+    let body = try #require(longTip.documentView as? NSTextView)
+    body.scrollRangeToVisible(NSRange(location: body.string.utf16.count, length: 0))
+    #expect(longTip.contentView.bounds.minY > 0)
     #expect(!model.dirty)
     editor.scheduleDiagnostic(at: .zero)
     #expect(editor.diagnosticTip == nil)

@@ -96,6 +96,7 @@ extension TextEditor {
   }
 
   func scheduleDiagnostic(at point: NSPoint) {
+    if let tip = diagnosticTip, tip.contains(point) { return }
     guard !completions.active else { return }
     guard !diagnostics.isEmpty || workspace?.languageService.canHover == true else { return }
     guard let offset = character(at: point) else {
@@ -187,9 +188,7 @@ extension TextEditor {
       return
     }
     diagnosticTip?.removeFromSuperview()
-    let tip = DiagnosticTip(wrappingLabelWithString: "")
-    tip.attributedStringValue = text
-    tip.lineBreakMode = .byWordWrapping
+    let tip = DiagnosticTip()
     tip.wantsLayer = true
     tip.layer?.backgroundColor = NSColor(diagnosticTheme.result).cgColor
     tip.layer?.cornerRadius = 7
@@ -202,6 +201,7 @@ extension TextEditor {
     let x = max(visible.minX, min(point.x - 10, visible.maxX - width))
     let y = below >= h ? point.y + 22 : point.y - 22 - h
     tip.frame = NSRect(x: x, y: y, width: width, height: h)
+    tip.configure(text, anchor: point, color: NSColor(diagnosticTheme.result))
     addSubview(tip)
     diagnosticTip = tip
   }
@@ -215,9 +215,37 @@ extension TextEditor: NSPopoverDelegate {
   }
 }
 
-final class DiagnosticTip: NSTextField {
-  override func hitTest(_ point: NSPoint) -> NSView? { nil }
-  override func draw(_ dirtyRect: NSRect) {
-    cell?.draw(withFrame: bounds.insetBy(dx: 10, dy: 7), in: self)
+final class DiagnosticTip: NSScrollView {
+  private var anchor = NSPoint.zero
+  var stringValue: String { (documentView as? NSTextView)?.string ?? "" }
+
+  func contains(_ point: NSPoint) -> Bool {
+    if frame.contains(point) { return true }
+    // Keep the gap between the hovered glyph and the nearest edge interactive.
+    let edge = anchor.y < frame.minY ? frame.minY : frame.maxY
+    let fraction = (point.y - anchor.y) / (edge - anchor.y)
+    return (0...1).contains(fraction)
+      && point.x >= anchor.x + (frame.minX - anchor.x) * fraction - 8
+      && point.x <= anchor.x + (frame.maxX - anchor.x) * fraction + 8
+  }
+
+  func configure(_ text: NSAttributedString, anchor: NSPoint, color: NSColor) {
+    self.anchor = anchor
+    hasVerticalScroller = true
+    autohidesScrollers = true
+    backgroundColor = color
+    let body = NSTextView(frame: NSRect(origin: .zero, size: contentSize))
+    body.isEditable = false
+    body.isSelectable = true
+    body.isVerticallyResizable = true
+    body.autoresizingMask = [.width]
+    body.textContainer?.widthTracksTextView = true
+    body.textContainerInset = NSSize(width: 8, height: 7)
+    body.backgroundColor = color
+    documentView = body
+    body.textStorage?.setAttributedString(text)
+    if let container = body.textContainer { body.layoutManager?.ensureLayout(for: container) }
+    body.sizeToFit()
+    contentView.scroll(to: .zero)
   }
 }
