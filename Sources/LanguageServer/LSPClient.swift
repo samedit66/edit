@@ -53,6 +53,7 @@ public actor LSPClient {
           ],
         ],
         "textDocument": [
+          "formatting": [:], "rangeFormatting": [:],
           "codeAction": [
             "codeActionLiteralSupport": [
               "codeActionKind": [
@@ -104,6 +105,9 @@ public actor LSPClient {
       guard !stopping else { throw CancellationError() }
       support.completion = info.capabilities.completionProvider
       support.signature = info.capabilities.signatureHelpProvider
+      support.formatting = info.capabilities.documentFormattingProvider?.enabled == true
+      support.rangeFormatting = info.capabilities.documentRangeFormattingProvider?.enabled == true
+      support.onTypeFormatting = info.capabilities.documentOnTypeFormattingProvider?.enabled == true
       support.codeAction = info.capabilities.codeActionProvider?.enabled == true
       support.codeActionResolve = info.capabilities.codeActionProvider?.resolve == true
       support.rename = info.capabilities.renameProvider?.enabled == true

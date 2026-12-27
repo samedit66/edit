@@ -1,6 +1,9 @@
 import Foundation
 
 package struct ServerCapabilities: Sendable {
+  package var formatting = false
+  package var rangeFormatting = false
+  package var onTypeFormatting = false
   package var codeAction = false
   package var codeActionResolve = false
   package var rename = false
@@ -23,6 +26,9 @@ struct InitializeResult: Decodable {
   struct Capabilities: Decodable {
     let completionProvider: CompletionOptions?
     let signatureHelpProvider: CompletionOptions?
+    let documentFormattingProvider: ProviderSupport?
+    let documentRangeFormattingProvider: ProviderSupport?
+    let documentOnTypeFormattingProvider: ProviderSupport?
     let codeActionProvider: ProviderSupport?
     let renameProvider: ProviderSupport?
     let referencesProvider: ProviderSupport?

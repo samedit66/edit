@@ -35,6 +35,9 @@ while line := stream.readline():
         capabilities = dict(textDocumentSync=sync)
         if mode in ("navigation", "delay"):
             capabilities.update(hoverProvider=True, definitionProvider={"workDoneProgress": True})
+        if mode.startswith("format"):
+            capabilities.update(documentFormattingProvider=True, documentRangeFormattingProvider={},
+                                documentOnTypeFormattingProvider={"firstTriggerCharacter":"}"})
         if mode == "actions":
             capabilities.update(codeActionProvider=dict(resolveProvider=True))
         if mode == "rename":
@@ -60,6 +63,13 @@ while line := stream.readline():
             send(method="textDocument/publishDiagnostics",
                  params=dict(uri=doc["uri"], version=doc["version"] + delta,
                              diagnostics=[item] if not delta else []))
+    elif method in ("textDocument/formatting","textDocument/rangeFormatting"):
+        if mode == "formatSlow":
+            time.sleep(.35)
+        span = params.get("range",dict(start=start,end=dict(line=0,character=5)))
+        if mode == "formatOutside":
+            span = dict(start=start, end=end)
+        send(id=packet["id"],result=None if mode == "formatNull" else [dict(range=span,newText="ALPHA")])
     elif method == "textDocument/codeAction":
         if params["context"].get("only") == ["source.organizeImports"]:
             change = dict(range=dict(start=start,end=start),newText="import os\n")

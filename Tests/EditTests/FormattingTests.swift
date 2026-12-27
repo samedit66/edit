@@ -16,3 +16,31 @@ import Testing
     #expect(TextEditPlan.replacement(from: source, to: value).applying(to: source) == value)
   }
 }
+
+extension ProjectTests {
+  @MainActor @Test(arguments: ["format", "formatNull"]) func formattingProtocol(_ mode: String)
+    async throws
+  {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture(mode)
+    let service = model.languageService
+    #expect(
+      service.capabilities.formatting && service.capabilities.rangeFormatting
+        && service.capabilities.onTypeFormatting)
+    let options = FormattingOptions(tabSize: 2, insertSpaces: false)
+    let all = try await service.format(nil, options: options)
+    #expect((all == nil) == (mode == "formatNull"))
+    let edits = try await service.format(NSRange(location: 1, length: 3), options: options)
+    if mode == "format" {
+      #expect(edits?.first?.range.start.character == 1)
+      #expect(edits?.first?.range.end.character == 4)
+    }
+    await service.shutdown()
+    let log = try String(contentsOf: root.appendingPathComponent("events"), encoding: .utf8)
+    #expect(log.contains("\"tabSize\": 2") && log.contains("\"insertSpaces\": false"))
+    #expect(log.contains("shutdown null") && log.contains("exit null"))
+  }
+}

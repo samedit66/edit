@@ -56,6 +56,10 @@ final class LanguageService {
   func actionEdit(_ action: CodeAction) async throws -> WorkspaceEdit {
     try await query { try await $0.actionEdit(action, version: $1) }
   }
+  func format(_ range: NSRange?, options: FormattingOptions) async throws -> [WorkspaceEdit.Edit]? {
+    try await query { try await $0.format(range: range, options: options, version: $1) }
+  }
+
   func prepareRename(at offset: Int) async throws -> String? {
     try await query { try await $0.prepareRename(offset: offset, version: $1) }
   }
