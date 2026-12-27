@@ -67,10 +67,12 @@ extension ProjectTests {
     model.editor.insertText("2", replacementRange: NSRange(location: 4, length: 1))
     #expect(editor.diagnosticDelay == nil)
     service.select("second")
+    // The usual one-second autosave may fire during server initialization.
+    #expect(model.dirty)
     #expect(model.editor.diagnostics.isEmpty)
     try await waitFor { model.editor.diagnostics.first?.message == "second\n42" }
     #expect(model.editor.string == "a = 2")
-    #expect(model.dirty)
+    if !model.dirty { #expect(try String(contentsOf: py, encoding: .utf8) == "a = 2") }
     #expect(
       model.editor.layoutManager?.temporaryAttribute(
         .underlineColor, atCharacterIndex: 0, effectiveRange: nil) != nil)
@@ -104,10 +106,10 @@ extension ProjectTests {
     model.open(py)
     try await waitFor { model.languageService.ready }
     model.editor.insertText("\"abc\"", replacementRange: NSRange(location: 9, length: 1))
+    #expect(model.dirty)
     try await waitFor {
       model.editor.diagnostics.first?.message.contains("invalid-assignment") == true
     }
-    #expect(model.dirty)
     #expect(model.editor.diagnostics.first?.range == NSRange(location: 9, length: 5))
     model.editor.insertText("2", replacementRange: NSRange(location: 9, length: 5))
     try await Task.sleep(for: .milliseconds(350))
