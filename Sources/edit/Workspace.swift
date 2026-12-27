@@ -146,6 +146,10 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
   @Published var position = Position()
   @Published var dirty = false
   @Published var warning: String?
+  @Published var selectedProblem: ProblemRow.ID?
+  @Published var onlyCurrentProblems = false
+  @Published var problemFilter = ""
+  @Published var problemLevels: Set<Int> = [1, 2, 3, 4]
   @Published var problemsVisible = false
   @objc func toggleProblems() {
     problemsVisible.toggle()
@@ -672,6 +676,8 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
   private func changeRoot(_ folder: URL) {
     if root != folder {
       search.reset()
+      selectedProblem = nil
+      problemFilter = ""
       languageService.reset()
       projectHistory = nil
       navigation = NavigationHistory()
@@ -1016,6 +1022,8 @@ extension Workspace {
     add("Go to Type Definition", #selector(goToTypeDefinition), f12, .control)
     menu.addItem(.separator())
     let f8 = String(UnicodeScalar(NSF8FunctionKey)!)
+    add("Next Problem", #selector(nextProblem), f8, [])
+    add("Previous Problem", #selector(previousProblem), f8, .shift)
     add("Show Problems", #selector(toggleProblems), "m", [.command, .shift])
     add("Find All References", #selector(findReferences), f12, .shift)
     add("Next Reference", #selector(nextReference), f8, .option)

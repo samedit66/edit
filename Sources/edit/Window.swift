@@ -191,8 +191,7 @@ struct EditWindow: View {
           }.frame(minHeight: 150)
           if model.problemsVisible {
             BottomPanel(title: "Problems", close: model.toggleProblems) {
-              Text(
-                model.languageService.checkingProject ? "Checking project…" : "No problems found")
+              ProblemsPanel(model: model, theme: theme)
             }
           }
         }

@@ -8,6 +8,10 @@ package struct LSPPosition: Codable, Hashable, Sendable {
 package struct LSPRange: Codable, Hashable, Sendable {
   package let start: LSPPosition
   package let end: LSPPosition
+  package init(start: LSPPosition, end: LSPPosition) {
+    self.start = start
+    self.end = end
+  }
 }
 
 package struct LineIndex {
