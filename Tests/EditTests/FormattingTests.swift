@@ -140,3 +140,36 @@ extension ProjectTests {
     }
   }
 }
+extension ProjectTests {
+  @MainActor @Test(arguments: ["format", "formatNull"]) func explicitFormatSave(_ mode: String)
+    async throws
+  {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture(mode)
+    let file = try #require(model.document?.url)
+    let draft = "alpha = 3"
+    model.editor.string = draft
+    model.editor.didChangeText()
+    model.saveExplicitly()
+    #expect(try String(contentsOf: file, encoding: .utf8) == draft)
+    model.formatters?.onSave = true
+    model.editor.string = "alpha = 4"
+    model.editor.didChangeText()
+    try await Task.sleep(for: .milliseconds(1200))
+    #expect(try String(contentsOf: file, encoding: .utf8) == "alpha = 4")
+    model.editor.string = "alpha = 5"
+    model.editor.didChangeText()
+    model.saveExplicitly()
+    for _ in 0..<100 where model.editor.refactor.busy {
+      try await Task.sleep(for: .milliseconds(15))
+    }
+    #expect(!model.dirty)
+    #expect(
+      try String(contentsOf: file, encoding: .utf8)
+        == (mode == "format" ? "ALPHA = 5" : "alpha = 5"))
+    await model.languageService.shutdown()
+  }
+}

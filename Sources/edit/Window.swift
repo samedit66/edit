@@ -299,7 +299,7 @@ struct EditWindow: View {
         ForEach(configuration.actions, id: \.self) { action in
           switch action {
           case .save:
-            Button("Save") { _ = model.finish() }.help("Save (⌘S)")
+            Button("Save") { model.saveExplicitly() }.help("Save (⌘S)")
           case .closeFile:
             Button("Close File", action: model.closeFile)
           case .cancel:
@@ -388,7 +388,7 @@ struct EditWindow: View {
         Button("Saving paused · Review") { model.resolve() }.foregroundStyle(theme.warning).help(
           "Review Unsaved Changes")
       } else if model.dirty {
-        Button("Save") { _ = model.finish() }.foregroundStyle(theme.accent).help("Save (⌘S)")
+        Button("Save") { model.saveExplicitly() }.foregroundStyle(theme.accent).help("Save (⌘S)")
       }
       if let message = model.navigationMessage {
         Text(message).foregroundStyle(theme.muted).lineLimit(1)

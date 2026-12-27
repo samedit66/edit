@@ -505,6 +505,26 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
       paused = true
     }
   }
+  func saveExplicitly() {
+    guard formatters?.onSave == true, canFormat(), let url = document?.url else {
+      _ = finish()
+      return
+    }
+    editor.refactor.run { model in
+      guard model.document?.url == url else { return }
+      model.saveTask?.cancel()
+      do {
+        try await model.formatDocument()
+      } catch is CancellationError {
+        if model.document?.url == url && model.dirty { model.scheduleSave() }
+        return
+      } catch {
+        if !Task.isCancelled { model.notice("Formatting failed · " + error.localizedDescription) }
+      }
+      if model.document?.url == url { _ = model.finish() }
+    }
+  }
+
   func finish() -> Bool {
     guard !dialog else { return false }
     rememberLocation()

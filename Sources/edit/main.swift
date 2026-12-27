@@ -132,7 +132,7 @@ final class Delegate: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSW
       }
     }
   }
-  @objc func save() { _ = model.finish() }
+  @objc func save() { model.saveExplicitly() }
   @objc func find() {
     projectToolbar.find()
   }
