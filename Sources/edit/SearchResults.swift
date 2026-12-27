@@ -18,10 +18,11 @@ struct SearchResults: View {
       Text(row.label).monospacedDigit().foregroundStyle(theme.muted)
       if let text = row.preview {
         if let span = row.emphasis {
-          (Text(String(text[..<span.lowerBound]))
-            + Text(String(text[span])).foregroundColor(theme.accent)
-            + Text(String(text[span.upperBound...]))).font(Font(Typography.font(13)))
-            .truncationMode(.middle)
+          HStack(spacing: 0) {
+            Text(String(text[..<span.lowerBound])).truncationMode(.head)
+            Text(String(text[span])).foregroundColor(theme.accent).layoutPriority(1)
+            Text(String(text[span.upperBound...])).truncationMode(.tail)
+          }.font(Font(Typography.font(13)))
         } else {
           Text(text).font(Font(Typography.font(13)))
         }
@@ -61,9 +62,17 @@ struct SearchResults: View {
         if search.mode == .references, let session = search.lastReferences {
           HStack {
             Text(session.name).bold().lineLimit(1)
-            Text("\(session.rows.count) in \(session.files) \(session.files == 1 ? "file":"files")")
-              .foregroundStyle(theme.muted)
+            Text(search.referenceCount).foregroundStyle(theme.muted)
             Spacer()
+            Button {
+              search.refreshReferences()
+            } label: {
+              Image(systemName: "arrow.clockwise")
+            }
+            .buttonStyle(.plain).focusable(false).help("Refresh References")
+            .disabled(
+              search.searching || session.originChanged
+                || search.model.languageService.selected?.id != session.serverID)
             Toggle(
               "Include Declaration",
               isOn: Binding(

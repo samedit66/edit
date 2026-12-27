@@ -682,7 +682,10 @@ extension Workspace: NSMenuItemValidation {
     case #selector(goForward): return location != nil && navigation.next(.forward) != nil
     case #selector(findReferences):
       return location != nil && languageService.capabilities.references
-    case #selector(nextReference), #selector(previousReference), #selector(showLastReferences):
+    case #selector(nextReference), #selector(previousReference):
+      return location != nil && search.lastReferences?.stale == false
+        && search.lastReferences?.rows.isEmpty == false
+    case #selector(showLastReferences):
       return location != nil && search.lastReferences?.rows.isEmpty == false
     case #selector(showWorkspaceSymbols):
       return location != nil && languageService.capabilities.workspaceSymbol

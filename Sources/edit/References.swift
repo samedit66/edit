@@ -42,6 +42,11 @@ struct ReferenceRow: Sendable {
   let includeDeclaration: Bool
   var rows: [ReferenceRow] = []
   var selected: Int?
+  var filter = ""
+  var originHash: Int?
+  var pendingSelection: DefinitionTarget?
+  var originChanged = false
+  private var publishTask: Task<Void, Never>?
   var hashes: [URL: Int] = [:]
   var stale = false
   private(set) var urls: Set<URL> = []
@@ -60,6 +65,7 @@ struct ReferenceRow: Sendable {
   }
 
   func cancel() {
+    publishTask?.cancel()
     loader?.cancel()
     loader = nil
   }
@@ -125,11 +131,16 @@ struct ReferenceRow: Sendable {
 
   private func publish(
     _ rendered: [ReferenceRow], batch: Range<Int>, url: URL, hash: Int,
-    update: @MainActor () -> Void
+    update: @escaping @MainActor () -> Void
   ) {
     guard !Task.isCancelled else { return }
     rows.replaceSubrange(batch, with: rendered)
     hashes[url] = hash
-    update()
+    guard publishTask == nil else { return }
+    publishTask = Task { [weak self] in
+      do { try await Task.sleep(for: .milliseconds(45)) } catch { return }
+      self?.publishTask = nil
+      update()
+    }
   }
 }

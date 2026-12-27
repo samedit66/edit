@@ -71,6 +71,7 @@ enum SearchResult {
     guard text != query else { return }
     query = text
     if mode == .references {
+      lastReferences?.filter = text
       filterReferences()
       return
     }
@@ -303,11 +304,12 @@ enum SearchResult {
     if lastReferences?.language == language { reset() }
   }
   func edited(_ file: URL) {
-    if let lastReferences, !lastReferences.stale,
-      lastReferences.origin.standardizedFileURL == file.standardizedFileURL
-        || lastReferences.urls.contains(file.standardizedFileURL)
-    {
-      lastReferences.stale = true
+    if let lastReferences {
+      let url = file.standardizedFileURL
+      if lastReferences.origin.standardizedFileURL == url { lastReferences.originChanged = true }
+      if lastReferences.originChanged || lastReferences.urls.contains(url) {
+        lastReferences.stale = true
+      }
     }
     if mode == .references { clear() }
   }
@@ -325,18 +327,43 @@ enum SearchResult {
       name: (editor.string as NSString).substring(with: range), origin: file.url,
       position: LineIndex(editor.string).position(offset), language: server.languageID,
       serverID: server.id, includeDeclaration: true)
+    session.originHash = editor.string.hashValue
     requestReferences(session)
   }
 
-  func toggleDeclaration() {
-    guard let old = lastReferences, !old.stale, model.languageService.selected?.id == old.serverID
-    else { return }
-    requestReferences(
-      ReferenceSession(
-        name: old.name, origin: old.origin, position: old.position,
-        language: old.language, serverID: old.serverID, includeDeclaration: !old.includeDeclaration),
-      refreshing: true
-    )
+  func toggleDeclaration() { refreshReferences(toggle: true) }
+
+  func refreshReferences(toggle: Bool = false) {
+    guard let old = lastReferences, model.languageService.selected?.id == old.serverID else {
+      return
+    }
+    let current = model.document?.url.standardizedFileURL == old.origin.standardizedFileURL
+    let source =
+      current ? model.editor.string : (try? Document(old.origin, registry: model.registry))?.text
+    guard !old.originChanged, let source, source.hashValue == old.originHash else {
+      old.originChanged = true
+      old.stale = true
+      filterReferences()
+      model.notice("Source changed. Run Find All References again.")
+      return
+    }
+    let next = ReferenceSession(
+      name: old.name, origin: old.origin, position: old.position,
+      language: old.language, serverID: old.serverID,
+      includeDeclaration: toggle ? !old.includeDeclaration : old.includeDeclaration)
+    next.originHash = old.originHash
+    next.filter = query
+    if results.indices.contains(selectedIndex), case .reference(let row) = results[selectedIndex] {
+      next.pendingSelection = row.target
+    }
+    requestReferences(next, refreshing: true)
+  }
+
+  var referenceCount: String {
+    guard let session = lastReferences else { return "" }
+    let files = query.isEmpty ? session.files : Set(results.compactMap(\.group)).count
+    let count = query.isEmpty ? "" : "\(results.count) of "
+    return "\(count)\(session.rows.count) in \(files) \(files == 1 ? "file":"files")"
   }
 
   private func requestReferences(_ session: ReferenceSession, refreshing: Bool = false) {
@@ -381,15 +408,22 @@ enum SearchResult {
     clear()
     mode = .references
     visible = true
+    query = session.filter
     filterReferences()
-    selectedIndex = session.selected ?? 0
     syncField(true)
   }
 
   private func filterReferences(preserve: Bool = false) {
     guard let session = lastReferences else { return }
-    var old: Int?
-    if preserve, results.indices.contains(selectedIndex),
+    var old = session.selected
+    if let wanted = session.pendingSelection {
+      old =
+        session.rows.first {
+          $0.point == wanted.selectionRange.start
+            && $0.target.url.standardizedFileURL == wanted.url.standardizedFileURL
+        }?.index
+    }
+    if preserve, session.pendingSelection == nil, results.indices.contains(selectedIndex),
       case .reference(let row) = results[selectedIndex]
     {
       old = row.index
@@ -408,6 +442,11 @@ enum SearchResult {
           return false
         }
       } ?? 0
+    if let old, results.indices.contains(selectedIndex),
+      case .reference(let row) = results[selectedIndex], row.index == old
+    {
+      session.pendingSelection = nil
+    }
     message = query.isEmpty ? "No references" : "No matches"
   }
 
@@ -425,7 +464,10 @@ enum SearchResult {
       return
     }
     let row = session.rows[index]
-    let hash = session.hashes[row.target.url.standardizedFileURL]
+    guard let hash = session.hashes[row.target.url.standardizedFileURL] else {
+      model.notice("Reference preview unavailable. Refresh and retry.")
+      return
+    }
     if model.followLocation(row.target, label: "Reference", expectedHash: hash) {
       session.selected = index
     }

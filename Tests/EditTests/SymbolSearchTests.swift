@@ -81,6 +81,12 @@ extension ProjectTests {
     #expect(search.lastReferences?.files == 2)
     search.update("other")
     #expect(search.results.count == 2)
+    #expect(search.referenceCount == "2 of 3 in 1 file")
+    search.navigate(by: 1)
+    search.refreshReferences()
+    try await wait()
+    #expect(search.selectedIndex == 1)
+    search.navigate(by: -1)
     search.toggleDeclaration()
     try await wait()
     #expect(search.query == "other")
@@ -92,7 +98,7 @@ extension ProjectTests {
     model.previousReference()
     #expect(model.position.column == 1)
     model.showLastReferences()
-    #expect(search.visible && search.results.count == 2)
+    #expect(search.visible && search.results.count == 2 && search.query == "other")
     search.clear()
     model.goBack()
     #expect(model.position.column == 7)
@@ -118,15 +124,15 @@ extension ProjectTests {
     let session = ReferenceSession(
       name: "alpha", origin: other, position: LineIndex("").position(0), language: "python",
       serverID: "nav", includeDeclaration: true)
-    let source = String(repeating: "alpha ", count: 151)
+    let source = String(repeating: "alpha ", count: 3000)
     let lines = LineIndex(source)
-    let targets = try (0..<151).map { i in
+    let targets = try (0..<3000).map { i in
       let raw =
         #"{"uri":"\#(other.absoluteString)","range":{"start":{"line":0,"character":\#(6*i)},"end":{"line":0,"character":\#(6*i+5)}}}"#
       return try JSONDecoder().decode(DefinitionTarget.self, from: Data(raw.utf8))
     }
     session.load(targets + targets, model: model) {}
-    #expect(session.rows.count == 151)
+    #expect(session.rows.count == 3000)
     session.cancel()
     var row = try #require(session.rows.first)
     row.render(source, lines: lines, word: "alpha")
