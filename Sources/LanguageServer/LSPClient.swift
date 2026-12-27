@@ -11,10 +11,10 @@ public actor LSPClient {
   private var nextID = 0
   private var pending: [Int: CheckedContinuation<Data, Error>] = [:]
   private var sync = Sync()
-  private var document: (uri: String, version: Int, text: String)?
+  private(set) var document: (uri: String, version: Int, text: String)?
   private var stopping = false
   private var initialized = false
-  package private(set) var support = NavigationSupport()
+  package private(set) var support = ServerCapabilities()
   private var lines: LineIndex?
   private var stopWaiters: [CheckedContinuation<Void, Never>] = []
   private var reader: Task<Void, Never>?
@@ -44,6 +44,20 @@ public actor LSPClient {
       "capabilities": [
         "general": ["positionEncodings": ["utf-16"]],
         "textDocument": [
+          "completion": [
+            "contextSupport": true,
+            "completionItem": [
+              "snippetSupport": true, "documentationFormat": ["markdown", "plaintext"],
+              "insertReplaceSupport": true, "labelDetailsSupport": true,
+              "resolveSupport": ["properties": ["documentation", "detail", "additionalTextEdits"]],
+            ],
+          ],
+          "signatureHelp": [
+            "signatureInformation": [
+              "documentationFormat": ["markdown", "plaintext"],
+              "activeParameterSupport": true, "parameterInformation": ["labelOffsetSupport": true],
+            ]
+          ],
           "hover": ["contentFormat": ["markdown", "plaintext"]],
           "implementation": ["linkSupport": true],
           "definition": ["linkSupport": true],
@@ -58,6 +72,8 @@ public actor LSPClient {
         throw LSPError("Server requires a different position encoding")
       }
       guard !stopping else { throw CancellationError() }
+      support.completion = info.capabilities.completionProvider
+      support.signature = info.capabilities.signatureHelpProvider
       support.hover = info.capabilities.hoverProvider?.enabled == true
       support.implementation = info.capabilities.implementationProvider?.enabled == true
       support.definition = info.capabilities.definitionProvider?.enabled == true
@@ -112,19 +128,21 @@ public actor LSPClient {
     return index
   }
 
-  private func query(_ method: String, offset: Int, version: Int, timeout: Duration) async throws
+  func query(
+    _ method: String, offset: Int, version: Int, timeout: Duration, context: [String: Any]? = nil
+  ) async throws
     -> Data
   {
     guard !stopping, let doc = document, doc.version == version, offset >= 0,
       offset <= doc.text.utf16.count
     else { throw CancellationError() }
     let point = index(for: doc.text).position(offset)
-    let data = try await request(
-      method,
-      [
-        "textDocument": ["uri": doc.uri],
-        "position": ["line": point.line, "character": point.character],
-      ], timeout)
+    var params: [String: Any] = [
+      "textDocument": ["uri": doc.uri],
+      "position": ["line": point.line, "character": point.character],
+    ]
+    params["context"] = context
+    let data = try await request(method, params, timeout)
     try Task.checkCancellation()
     guard document?.version == version, document?.uri == doc.uri, !stopping else {
       throw CancellationError()

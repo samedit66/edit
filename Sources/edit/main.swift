@@ -38,6 +38,14 @@ final class Delegate: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSW
       keyEquivalent: "f"
     ).tag = NSTextFinder.Action.showFindInterface.rawValue
     edit.addItem(withTitle: "Find File…", action: #selector(find), keyEquivalent: "p").target = self
+    edit.addItem(
+      withTitle: "Show Completions", action: #selector(TextEditor.showCompletions),
+      keyEquivalent: " "
+    ).keyEquivalentModifierMask = .control
+    edit.addItem(
+      withTitle: "Show Signature Help", action: #selector(TextEditor.showSignature),
+      keyEquivalent: " "
+    ).keyEquivalentModifierMask = [.control, .shift]
     model.addNavigationCommands(to: menu("Navigate"))
     let view = menu("View")
     view.addItem(withTitle: "Toggle Sidebar", action: #selector(toggle), keyEquivalent: "b")
@@ -112,7 +120,10 @@ final class Delegate: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSW
     closingWindow = model.finishLaunch()
     return closingWindow
   }
-  func windowDidResignKey(_ notification: Notification) { model.save() }
+  func windowDidResignKey(_ notification: Notification) {
+    model.editor.completions.dismiss()
+    model.save()
+  }
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
   func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
     // AppKit also asks to terminate after the last window has already closed.

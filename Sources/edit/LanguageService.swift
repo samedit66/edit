@@ -9,7 +9,7 @@ final class LanguageService {
     let provider: LanguageServerProvider
     var state = "Starting…"
     var ready = false
-    var support = NavigationSupport()
+    var support = ServerCapabilities()
     init(_ provider: LanguageServerProvider) { self.provider = provider }
   }
 
@@ -27,6 +27,24 @@ final class LanguageService {
   init(editor: TextEditor, registry: LanguageServerRegistry) {
     self.editor = editor
     self.registry = registry
+  }
+
+  var completion: CompletionOptions? { ready ? current?.support.completion : nil }
+  var signature: CompletionOptions? { ready ? current?.support.signature : nil }
+  var revision: Int { version }
+
+  func complete(at offset: Int, trigger: String?, incomplete: Bool) async throws -> CompletionList {
+    try await query {
+      try await $0.completion(offset: offset, version: $1, trigger: trigger, incomplete: incomplete)
+    }
+  }
+
+  func resolve(_ item: CompletionItem) async throws -> CompletionItem {
+    try await query { try await $0.resolve(item, version: $1) }
+  }
+
+  func signature(at offset: Int) async throws -> SignatureHelp? {
+    try await query { try await $0.signature(offset: offset, version: $1) }
   }
 
   var canHover: Bool { ready && current?.support.hover == true }
@@ -188,7 +206,8 @@ final class LanguageService {
     }
   }
 
-  private func clear() {
+  private func clear(editing: Bool = false) {
+    if !editing { editor.completions.dismiss(reset: true) }
     editor.cancelNavigation()
     version += 1
     debounce?.cancel()
@@ -198,7 +217,7 @@ final class LanguageService {
 
   func update() {
     guard ready else { return }
-    clear()
+    clear(editing: true)
     refresh()
     debounce = Task { [weak self] in
       do { try await Task.sleep(for: .milliseconds(120)) } catch { return }

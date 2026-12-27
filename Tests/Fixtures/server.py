@@ -35,6 +35,9 @@ while line := stream.readline():
         capabilities = dict(textDocumentSync=sync)
         if mode in ("navigation", "delay"):
             capabilities.update(hoverProvider=True, definitionProvider={"workDoneProgress": True})
+        if mode == "complete":
+            capabilities.update(completionProvider=dict(resolveProvider=True, triggerCharacters=["."]),
+                                signatureHelpProvider=dict(triggerCharacters=["(", ","]))
         if mode in ("native", "fallback", "stub"):
             capabilities["definitionProvider"] = True
             capabilities["implementationProvider"] = {"workDoneProgress": True} if mode == "native" else True
@@ -48,6 +51,22 @@ while line := stream.readline():
             send(method="textDocument/publishDiagnostics",
                  params=dict(uri=doc["uri"], version=doc["version"] + delta,
                              diagnostics=[item] if not delta else []))
+    elif method == "textDocument/completion":
+        item = dict(label="alpha", kind=3, data={"opaque": [None, 42]}, extension=True)
+        if params["context"]["triggerKind"] == 2:
+            assert params["context"]["triggerCharacter"] == "."
+            send(id=packet["id"], result=dict(items=[item], isIncomplete=True))
+        else:
+            send(id=packet["id"], result=[item])
+    elif method == "completionItem/resolve":
+        assert params["data"] == {"opaque": [None, 42]} and params["extension"]
+        time.sleep(0.12)
+        point = dict(line=0, character=0)
+        edit = dict(range=dict(start=point, end=point), newText="import example\n")
+        send(id=packet["id"], result=dict(documentation="Example", additionalTextEdits=[edit]))
+    elif method == "textDocument/signatureHelp":
+        send(id=packet["id"], result=dict(signatures=[dict(label="alpha(one, two)",
+             parameters=[dict(label="one"), dict(label=[11, 14])])], activeParameter=1))
     elif method == "textDocument/hover":
         if mode == "delay":
             delayed = packet["id"]

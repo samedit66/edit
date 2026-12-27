@@ -1,7 +1,18 @@
 import Foundation
 
+package struct ServerCapabilities: Sendable {
+  package var hover = false
+  package var definition = false
+  package var implementation = false
+  package var completion: CompletionOptions?
+  package var signature: CompletionOptions?
+  package init() {}
+}
+
 struct InitializeResult: Decodable {
   struct Capabilities: Decodable {
+    let completionProvider: CompletionOptions?
+    let signatureHelpProvider: CompletionOptions?
     let hoverProvider: ProviderSupport?
     let implementationProvider: ProviderSupport?
     let definitionProvider: ProviderSupport?

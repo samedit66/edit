@@ -185,7 +185,7 @@ extension ProjectTests {
 @Test @MainActor func hoverFormatting() {
   _ = NSApplication.shared
   for theme in Theme.allCases {
-    let text = HoverText.render(
+    let text = DocumentationRenderer.render(
       message: "error",
       contents: [
         .markdown("```python\ndef hello()\n```\n**Description**\n- `name`"), .text("*raw*"),

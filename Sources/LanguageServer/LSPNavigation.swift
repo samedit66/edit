@@ -1,12 +1,5 @@
 import Foundation
 
-package struct NavigationSupport: Sendable {
-  package var hover = false
-  package var definition = false
-  package var implementation = false
-  package init() {}
-}
-
 struct ProviderSupport: Decodable {
   let enabled: Bool
   init(from decoder: Decoder) throws {

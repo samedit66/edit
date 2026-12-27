@@ -2,6 +2,51 @@ import AppKit
 import LanguageServer
 
 final class TextEditor: NSTextView {
+  lazy var completions = CompletionController(self)
+  @objc func showCompletions() { completions.complete() }
+  @objc func showSignature() { completions.signature() }
+
+  override func insertText(_ string: Any, replacementRange: NSRange) {
+    let value = (string as? NSAttributedString)?.string ?? string as? String
+    let automatic = value?.count == 1 && !hasMarkedText() && selectedRange().length == 0
+    completions.input = true
+    super.insertText(string, replacementRange: replacementRange)
+    completions.input = false
+    if automatic, let value { completions.typed(value) } else { completions.dismiss() }
+  }
+
+  override func paste(_ sender: Any?) {
+    completions.dismiss()
+    completions.input = true
+    super.paste(sender)
+    completions.input = false
+    completions.selectionChanged()
+  }
+
+  override func deleteBackward(_ sender: Any?) {
+    completions.input = true
+    super.deleteBackward(sender)
+    completions.input = false
+    completions.typed("", deleting: true)
+  }
+
+  override func shouldChangeText(in affectedCharRange: NSRange, replacementString: String?) -> Bool
+  {
+    guard super.shouldChangeText(in: affectedCharRange, replacementString: replacementString) else {
+      return false
+    }
+    if let replacementString {
+      completions.edited(affectedCharRange, length: replacementString.utf16.count)
+    }
+    return true
+  }
+
+  override func resignFirstResponder() -> Bool {
+    let result = super.resignFirstResponder()
+    if result { completions.dismiss() }
+    return result
+  }
+
   weak var workspace: Workspace?
   var hoverRange: NSRange?
   var definitionLink: NSRange?
@@ -70,6 +115,12 @@ final class TextEditor: NSTextView {
   }
 
   override func validateMenuItem(_ item: NSMenuItem) -> Bool {
+    if item.action == #selector(showCompletions) {
+      return workspace?.languageService.completion != nil
+    }
+    if item.action == #selector(showSignature) {
+      return workspace?.languageService.signature != nil
+    }
     if item.action == #selector(contextHover(_:)) {
       return workspace?.languageService.canHover == true
     }
@@ -92,6 +143,7 @@ final class TextEditor: NSTextView {
 
   override func mouseDown(with event: NSEvent) {
     cancelNavigation()
+    completions.dismiss(reset: true)
     if let action = symbolAction(event.modifierFlags),
       let index = character(at: convert(event.locationInWindow, from: nil)), word(at: index) != nil
     {
@@ -106,11 +158,12 @@ final class TextEditor: NSTextView {
 
   override func keyDown(with event: NSEvent) {
     cancelNavigation()
-    super.keyDown(with: event)
+    if !completions.handle(event) { super.keyDown(with: event) }
   }
 
   override func scrollWheel(with event: NSEvent) {
     cancelNavigation()
+    completions.dismiss()
     super.scrollWheel(with: event)
   }
 
@@ -124,6 +177,7 @@ final class TextEditor: NSTextView {
 
   override func viewWillMove(toWindow newWindow: NSWindow?) {
     cancelNavigation()
+    completions.dismiss(reset: true)
     if newWindow == nil { lastHistory = undoManager }
     super.viewWillMove(toWindow: newWindow)
   }
@@ -246,6 +300,7 @@ final class TextEditor: NSTextView {
     }
   }
   override func didChangeText() {
+    if !completions.input { completions.dismiss(reset: true) }
     super.didChangeText()
     needsDisplay = true
   }

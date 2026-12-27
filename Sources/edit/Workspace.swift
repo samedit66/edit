@@ -436,6 +436,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
   }
   func textViewDidChangeSelection(_ notification: Notification) {
     cancelDefinition()
+    editor.completions.selectionChanged()
     position = Position.at(editor.selectedRange().location, in: editor.string)
   }
   func textDidChange(_ notification: Notification) {
@@ -746,7 +747,7 @@ extension Workspace {
     choices = []
   }
 
-  private func notice(_ message: String) {
+  func notice(_ message: String) {
     messageTask?.cancel()
     navigationMessage = message
     messageTask = Task { [weak self] in
@@ -835,6 +836,7 @@ extension Workspace {
   func lookup(_ action: SymbolAction, at offset: Int) {
     let supported =
       action == .implementation ? languageService.canImplement : languageService.canDefine
+    editor.completions.dismiss(reset: true)
     guard location != nil, supported, !editor.hasMarkedText() else { return }
     editor.cancelNavigation()
     definitionTask = Task { [weak self, languageService] in
