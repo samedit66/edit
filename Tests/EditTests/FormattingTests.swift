@@ -204,3 +204,27 @@ extension ProjectTests {
     await model.languageService.shutdown()
   }
 }
+extension ProjectTests {
+  @MainActor @Test func formattingShortcuts() async throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture("format")
+    for selection in [false, true] {
+      model.editor.setSelectedRange(NSRange(location: 1, length: 3))
+      let event = try #require(
+        NSEvent.keyEvent(
+          with: .keyDown, location: .zero,
+          modifierFlags: selection ? [.control, .option] : [.option, .shift], timestamp: 0,
+          windowNumber: 0, context: nil, characters: "÷", charactersIgnoringModifiers: "F",
+          isARepeat: false, keyCode: 3))
+      model.editor.keyDown(with: event)
+      for _ in 0..<100 where model.editor.refactor.busy {
+        try await Task.sleep(for: .milliseconds(15))
+      }
+      #expect(model.editor.string == (selection ? "AALPHAA = 2" : "ALPHA = 2"))
+    }
+    await model.languageService.shutdown()
+  }
+}

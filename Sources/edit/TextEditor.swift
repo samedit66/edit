@@ -199,6 +199,18 @@ final class TextEditor: NSTextView {
   }
 
   override func keyDown(with event: NSEvent) {
+    // Option can produce a printable character instead of a menu equivalent.
+    if event.keyCode == 3 && !hasMarkedText() {
+      let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+      if flags == [.option, .shift] {
+        formatDocument()
+        return
+      }
+      if flags == [.control, .option] {
+        formatSelection()
+        return
+      }
+    }
     if event.keyCode == 53 && refactor.busy {
       refactor.cancel()
       return

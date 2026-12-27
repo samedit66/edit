@@ -64,7 +64,9 @@ extension Workspace {
       guard
         let edits = try await languageService.format(request.selection, options: request.options)
       else {
-        throw RefactorError("\(provider.name) returned no formatting result")
+        try Task.checkCancellation()
+        notice("\(provider.name) returned no changes")
+        return false
       }
       result = try await Task.detached {
         guard let plan = TextEditPlan(edits, in: request.source) else {
