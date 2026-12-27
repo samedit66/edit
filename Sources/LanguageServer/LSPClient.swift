@@ -43,7 +43,18 @@ public actor LSPClient {
       "workspaceFolders": [["uri": root.absoluteString, "name": root.lastPathComponent]],
       "capabilities": [
         "general": ["positionEncodings": ["utf-16"]],
+        "workspace": [
+          "symbol": [
+            "symbolKind": ["valueSet": Array(1...26)], "tagSupport": ["valueSet": [1]],
+            "resolveSupport": ["properties": ["location.range"]],
+          ]
+        ],
         "textDocument": [
+          "documentSymbol": [
+            "hierarchicalDocumentSymbolSupport": true, "symbolKind": ["valueSet": Array(1...26)],
+            "tagSupport": ["valueSet": [1]],
+          ],
+          "references": [:], "documentHighlight": [:], "typeDefinition": ["linkSupport": true],
           "completion": [
             "contextSupport": true,
             "completionItem": [
@@ -74,6 +85,12 @@ public actor LSPClient {
       guard !stopping else { throw CancellationError() }
       support.completion = info.capabilities.completionProvider
       support.signature = info.capabilities.signatureHelpProvider
+      support.references = info.capabilities.referencesProvider?.enabled == true
+      support.documentHighlight = info.capabilities.documentHighlightProvider?.enabled == true
+      support.documentSymbol = info.capabilities.documentSymbolProvider?.enabled == true
+      support.workspaceSymbol = info.capabilities.workspaceSymbolProvider?.enabled == true
+      support.typeDefinition = info.capabilities.typeDefinitionProvider?.enabled == true
+      support.workspaceSymbolResolve = info.capabilities.workspaceSymbolProvider?.resolve == true
       support.hover = info.capabilities.hoverProvider?.enabled == true
       support.implementation = info.capabilities.implementationProvider?.enabled == true
       support.definition = info.capabilities.definitionProvider?.enabled == true
@@ -129,18 +146,18 @@ public actor LSPClient {
   }
 
   func query(
-    _ method: String, offset: Int, version: Int, timeout: Duration, context: [String: Any]? = nil
+    _ method: String, offset: Int? = nil, version: Int, timeout: Duration,
+    context: [String: Any]? = nil
   ) async throws
     -> Data
   {
-    guard !stopping, let doc = document, doc.version == version, offset >= 0,
-      offset <= doc.text.utf16.count
-    else { throw CancellationError() }
-    let point = index(for: doc.text).position(offset)
-    var params: [String: Any] = [
-      "textDocument": ["uri": doc.uri],
-      "position": ["line": point.line, "character": point.character],
-    ]
+    guard !stopping, let doc = document, doc.version == version else { throw CancellationError() }
+    var params: [String: Any] = ["textDocument": ["uri": doc.uri]]
+    if let offset {
+      guard offset >= 0, offset <= doc.text.utf16.count else { throw CancellationError() }
+      let point = index(for: doc.text).position(offset)
+      params["position"] = ["line": point.line, "character": point.character]
+    }
     params["context"] = context
     let data = try await request(method, params, timeout)
     try Task.checkCancellation()

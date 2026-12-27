@@ -2,16 +2,18 @@ import Foundation
 
 struct ProviderSupport: Decodable {
   let enabled: Bool
+  var resolve = false
   init(from decoder: Decoder) throws {
     // Options objects (including {}) also advertise support.
     if let flag = try? decoder.singleValueContainer().decode(Bool.self) {
       enabled = flag
     } else {
-      _ = try decoder.container(keyedBy: Keys.self)
+      let options = try decoder.container(keyedBy: Keys.self)
+      resolve = try options.decodeIfPresent(Bool.self, forKey: .resolveProvider) ?? false
       enabled = true
     }
   }
-  private enum Keys: CodingKey { case workDoneProgress }
+  private enum Keys: CodingKey { case resolveProvider }
 }
 
 package enum HoverContent: Decodable, Equatable, Sendable {
@@ -60,6 +62,11 @@ package struct DefinitionTarget: Decodable, Sendable {
   package let url: URL
   package let selectionRange: LSPRange
   package let range: LSPRange
+  package init(url: URL, range: LSPRange, selection: LSPRange? = nil) {
+    self.url = url
+    self.range = range
+    selectionRange = selection ?? range
+  }
   private enum Keys: CodingKey { case uri, range, targetUri, targetRange, targetSelectionRange }
   package init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: Keys.self)

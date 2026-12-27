@@ -1,6 +1,12 @@
 import Foundation
 
 package struct ServerCapabilities: Sendable {
+  package var references = false
+  package var documentHighlight = false
+  package var documentSymbol = false
+  package var workspaceSymbol = false
+  package var typeDefinition = false
+  package var workspaceSymbolResolve = false
   package var hover = false
   package var definition = false
   package var implementation = false
@@ -13,6 +19,11 @@ struct InitializeResult: Decodable {
   struct Capabilities: Decodable {
     let completionProvider: CompletionOptions?
     let signatureHelpProvider: CompletionOptions?
+    let referencesProvider: ProviderSupport?
+    let documentHighlightProvider: ProviderSupport?
+    let documentSymbolProvider: ProviderSupport?
+    let workspaceSymbolProvider: ProviderSupport?
+    let typeDefinitionProvider: ProviderSupport?
     let hoverProvider: ProviderSupport?
     let implementationProvider: ProviderSupport?
     let definitionProvider: ProviderSupport?
