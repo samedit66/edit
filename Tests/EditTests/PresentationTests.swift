@@ -24,3 +24,27 @@ extension ProjectTests {
     await service.shutdown()
   }
 }
+extension ProjectTests {
+  @MainActor @Test func documentPull() async throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture("pull")
+    let service = model.languageService
+    for _ in 0..<250 where model.editor.diagnostics.isEmpty {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    #expect(
+      service.problems.items(root.appendingPathComponent("related.py"), language: "python").count
+        == 1)
+    let url = try #require(model.document?.url)
+    service.refreshDiagnostics()
+    for _ in 0..<250 where service.problems.entries["python"]?[url]?.resultID != "B" {
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    #expect(service.problems.entries["python"]?[url]?.resultID == "B")
+    #expect(model.editor.diagnostics.count == 1)
+    await service.shutdown()
+  }
+}

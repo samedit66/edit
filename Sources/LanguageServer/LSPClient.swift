@@ -100,7 +100,11 @@ public actor LSPClient {
           "hover": ["contentFormat": ["markdown", "plaintext"]],
           "implementation": ["linkSupport": true],
           "definition": ["linkSupport": true],
-          "publishDiagnostics": ["versionSupport": true, "dataSupport": true],
+          "diagnostic": ["relatedDocumentSupport": true],
+          "publishDiagnostics": [
+            "tagSupport": ["valueSet": [1, 2]], "relatedInformation": true, "versionSupport": true,
+            "dataSupport": true,
+          ],
           "synchronization": ["didSave": true],
         ],
       ],

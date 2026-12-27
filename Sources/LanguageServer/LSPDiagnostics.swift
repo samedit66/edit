@@ -76,3 +76,20 @@ public struct DiagnosticReport: Sendable {
     }
   }
 }
+extension LSPClient {
+  package func documentDiagnostics(version: Int, previous: String?) async throws
+    -> [DiagnosticReport]
+  {
+    guard let doc = document, let provider = support.diagnostic else { return [] }
+    var params = [String: Any]()
+    params["identifier"] = provider.identifier
+    params["previousResultId"] = previous
+    let data = try await query(
+      "textDocument/diagnostic", version: version, timeout: .seconds(8), extra: params)
+    guard let value = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+      let result = DiagnosticReport(value, uri: doc.uri)
+    else { throw LSPError("Invalid diagnostics") }
+    let related = value["relatedDocuments"] as? [String: [String: Any]] ?? [:]
+    return [result] + related.compactMap { DiagnosticReport($0.value, uri: $0.key) }
+  }
+}

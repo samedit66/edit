@@ -37,6 +37,8 @@ while line := stream.readline():
         sync = dict(openClose=True, change=2 if mode == "incremental" else 1,
                     save=dict(includeText=True))
         capabilities = dict(textDocumentSync=sync)
+        if mode == "pull":
+            capabilities["diagnosticProvider"] = dict(identifier="test", interFileDependencies=True, workspaceDiagnostics=True)
         if mode in ("navigation", "delay"):
             capabilities.update(hoverProvider=True, definitionProvider={"workDoneProgress": True})
         if mode.startswith("format"):
@@ -64,6 +66,8 @@ while line := stream.readline():
         start = dict(line=0, character=0)
         end = dict(line=0, character=1)
         item = dict(message=mode, severity=1, code=42, range=dict(start=start, end=end))
+        if mode == "pull":
+            continue
         if mode == "project":
             send(method="textDocument/publishDiagnostics",params=dict(uri=doc["uri"].rsplit("/",1)[0]+"/other.py", diagnostics=[dict(item, severity=4, tags=[1])]))
         if mode == "actions":
@@ -72,6 +76,13 @@ while line := stream.readline():
             send(method="textDocument/publishDiagnostics",
                  params=dict(uri=doc["uri"], version=doc["version"] + delta,
                              diagnostics=[item] if not delta else []))
+    elif method == "textDocument/diagnostic":
+        if params.get("previousResultId") == "A":
+            send(id=packet["id"], result=dict(kind="unchanged", resultId="B"))
+        else:
+            other = doc["uri"].rsplit("/",1)[0]+"/related.py"
+            send(id=packet["id"], result=dict(kind="full", resultId="A",items=[item],
+                 relatedDocuments={other:dict(kind="full",items=[item])}))
     elif method in ("textDocument/formatting","textDocument/rangeFormatting"):
         if mode == "formatSlow":
             for _ in range(500):

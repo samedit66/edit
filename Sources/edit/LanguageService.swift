@@ -245,6 +245,18 @@ final class LanguageService {
     }
     refresh()
   }
+  func refreshDiagnostics() {
+    guard let doc = document, let session = current, capabilities.diagnostic != nil else { return }
+    updates.schedule(.diagnostics, after: .milliseconds(280)) { [weak self, weak session] in
+      guard let self, let session, self.current === session else { return }
+      let sequence = self.problems.next()
+      let previous = self.problems.entries[doc.language]?[doc.url.standardizedFileURL]?.resultID
+      let reports = try await self.query {
+        try await $0.documentDiagnostics(version: $1, previous: previous)
+      }
+      self.receive(reports, from: session, sequence: sequence)
+    }
+  }
   private func listen(_ session: Session) {
     let client = session.client
     Task { [weak self, weak session] in
@@ -254,7 +266,10 @@ final class LanguageService {
         }
         switch event {
         case .refresh(let kind):
-          if self.current === session { self.serverRefresh(kind) }
+          if self.current === session {
+            if kind == .diagnostics { self.refreshDiagnostics() }
+            self.serverRefresh(kind)
+          }
         case .diagnostics(let report):
           self.receive([report], from: session, sequence: self.problems.next())
         case .failed(let reason):
@@ -279,6 +294,7 @@ final class LanguageService {
   private func sendOpen(_ session: Session) {
     guard let doc = document else { return }
     version += 1
+    refreshDiagnostics()
     editor.highlights.update(editor)
     enqueue { [client = session.client, version, text = editor.string] in
       await client.open(url: doc.url, language: doc.language, text: text, version: version)
@@ -303,6 +319,7 @@ final class LanguageService {
   func update() {
     guard ready else { return }
     clear(editing: true)
+    refreshDiagnostics()
     editor.highlights.update(editor)
     refresh()
     debounce = Task { [weak self] in
@@ -333,6 +350,7 @@ final class LanguageService {
     guard ready, let client = current?.client else { return }
     flush()
     enqueue { await client.save() }
+    refreshDiagnostics()
   }
 
   func close() {
