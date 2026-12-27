@@ -285,18 +285,12 @@ final class TextEditor: NSTextView {
   override func drawBackground(in rect: NSRect) {
     super.drawBackground(in: rect)
     highlights.draw(in: self, dirty: rect)
-    guard let layout = layoutManager, let container = textContainer else { return }
     let origin = textContainerOrigin
-    let visible = visibleRect.offsetBy(dx: -origin.x, dy: -origin.y)
-    let glyphs = layout.glyphRange(forBoundingRect: visible, in: container)
-    let text = string as NSString
-    var index = 0
-    var number = 1
     let attributes: [NSAttributedString.Key: Any] = [
       .font: gutterFont,
       .foregroundColor: gutterColor,
     ]
-    func drawNumber(at y: CGFloat) {
+    enumerateLineNumbers(in: rect) { number, y in
       let label = String(number) as NSString
       label.draw(
         at: NSPoint(
@@ -304,19 +298,35 @@ final class TextEditor: NSTextView {
           y: origin.y + y + (font?.ascender ?? gutterFont.ascender) - gutterFont.ascender),
         withAttributes: attributes)
     }
+  }
+
+  func enumerateLineNumbers(in rect: NSRect, draw: (Int, CGFloat) -> Void) {
+    guard let layout = layoutManager, let container = textContainer else { return }
+    // AppKit can redraw offscreen rows or just the gutter.
+    let rows = NSRect(
+      x: 0, y: rect.minY - textContainerOrigin.y, width: container.size.width, height: rect.height)
+    let glyphs = layout.glyphRange(forBoundingRect: rows, in: container)
+    let drawLast =
+      layout.extraLineFragmentTextContainer != nil
+      && rows.intersects(layout.extraLineFragmentRect)
+    let text = string as NSString
+    var index = 0
+    var number = 1
     while index < text.length {
       let glyph = layout.glyphIndexForCharacter(at: index)
-      if glyph >= NSMaxRange(glyphs) { break }
-      if glyph >= glyphs.location {
-        drawNumber(at: layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY)
+      if glyph >= NSMaxRange(glyphs) && !drawLast { return }
+      if NSLocationInRange(glyph, glyphs) {
+        let fragment = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+        if rows.intersects(fragment) { draw(number, fragment.minY) }
       }
       index = NSMaxRange(text.lineRange(for: NSRange(location: index, length: 0)))
       number += 1
     }
-    if layout.extraLineFragmentTextContainer != nil {
-      drawNumber(at: layout.extraLineFragmentRect.minY)
+    if drawLast {
+      draw(number, layout.extraLineFragmentRect.minY)
     }
   }
+
   override func didChangeText() {
     if !completions.input { completions.dismiss(reset: true) }
     super.didChangeText()
