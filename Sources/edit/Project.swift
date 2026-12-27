@@ -125,12 +125,15 @@ struct Entry: Identifiable, Sendable {
   let url: URL
   let folder: Bool
   let path: String
+  var modified: Date?
   var id: URL { url }
   var name: String { url.lastPathComponent }
   var depth: Int { path.filter { $0 == "/" }.count }
 
   static func list(_ root: URL) -> [Entry] {
-    let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .isRegularFileKey]
+    let keys: [URLResourceKey] = [
+      .isDirectoryKey, .isSymbolicLinkKey, .isRegularFileKey, .contentModificationDateKey,
+    ]
     guard
       let items = FileManager.default.enumerator(
         at: root, includingPropertiesForKeys: keys, options: [.skipsPackageDescendants])
@@ -151,7 +154,7 @@ struct Entry: Identifiable, Sendable {
         result.append(
           Entry(
             url: root.appendingPathComponent(relative, isDirectory: folder), folder: folder,
-            path: relative))
+            path: relative, modified: info.contentModificationDate))
       }
     }
     return result.sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }

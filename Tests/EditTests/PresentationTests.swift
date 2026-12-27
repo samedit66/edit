@@ -189,3 +189,49 @@ extension ProjectTests {
     await model.languageService.shutdown()
   }
 }
+
+extension ProjectTests {
+  @MainActor @Test func refreshProjectFiles() async throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture("project")
+    model.refresh()
+    for _ in 0..<150 where model.entries.isEmpty { try await Task.sleep(for: .milliseconds(15)) }
+    let url = root.appendingPathComponent("other.py")
+    let log = root.appendingPathComponent("events")
+    for event in 1...3 {
+      switch event {
+      case 1: try Data("x = 0".utf8).write(to: url)
+      case 2:
+        try FileManager.default.setAttributes(
+          [.modificationDate: Date.distantPast], ofItemAtPath: url.path)
+      default: try FileManager.default.removeItem(at: url)
+      }
+      model.refresh()
+      func received() throws -> Bool {
+        for line in try String(contentsOf: log, encoding: .utf8).split(separator: "\n") {
+          guard let marker = line.range(of: "workspace/didChangeWatchedFiles "),
+            let data = try? JSONSerialization.jsonObject(
+              with: Data(line[marker.upperBound...].utf8)) as? [String: Any],
+            let changes = data["changes"] as? [[String: Any]]
+          else { continue }
+          if changes.contains(where: {
+            $0["uri"] as? String == url.absoluteString && $0["type"] as? Int == event
+          }) {
+            return true
+          }
+        }
+        return false
+      }
+      for _ in 0..<150 {
+        if try received() { break }
+        try await Task.sleep(for: .milliseconds(15))
+      }
+      #expect(try received(), "Missing file event \(event)")
+      #expect(model.languageService.problems.items(url, language: "python").isEmpty)
+    }
+    await model.languageService.shutdown()
+  }
+}

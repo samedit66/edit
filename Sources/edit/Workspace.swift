@@ -227,6 +227,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     }
     return activeURL.pathComponents.dropFirst(folder.pathComponents.count).joined(separator: "/")
   }
+  private var indexed = false
   func refresh() {
     indexTask?.cancel()
     let job = Task.detached(priority: .userInitiated) { [root] in Entry.list(root) }
@@ -234,6 +235,23 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     Task {
       let list = await job.value
       guard !job.isCancelled else { return }
+      if indexed {
+        var previous = Dictionary(
+          uniqueKeysWithValues: entries.filter { !$0.folder }.map { ($0.url, $0) })
+        var created = [URL]()
+        var changed = [URL]()
+        for file in list where !file.folder {
+          if let old = previous.removeValue(forKey: file.url) {
+            if old.modified != file.modified { changed.append(file.url) }
+          } else {
+            created.append(file.url)
+          }
+        }
+        languageService.filesChanged(created, event: .created)
+        languageService.filesChanged(changed)
+        languageService.filesChanged(Array(previous.keys), event: .deleted)
+      }
+      indexed = true
       entries = list
       search.refreshFiles()
     }
@@ -576,8 +594,8 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
       guard let url = chooseDestination(copyOf: file) else { return false }
       do {
         let copy = try writeNewFile(editor.string, to: url, asUnknown: file.format == nil)
-        load(.text(copy), at: position)
         includeNewFile(url)
+        load(.text(copy), at: position)
         return true
       } catch { show(error) }
     case .alertThirdButtonReturn:
@@ -593,12 +611,11 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
   }
   private func includeNewFile(_ url: URL) {
     if !url.pathComponents.starts(with: root.pathComponents) {
-      root = url.deletingLastPathComponent()
-      entries = []
-      expanded = []
+      changeRoot(url.deletingLastPathComponent())
+    } else {
+      refresh()
     }
     reveal(url)
-    refresh()
   }
   private func chooseDestination(copyOf file: Document? = nil) -> URL? {
     let panel = NSSavePanel()
@@ -683,6 +700,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
       navigation = NavigationHistory()
     }
     root = folder
+    indexed = false
     expanded = []
     search.clear()
     entries = []

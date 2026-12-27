@@ -482,20 +482,24 @@ final class LanguageService {
     enqueue { [text = editor.string, version] in await client.change(text: text, version: version) }
   }
 
-  func filesChanged(_ urls: [URL]) {
+  func filesChanged(_ urls: [URL], event: LSPClient.FileEvent = .changed) {
+    guard !urls.isEmpty else { return }
     for session in sessions.values where session.ready {
       let files = urls.filter {
-        session !== current || $0.standardizedFileURL != document?.url.standardizedFileURL
+        event != .changed || session !== current
+          || $0.standardizedFileURL != document?.url.standardizedFileURL
       }
       if !files.isEmpty {
         for url in files { problems.invalidate(url, language: session.provider.languageID) }
+        enqueue { [client = session.client] in await client.filesChanged(files, event: event) }
         requestProject(session)
-        enqueue { [client = session.client] in await client.filesChanged(files) }
+        refresh()
       }
     }
   }
 
   func save() {
+    if let url = document?.url { filesChanged([url]) }
     guard ready, let client = current?.client else { return }
     flush()
     enqueue { await client.save() }

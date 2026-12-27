@@ -322,9 +322,14 @@ public actor LSPClient {
     } catch { fail(error) }
   }
 
-  package func filesChanged(_ urls: [URL]) {
+  package enum FileEvent: Int, Sendable {
+    case created = 1
+    case changed, deleted
+  }
+
+  package func filesChanged(_ urls: [URL], event: FileEvent) {
     guard initialized, !stopping else { return }
-    let events: [[String: Any]] = urls.map { ["uri": $0.absoluteString, "type": 2] }
+    let events: [[String: Any]] = urls.map { ["uri": $0.absoluteString, "type": event.rawValue] }
     notify("workspace/didChangeWatchedFiles", ["changes": events])
   }
 
