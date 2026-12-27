@@ -156,31 +156,43 @@ struct EditWindow: View {
         if left && model.sidebar {
           tree
         }
-        ZStack {
-          theme.background
-          if let url = model.unsupported {
-            UnsupportedFile(url: url, theme: theme, model: model).id(url)
-          } else if let page = model.raw {
-            ByteViewer(page: page, theme: theme, model: model)
-              .id(page.url)
-          } else if let viewer = model.viewer {
-            viewer.view(pluginContext).id(viewer.url)
-          } else if model.showingPreview, let provider = model.language?.preview {
-            provider.preview(source: model.editor.string, context: pluginContext)
-              .id(model.activeURL)
-          } else if model.document != nil {
-            Editor(editor: model.editor)
-          } else {
-            VStack(spacing: 18) {
-              Image(systemName: "folder").font(.system(size: 44, weight: .light)).foregroundStyle(
-                theme.accent)
-              Text(model.root.lastPathComponent).font(.title2.weight(.semibold))
-              HStack(spacing: 12) {
-                Button(action: toolbar.find) { Label("Find File", systemImage: "magnifyingglass") }
+        VSplitView {
+          ZStack {
+            theme.background
+            if let url = model.unsupported {
+              UnsupportedFile(url: url, theme: theme, model: model).id(url)
+            } else if let page = model.raw {
+              ByteViewer(page: page, theme: theme, model: model)
+                .id(page.url)
+            } else if let viewer = model.viewer {
+              viewer.view(pluginContext).id(viewer.url)
+            } else if model.showingPreview, let provider = model.language?.preview {
+              provider.preview(source: model.editor.string, context: pluginContext)
+                .id(model.activeURL)
+            } else if model.document != nil {
+              Editor(editor: model.editor)
+            } else {
+              VStack(spacing: 18) {
+                Image(systemName: "folder").font(.system(size: 44, weight: .light)).foregroundStyle(
+                  theme.accent)
+                Text(model.root.lastPathComponent).font(.title2.weight(.semibold))
+                HStack(spacing: 12) {
+                  Button(action: toolbar.find) {
+                    Label("Find File", systemImage: "magnifyingglass")
+                  }
                   .help("Find File (⌘P)")
-                Button(action: model.create) { Label("New File", systemImage: "square.and.pencil") }
+                  Button(action: model.create) {
+                    Label("New File", systemImage: "square.and.pencil")
+                  }
                   .help("New File (⌘N)")
-              }.controlSize(.large).buttonStyle(.bordered)
+                }.controlSize(.large).buttonStyle(.bordered)
+              }
+            }
+          }.frame(minHeight: 150)
+          if model.problemsVisible {
+            BottomPanel(title: "Problems", close: model.toggleProblems) {
+              Text(
+                model.languageService.checkingProject ? "Checking project…" : "No problems found")
             }
           }
         }

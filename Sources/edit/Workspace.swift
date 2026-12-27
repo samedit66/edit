@@ -146,6 +146,11 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
   @Published var position = Position()
   @Published var dirty = false
   @Published var warning: String?
+  @Published var problemsVisible = false
+  @objc func toggleProblems() {
+    problemsVisible.toggle()
+    if !problemsVisible { focusEditor() }
+  }
   lazy var search = ProjectSearch(self)
   @Published var sidebar = true
   let editor = TextEditor()
@@ -1011,6 +1016,7 @@ extension Workspace {
     add("Go to Type Definition", #selector(goToTypeDefinition), f12, .control)
     menu.addItem(.separator())
     let f8 = String(UnicodeScalar(NSF8FunctionKey)!)
+    add("Show Problems", #selector(toggleProblems), "m", [.command, .shift])
     add("Find All References", #selector(findReferences), f12, .shift)
     add("Next Reference", #selector(nextReference), f8, .option)
     add("Previous Reference", #selector(previousReference), f8, [.option, .shift])
