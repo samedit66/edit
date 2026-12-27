@@ -143,14 +143,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
   @Published var position = Position()
   @Published var dirty = false
   @Published var warning: String?
-  @Published var query = "" { didSet { if query != oldValue { search() } } }
-  @Published var searchCase: SearchCase = .smart {
-    didSet { if searchCase != oldValue { search() } }
-  }
-  @Published var content = false { didSet { if content != oldValue { search() } } }
-  @Published private(set) var hits: [Hit] = []
-  @Published private(set) var selectedIndex = 0
-  @Published var searching = false
+  lazy var search = ProjectSearch(self)
   @Published var sidebar = true
   let editor = TextEditor()
   let languageService: LanguageService
@@ -183,7 +176,6 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
   }
   private var saveTask: Task<Void, Never>?
   private var indexTask: Task<[Entry], Never>?
-  private var searchTask: Task<[Hit], Never>?
   private var paused = false
   private var dialog = false
 
@@ -231,31 +223,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
       let list = await job.value
       guard !job.isCancelled else { return }
       entries = list
-      search()
-    }
-  }
-  func search() {
-    searchTask?.cancel()
-    selectedIndex = 0
-    hits = []
-    searching = !query.isEmpty
-    guard searching else { return }
-    let job = Task.detached(priority: .userInitiated) {
-      [query, entries, content, searchCase, registry, active = document?.url, draft = editor.string]
-      in
-      try? await Task.sleep(for: .milliseconds(130))
-      if Task.isCancelled { return [Hit]() }
-      return Hit.search(
-        entries, query: query, content: content, active: active, draft: draft,
-        searchCase: searchCase, registry: registry)
-    }
-    searchTask = job
-    Task {
-      let results = await job.value
-      if !job.isCancelled {
-        hits = results
-        searching = false
-      }
+      search.refreshFiles()
     }
   }
   func reveal(_ url: URL) {
@@ -266,26 +234,16 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
       parent = parent.deletingLastPathComponent()
     }
   }
-  func navigate(by step: Int) {
-    guard !hits.isEmpty else { return }
-    selectedIndex = min(max(selectedIndex + step, 0), hits.count - 1)
-  }
-
-  func openSelected() {
-    guard hits.indices.contains(selectedIndex) else { return }
-    select(hits[selectedIndex])
-  }
-
   func select(_ hit: Hit) {
     if hit.item.folder {
       reveal(hit.item.url)
       expanded.insert(hit.item.url)
       sidebar = true
-      query = ""
+      search.clear()
     } else {
       open(
         hit.item.url, at: hit.snippet == nil ? nil : Position(line: hit.line, column: hit.column),
-        match: hit.snippet == nil ? nil : query)
+        match: hit.snippet == nil ? nil : search.query)
     }
   }
   func open(_ url: URL, at point: Position? = nil, match: String? = nil) {
@@ -293,13 +251,13 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     let origin = location
     if let point, document?.url == url, canSave {
       showingPreview = false
-      query = ""
+      search.clear()
       move(point)
     } else {
       guard finish() else { return }
       do {
         if raw?.url == url {
-          query = ""
+          search.clear()
           pendingFile = nil
           if canReturnToText { returnToText() }
           if let point, document != nil { move(point) }
@@ -314,7 +272,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
           next = try DocumentSession(url: url, registry: registry)
         }
         pendingFile = nil
-        query = ""
+        search.clear()
         reveal(url)
         guard case .text(let file) = next else {
           load(next, at: Position())
@@ -345,7 +303,8 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
       let text = editor.string as NSString
       let range = text.range(
         of: match,
-        options: searchCase.isSensitive(to: match) ? .anchored : [.anchored, .caseInsensitive],
+        options: search.searchCase.isSensitive(to: match)
+          ? .anchored : [.anchored, .caseInsensitive],
         range: NSRange(location: caret.location, length: text.length - caret.location))
       if range.location != NSNotFound { editor.showFindIndicator(for: range) }
     }
@@ -353,7 +312,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
   private func requestPreview(_ url: URL, in folder: URL, at point: Position?, large: Bool) {
     editor.cancelNavigation()
     editor.keepScroll()
-    query = ""
+    search.clear()
     if folder == root { reveal(url) }
     pendingFile = PendingFile(url: url, root: folder, point: point, needsCheck: large)
   }
@@ -400,7 +359,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
   }
   func closeFile() {
     guard activeURL != nil, finish() else { return }
-    query = ""
+    search.clear()
     load(nil, at: Position())
   }
   private func load(_ next: DocumentSession?, at point: Position?) {
@@ -613,7 +572,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     do {
       let file = try writeNewFile("", to: url)
       includeNewFile(url)
-      query = ""
+      search.clear()
       load(.text(file), at: Position())
       focusEditor()
     } catch { show(error) }
@@ -626,12 +585,13 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
   }
   private func changeRoot(_ folder: URL) {
     if root != folder {
+      search.reset()
       languageService.reset()
       navigation = NavigationHistory()
     }
     root = folder
     expanded = []
-    query = ""
+    search.clear()
     entries = []
     refresh()
   }
@@ -794,7 +754,7 @@ extension Workspace {
       move(point, afterLayout: true)
     } else {
       guard finish() else { return false }
-      query = ""
+      search.clear()
       reveal(file.url)
       load(.text(file), at: point)
     }

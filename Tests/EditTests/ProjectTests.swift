@@ -110,7 +110,7 @@ extension ProjectTests {
     let expanded = model.expanded
     model.editor.string = "updated"
     model.textDidChange(Notification(name: NSText.didChangeNotification))
-    model.query = "server"
+    model.search.update("server")
 
     model.closeFile()
 
@@ -119,7 +119,7 @@ extension ProjectTests {
     #expect(model.editor.string.isEmpty)
     #expect(model.position == Position())
     #expect(!model.dirty)
-    #expect(model.query.isEmpty)
+    #expect(model.search.query.isEmpty)
     #expect(model.root == root)
     #expect(model.expanded == expanded)
   }
@@ -135,40 +135,40 @@ extension ProjectTests {
       #expect(toolbar.control(field, textView: model.editor, doCommandBy: command))
     }
     func waitForHits() async throws {
-      for _ in 0..<100 where model.searching { try await Task.sleep(for: .milliseconds(20)) }
-      try #require(model.hits.count == 2)
+      for _ in 0..<100 where model.search.searching { try await Task.sleep(for: .milliseconds(20)) }
+      try #require(model.search.results.count == 2)
     }
     model.entries = Entry.list(root)
-    model.content = true
-    model.query = "PORT"
+    model.search.setScope(.text)
+    model.search.update("PORT")
     let item = toolbar.toolbar(
       NSToolbar(identifier: "test"), itemForItemIdentifier: .init("search"),
       willBeInsertedIntoToolbar: true)
     let button = try #require(item?.view?.subviews.compactMap { $0 as? NSPopUpButton }.first)
     button.selectItem(withTitle: "Ignore Case")
     #expect(button.sendAction(button.action, to: button.target))
-    #expect(model.searchCase == .ignore)
+    #expect(model.search.searchCase == .ignore)
     try await waitForHits()
     send(#selector(NSResponder.moveDown(_:)))
     send(#selector(NSResponder.moveDown(_:)))
-    #expect(model.selectedIndex == 1)
+    #expect(model.search.selectedIndex == 1)
     #expect(model.document == nil)
     send(#selector(NSResponder.moveUp(_:)))
-    #expect(model.selectedIndex == 0)
+    #expect(model.search.selectedIndex == 0)
     send(#selector(NSResponder.moveDown(_:)))
     send(#selector(NSResponder.insertNewline(_:)))
     #expect(model.document?.url == file)
     #expect(model.position == Position(line: 2, column: 2))
     #expect(model.editor.selectedRange() == NSRange(location: 7, length: 0))
-    #expect(model.query.isEmpty)
-    model.content = false
-    model.query = "s"
+    #expect(model.search.query.isEmpty)
+    model.search.setScope(.files)
+    model.search.update("s")
     try await waitForHits()
     send(#selector(NSResponder.moveDown(_:)))
-    model.query = "ser"
-    #expect(model.selectedIndex == 0)
+    model.search.update("ser")
+    #expect(model.search.selectedIndex == 0)
     send(#selector(NSResponder.cancelOperation(_:)))
-    #expect(model.query.isEmpty)
+    #expect(model.search.query.isEmpty)
     #expect(model.position == Position(line: 2, column: 2))
   }
 }

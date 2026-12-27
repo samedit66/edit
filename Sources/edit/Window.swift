@@ -51,7 +51,7 @@ struct Editor: NSViewRepresentable {
   func updateNSView(_ nsView: NSScrollView, context: Context) {}
 }
 
-private struct HoverButton: ButtonStyle {
+struct HoverButton: ButtonStyle {
   var compact = false
 
   func makeBody(configuration: Configuration) -> some View {
@@ -206,78 +206,8 @@ struct EditWindow: View {
     }
     .onChange(of: theme, initial: true) { model.editor.apply(theme) }
     .onReceive(tick) { _ in model.checkDisk() }
-    .onChange(of: model.query) {
-      if model.query.isEmpty { toolbar.clear() }
-    }
     .onChange(of: model.sidebar) { toolbar.updateSidebar() }
-    .overlay(alignment: .top) {
-      if !model.query.isEmpty { results.padding(.top, 4) }
-    }
-  }
-  var results: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      if model.hits.isEmpty {
-        Text(model.searching ? "Searching…" : "No matches").padding()
-      } else {
-        ScrollViewReader { proxy in
-          ScrollView {
-            VStack(alignment: .leading, spacing: 2) {
-              ForEach(model.hits.indices, id: \.self) { idx in
-                let hit = model.hits[idx]
-                VStack(alignment: .leading, spacing: 0) {
-                  if model.content && (idx == 0 || model.hits[idx - 1].item.id != hit.item.id) {
-                    Text(hit.item.path).foregroundStyle(theme.accent).padding(.top, 6)
-                  }
-                  Button {
-                    model.select(hit)
-                  } label: {
-                    HStack {
-                      if let snippet = hit.snippet {
-                        Text("\(hit.line)").foregroundStyle(theme.muted)
-                        Text(snippet).font(Font(Typography.font(13)))
-                      } else {
-                        Image(systemName: hit.item.folder ? "folder" : "doc")
-                        Text(hit.item.name)
-                        Spacer()
-                        Text((hit.item.path as NSString).deletingLastPathComponent).foregroundStyle(
-                          theme.muted)
-                      }
-                    }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).padding(6)
-                      .contentShape(Rectangle())
-                  }.background(
-                    idx == model.selectedIndex ? theme.result : .clear,
-                    in: RoundedRectangle(cornerRadius: 9)
-                  )
-                  .accessibilityAddTraits(idx == model.selectedIndex ? .isSelected : [])
-                  .help(
-                    hit.snippet == nil
-                      ? hit.item.path : "\(hit.item.path):\(hit.line):\(hit.column)")
-                }.id(idx)
-              }
-            }
-          }.frame(
-            height: min(
-              340,
-              CGFloat(model.hits.count) * 32 + CGFloat(
-                Set(model.hits.compactMap { $0.snippet == nil ? nil : $0.item.id }).count) * 25)
-          )
-          .onChange(of: model.selectedIndex) { proxy.scrollTo(model.selectedIndex) }
-        }
-        Divider().padding(.vertical, 7)
-        HStack {
-          Text("↑↓  Navigate")
-          Spacer()
-          Text("↩  Open")
-          Spacer()
-          Text("esc  Close")
-        }.font(.caption).foregroundStyle(.secondary).padding(.horizontal, 6).padding(.bottom, 2)
-      }
-    }.buttonStyle(HoverButton()).font(.system(size: 13)).foregroundStyle(
-      theme.text
-    )
-    .padding(9).frame(width: 460, alignment: .leading)
-    .panelGlass(radius: 18)
-    .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
+    .overlay(alignment: .top) { SearchResults(search: model.search, theme: theme).padding(.top, 4) }
   }
   var visible: [Entry] {
     model.entries.filter { entry in
@@ -521,7 +451,7 @@ struct EditWindow: View {
 }
 
 extension View {
-  @ViewBuilder fileprivate func panelGlass(radius: CGFloat) -> some View {
+  @ViewBuilder func panelGlass(radius: CGFloat) -> some View {
     let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
     if #available(macOS 26, *) {
       glassEffect(.regular, in: shape)

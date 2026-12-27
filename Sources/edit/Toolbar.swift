@@ -17,6 +17,7 @@ final class ProjectToolbar: NSObject, NSMenuItemValidation, NSToolbarDelegate {
   init(model: Workspace) {
     self.model = model
     super.init()
+    model.search.syncField = { [weak self] focus in self?.sync(focus: focus) }
     toolbar.delegate = self
     toolbar.displayMode = .iconOnly
     toolbar.centeredItemIdentifiers = [search]
@@ -60,14 +61,14 @@ final class ProjectToolbar: NSObject, NSMenuItemValidation, NSToolbarDelegate {
   private func updateCaseButton() {
     for item in caseButton.itemArray {
       guard let mode = item.representedObject as? SearchCase else { continue }
-      item.state = mode == model.searchCase ? .on : .off
+      item.state = mode == model.search.searchCase ? .on : .off
       if item.state == .on { caseButton.toolTip = item.title }
     }
   }
 
   @objc private func changeCase() {
     guard let mode = caseButton.selectedItem?.representedObject as? SearchCase else { return }
-    model.searchCase = mode
+    model.search.searchCase = mode
     updateCaseButton()
     searchField.window?.makeFirstResponder(searchField)
   }
@@ -157,14 +158,18 @@ final class ProjectToolbar: NSObject, NSMenuItemValidation, NSToolbarDelegate {
     changeScope()
     searchField.selectText(nil)
   }
-  func clear() { searchField.stringValue = "" }
+  private func sync(focus: Bool) {
+    searchField.stringValue = model.search.query
+    scope.selectedSegment = model.search.mode == .text ? 1 : 0
+    if focus { searchField.window?.makeFirstResponder(searchField) }
+  }
   @objc private func changeScope() {
-    model.content = scope.selectedSegment == 1
+    model.search.setScope(scope.selectedSegment == 1 ? .text : .files)
     searchField.toolTip = scope.toolTip(forSegment: scope.selectedSegment)
     searchField.window?.makeFirstResponder(searchField)
   }
   @objc private func submit() {
-    if searchField.stringValue.isEmpty { model.query = "" }
+    if searchField.stringValue.isEmpty { model.search.clear() }
   }
   @objc private func openProject() { model.chooseProject() }
   @objc private func newFile() { model.create() }
@@ -182,21 +187,21 @@ final class ProjectToolbar: NSObject, NSMenuItemValidation, NSToolbarDelegate {
 }
 
 extension ProjectToolbar: NSSearchFieldDelegate {
-  func controlTextDidChange(_ obj: Notification) { model.query = searchField.stringValue }
-  func controlTextDidEndEditing(_ obj: Notification) { model.query = "" }
+  func controlTextDidChange(_ obj: Notification) { model.search.update(searchField.stringValue) }
+  func controlTextDidEndEditing(_ obj: Notification) { model.search.clear() }
   func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
     if command == #selector(NSResponder.moveDown(_:))
       || command == #selector(NSResponder.moveUp(_:))
     {
-      model.navigate(by: command == #selector(NSResponder.moveDown(_:)) ? 1 : -1)
+      model.search.navigate(by: command == #selector(NSResponder.moveDown(_:)) ? 1 : -1)
       return true
     }
     if command == #selector(NSResponder.insertNewline(_:)) {
-      model.openSelected()
+      model.search.openSelected()
       return true
     }
     if command == #selector(NSResponder.cancelOperation(_:)) {
-      model.query = ""
+      model.search.clear()
       searchField.window?.makeFirstResponder(
         model.document == nil || model.unsupported != nil || model.showingPreview
           ? nil : model.editor)
