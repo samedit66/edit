@@ -158,7 +158,7 @@ extension ProjectTests {
     model.formatters?.onSave = true
     model.editor.string = "alpha = 4"
     model.editor.didChangeText()
-    try await Task.sleep(for: .milliseconds(1200))
+    for _ in 0..<300 where model.dirty { try await Task.sleep(for: .milliseconds(15)) }
     #expect(try String(contentsOf: file, encoding: .utf8) == "alpha = 4")
     model.editor.string = "alpha = 5"
     model.editor.didChangeText()
@@ -181,11 +181,16 @@ extension ProjectTests {
     }
     let model = try await openNavigationFixture("formatSlow")
     model.editor.formatDocument()
-    try await Task.sleep(for: .milliseconds(260))
+    for _ in 0..<300 where model.formattingStatus == nil {
+      try await Task.sleep(for: .milliseconds(15))
+    }
     #expect(model.formattingStatus != nil)
     model.editor.string = "new draft"
     model.editor.didChangeText()
-    try await Task.sleep(for: .milliseconds(220))
+    try Data().write(to: root.appendingPathComponent("release-format"))
+    for _ in 0..<300 where model.formattingID != nil {
+      try await Task.sleep(for: .milliseconds(15))
+    }
     #expect(model.editor.string == "new draft" && model.formattingStatus == nil)
     model.languageService.select(nil)
     let registry = try #require(model.formatters)
@@ -194,11 +199,15 @@ extension ProjectTests {
         id: "slow", name: "Sleep", language: "python", executable: "/bin/sleep", arguments: ["5"],
         selectionArguments: []))
     model.editor.formatDocument()
-    try await Task.sleep(for: .milliseconds(80))
+    for _ in 0..<300 where model.formattingID == nil {
+      try await Task.sleep(for: .milliseconds(15))
+    }
     #expect(model.formattingID != nil)
     registry.choice = "none"
     model.formatterChanged()
-    try await Task.sleep(for: .milliseconds(80))
+    for _ in 0..<300 where model.formattingID != nil {
+      try await Task.sleep(for: .milliseconds(15))
+    }
     #expect(model.formattingID == nil && !model.editor.refactor.busy)
     #expect(model.editor.string == "new draft")
     await model.languageService.shutdown()

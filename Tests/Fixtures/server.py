@@ -65,7 +65,10 @@ while line := stream.readline():
                              diagnostics=[item] if not delta else []))
     elif method in ("textDocument/formatting","textDocument/rangeFormatting"):
         if mode == "formatSlow":
-            time.sleep(.35)
+            for _ in range(500):
+                if os.path.exists("release-format"):
+                    break
+                time.sleep(.01)
         span = params.get("range",dict(start=start,end=dict(line=0,character=5)))
         if mode == "formatOutside":
             span = dict(start=start, end=end)
