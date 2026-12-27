@@ -2,6 +2,7 @@ import AppKit
 import LanguageServer
 
 final class TextEditor: NSTextView {
+  let highlights = DocumentHighlights()
   lazy var completions = CompletionController(self)
   @objc func showCompletions() { completions.complete() }
   @objc func showSignature() { completions.signature() }
@@ -89,6 +90,7 @@ final class TextEditor: NSTextView {
     else { return original }
     guard
       workspace.languageService.canDefine || workspace.languageService.canImplement
+        || workspace.languageService.capabilities.typeDefinition
         || workspace.languageService.canHover
     else {
       return menu
@@ -96,6 +98,7 @@ final class TextEditor: NSTextView {
     menu.insertItem(.separator(), at: 0)
     for (title, action) in [
       ("Show Hover", #selector(contextHover(_:))),
+      ("Go to Type Definition", #selector(contextType(_:))),
       ("Go to Implementation", #selector(contextImplementation(_:))),
       ("Go to Definition", #selector(contextDefinition(_:))),
     ] {
@@ -110,6 +113,9 @@ final class TextEditor: NSTextView {
     workspace?.lookup(.definition, at: item.tag)
   }
 
+  @objc private func contextType(_ item: NSMenuItem) {
+    workspace?.lookup(.typeDefinition, at: item.tag)
+  }
   @objc private func contextImplementation(_ item: NSMenuItem) {
     workspace?.lookup(.implementation, at: item.tag)
   }
@@ -123,6 +129,9 @@ final class TextEditor: NSTextView {
     }
     if item.action == #selector(contextHover(_:)) {
       return workspace?.languageService.canHover == true
+    }
+    if item.action == #selector(contextType(_:)) {
+      return workspace?.languageService.capabilities.typeDefinition == true
     }
     if item.action == #selector(contextImplementation(_:)) {
       return workspace?.languageService.canImplement == true
@@ -267,6 +276,7 @@ final class TextEditor: NSTextView {
 
   override func drawBackground(in rect: NSRect) {
     super.drawBackground(in: rect)
+    highlights.draw(in: self, dirty: rect)
     guard let layout = layoutManager, let container = textContainer else { return }
     let origin = textContainerOrigin
     let visible = visibleRect.offsetBy(dx: -origin.x, dy: -origin.y)

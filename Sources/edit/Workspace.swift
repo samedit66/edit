@@ -437,6 +437,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
   func textViewDidChangeSelection(_ notification: Notification) {
     cancelDefinition()
     editor.completions.selectionChanged()
+    editor.highlights.update(editor)
     position = Position.at(editor.selectedRange().location, in: editor.string)
   }
   func textDidChange(_ notification: Notification) {
@@ -718,6 +719,8 @@ extension Workspace: NSMenuItemValidation {
     case #selector(togglePreview): return canPreview
     case #selector(goBack): return location != nil && navigation.next(.back) != nil
     case #selector(goForward): return location != nil && navigation.next(.forward) != nil
+    case #selector(goToTypeDefinition):
+      return location != nil && languageService.capabilities.typeDefinition
     case #selector(goToImplementation): return location != nil && languageService.canImplement
     case #selector(goToDefinition): return location != nil && languageService.canDefine
     case #selector(showHover):
@@ -802,6 +805,7 @@ extension Workspace {
   enum SymbolAction: String {
     case definition = "Definition"
     case implementation = "Implementation"
+    case typeDefinition = "Type definition"
   }
 
   func follow(_ target: DefinitionTarget, action: SymbolAction = .definition) {
@@ -829,13 +833,20 @@ extension Workspace {
     lookup(.definition, at: editor.symbolOffset(at: editor.selectedRange().location))
   }
 
+  @objc func goToTypeDefinition() {
+    lookup(.typeDefinition, at: editor.symbolOffset(at: editor.selectedRange().location))
+  }
   @objc func goToImplementation() {
     lookup(.implementation, at: editor.symbolOffset(at: editor.selectedRange().location))
   }
 
   func lookup(_ action: SymbolAction, at offset: Int) {
     let supported =
-      action == .implementation ? languageService.canImplement : languageService.canDefine
+      switch action {
+      case .definition: languageService.canDefine
+      case .implementation: languageService.canImplement
+      case .typeDefinition: languageService.capabilities.typeDefinition
+      }
     editor.completions.dismiss(reset: true)
     guard location != nil, supported, !editor.hasMarkedText() else { return }
     editor.cancelNavigation()
@@ -844,6 +855,7 @@ extension Workspace {
         let results: [DefinitionTarget]
         switch action {
         case .definition: results = try await languageService.definition(at: offset)
+        case .typeDefinition: results = try await languageService.typeDefinition(at: offset)
         case .implementation: results = try await languageService.implementation(at: offset)
         }
         let targets = results.filter { target in
@@ -913,6 +925,7 @@ extension Workspace {
     let f12 = String(UnicodeScalar(NSF12FunctionKey)!)
     add("Go to Definition", #selector(goToDefinition), f12, [])
     add("Go to Implementation", #selector(goToImplementation), f12, .option)
+    add("Go to Type Definition", #selector(goToTypeDefinition), f12, .control)
     add("Show Hover", #selector(showHover), "k", [.command, .option])
   }
 }

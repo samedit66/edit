@@ -35,6 +35,8 @@ while line := stream.readline():
         capabilities = dict(textDocumentSync=sync)
         if mode in ("navigation", "delay"):
             capabilities.update(hoverProvider=True, definitionProvider={"workDoneProgress": True})
+        if mode == "symbols":
+            capabilities.update(typeDefinitionProvider=True, documentHighlightProvider=True)
         if mode == "complete":
             capabilities.update(completionProvider=dict(resolveProvider=True, triggerCharacters=["."]),
                                 signatureHelpProvider=dict(triggerCharacters=["(", ","]))
@@ -51,6 +53,10 @@ while line := stream.readline():
             send(method="textDocument/publishDiagnostics",
                  params=dict(uri=doc["uri"], version=doc["version"] + delta,
                              diagnostics=[item] if not delta else []))
+    elif method == "textDocument/typeDefinition":
+        send(id=packet["id"], result=dict(uri=params["textDocument"]["uri"], range=dict(start=start, end=end)))
+    elif method == "textDocument/documentHighlight":
+        send(id=packet["id"], result=[dict(range=dict(start=start, end=end), kind=3)])
     elif method == "textDocument/completion":
         item = dict(label="alpha", kind=3, data={"opaque": [None, 42]}, extension=True)
         if params["context"]["triggerKind"] == 2:

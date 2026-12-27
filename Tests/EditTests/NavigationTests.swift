@@ -102,7 +102,32 @@ extension ProjectTests {
     #expect(model.navigation.forward.isEmpty)
   }
 
-  @MainActor private func openNavigationFixture(_ mode: String) async throws -> Workspace {
+  @MainActor @Test func typeAndHighlights() async throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture("symbols")
+    let editor = model.editor
+    model.move(Position(column: 3))
+    for _ in 0..<100 where editor.highlights.marks.isEmpty {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(editor.highlights.marks.first?.write == true)
+    #expect(!model.dirty && model.navigation.back.isEmpty)
+    model.goToTypeDefinition()
+    for _ in 0..<100 where model.navigation.back.isEmpty {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(model.position.column == 1)
+    model.goBack()
+    #expect(model.position.column == 3)
+    model.languageService.select(nil)
+    #expect(editor.highlights.marks.isEmpty)
+    await model.languageService.shutdown()
+  }
+
+  @MainActor func openNavigationFixture(_ mode: String) async throws -> Workspace {
     let model = navigationWorkspace()
     let service = model.languageService
     let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent()

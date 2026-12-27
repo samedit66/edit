@@ -47,6 +47,16 @@ final class LanguageService {
     try await query { try await $0.signature(offset: offset, version: $1) }
   }
 
+  var capabilities: ServerCapabilities {
+    ready ? current?.support ?? ServerCapabilities() : ServerCapabilities()
+  }
+  func highlights(at offset: Int) async throws -> [DocumentHighlight] {
+    try await query { try await $0.highlights(offset: offset, version: $1) }
+  }
+  func typeDefinition(at offset: Int) async throws -> [DefinitionTarget] {
+    try await query { try await $0.typeDefinition(offset: offset, version: $1) }
+  }
+
   var canHover: Bool { ready && current?.support.hover == true }
   var canImplement: Bool {
     ready && (current?.support.implementation == true || (language == "python" && canDefine))
@@ -201,6 +211,7 @@ final class LanguageService {
   private func sendOpen(_ session: Session) {
     guard let doc = document else { return }
     version += 1
+    editor.highlights.update(editor)
     enqueue { [client = session.client, version, text = editor.string] in
       await client.open(url: doc.url, language: doc.language, text: text, version: version)
     }
@@ -208,6 +219,7 @@ final class LanguageService {
 
   private func clear(editing: Bool = false) {
     if !editing { editor.completions.dismiss(reset: true) }
+    editor.highlights.clear(editor)
     editor.cancelNavigation()
     version += 1
     debounce?.cancel()
@@ -218,6 +230,7 @@ final class LanguageService {
   func update() {
     guard ready else { return }
     clear(editing: true)
+    editor.highlights.update(editor)
     refresh()
     debounce = Task { [weak self] in
       do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
