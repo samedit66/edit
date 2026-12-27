@@ -84,10 +84,7 @@ struct SnippetSession {
 }
 
 struct CompletionEdits {
-  struct Change {
-    let range: NSRange
-    let text: String
-  }
+  typealias Change = TextEditPlan.Change
   let changes: [Change]
   let stops: [NSRange]
   let selection: NSRange
@@ -95,16 +92,7 @@ struct CompletionEdits {
   init?(_ item: CompletionItem, in source: String, prefix: NSRange) {
     var index: LineIndex?
     let utf16 = source as NSString
-    // Empty NSRanges can bridge to Swift even between a surrogate pair.
-    func valid(_ range: NSRange) -> Bool {
-      guard range.location >= 0, range.length >= 0, range.location <= utf16.length,
-        range.length <= utf16.length - range.location
-      else { return false }
-      for offset in [range.location, NSMaxRange(range)] where offset < utf16.length {
-        if UTF16.isTrailSurrogate(utf16.character(at: offset)) { return false }
-      }
-      return true
-    }
+    func valid(_ range: NSRange) -> Bool { TextEditPlan.valid(range, in: utf16) }
     guard valid(prefix) else { return nil }
     func span(_ value: LSPRange?) -> NSRange? {
       if index == nil { index = LineIndex(source) }
@@ -135,9 +123,7 @@ struct CompletionEdits {
     }
     lazy var crlf = source.contains("\r\n")
     func normalize(_ text: String) -> String {
-      text.contains("\n") && crlf
-        ? text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(
-          of: "\n", with: "\r\n") : text
+      TextEditPlan.normalize(text, crlf: crlf)
     }
     guard
       let snippet = Snippet(
@@ -153,20 +139,10 @@ struct CompletionEdits {
       if NSMaxRange(range) <= primary.location { start += text.utf16.count - range.length }
     }
     edits.sort { ($0.range.location, $0.range.length) < ($1.range.location, $1.range.length) }
-    for (a, b) in zip(edits, edits.dropFirst()) {
-      if NSMaxRange(a.range) > b.range.location || a.range == b.range { return nil }
-    }
-    // AppKit undo expects distinct edit locations. An import may start at
-    // the same offset as the identifier on the very first line.
-    if let i = edits.firstIndex(where: {
-      $0.range.location == primary.location && $0.range.length == 0
-    }),
-      primary.length > 0
-    {
-      let leading = edits.remove(at: i)
-      edits[i] = Change(range: primary, text: leading.text + snippet.text)
-    }
-    changes = edits
+    guard !zip(edits, edits.dropFirst()).contains(where: { $0.range == $1.range }),
+      let plan = TextEditPlan(changes: edits, in: source)
+    else { return nil }
+    changes = plan.changes
     stops = snippet.stops.map { NSRange(location: start + $0.location, length: $0.length) }
     selection = stops.first ?? NSRange(location: start + snippet.text.utf16.count, length: 0)
   }
@@ -174,22 +150,27 @@ struct CompletionEdits {
 
 extension TextEditor {
   @discardableResult func applyCompletion(_ plan: CompletionEdits) -> Bool {
+    applyTextChanges(plan.changes, selection: plan.selection)
+  }
+  @discardableResult func applyTextChanges(_ changes: [TextEditPlan.Change], selection: NSRange)
+    -> Bool
+  {
     guard isEditable, let storage = textStorage else { return false }
     breakUndoCoalescing()
     guard
       shouldChangeText(
-        inRanges: plan.changes.map { NSValue(range: $0.range) },
-        replacementStrings: plan.changes.map(\.text))
+        inRanges: changes.map { NSValue(range: $0.range) },
+        replacementStrings: changes.map(\.text))
     else { return false }
     storage.beginEditing()
-    for change in plan.changes.reversed() {
+    for change in changes.reversed() {
       storage.replaceCharacters(in: change.range, with: change.text)
     }
     storage.endEditing()
-    setSelectedRange(plan.selection)
+    setSelectedRange(selection)
     didChangeText()
     breakUndoCoalescing()
-    scrollRangeToVisible(plan.selection)
+    scrollRangeToVisible(selection)
     return true
   }
 }
