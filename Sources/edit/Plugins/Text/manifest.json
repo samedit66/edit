@@ -1,0 +1,7 @@
+{
+  "apiVersion": 1,
+  "id": "text",
+  "name": "Text",
+  "files": { "extensions": ["txt"] },
+  "editor": "core.text"
+}

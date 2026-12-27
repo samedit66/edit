@@ -1,0 +1,251 @@
+import AppKit
+import LanguageServer
+import PluginAPI
+
+@MainActor
+final class LanguageService {
+  private final class Session {
+    let client = LSPClient()
+    let provider: LanguageServerProvider
+    var state = "Starting…"
+    var ready = false
+    var support = NavigationSupport()
+    init(_ provider: LanguageServerProvider) { self.provider = provider }
+  }
+
+  let registry: LanguageServerRegistry
+  private let editor: TextEditor
+  private var sessions: [String: Session] = [:]
+  private var current: Session?
+  private var document: (url: URL, language: String, fallback: String?, root: URL)?
+  private var version = 0
+  private var debounce: Task<Void, Never>?
+  private var operations: Task<Void, Never>?
+  private var stopping: Task<Void, Never>?
+  var refresh: () -> Void = {}
+
+  init(editor: TextEditor, registry: LanguageServerRegistry) {
+    self.editor = editor
+    self.registry = registry
+  }
+
+  var canHover: Bool { ready && current?.support.hover == true }
+  var canImplement: Bool {
+    ready && (current?.support.implementation == true || (language == "python" && canDefine))
+  }
+  var canDefine: Bool { ready && current?.support.definition == true }
+
+  // Wait for didOpen/didChange, but never put a round trip on the notification queue.
+  private func query<T: Sendable>(_ request: (LSPClient, Int) async throws -> T) async throws -> T {
+    guard let session = current, session.ready else { throw CancellationError() }
+    let revision = version
+    flush()
+    await operations?.value
+    try Task.checkCancellation()
+    guard session === current, revision == version else { throw CancellationError() }
+    let result = try await request(session.client, revision)
+    try Task.checkCancellation()
+    guard session === current, revision == version else { throw CancellationError() }
+    return result
+  }
+
+  func hover(at offset: Int) async throws -> HoverResult? {
+    try await query { try await $0.hover(offset: offset, version: $1) }
+  }
+
+  func definition(at offset: Int) async throws -> [DefinitionTarget] {
+    try await query { try await $0.definition(offset: offset, version: $1) }
+  }
+
+  func implementation(at offset: Int) async throws -> [DefinitionTarget] {
+    let python = language == "python"
+    return try await query { client, version in
+      let targets = try await client.implementation(offset: offset, version: version)
+      guard python else { return targets }
+      // Python servers can return a source definition alongside the type stub.
+      func source(_ target: DefinitionTarget) -> Bool {
+        target.url.isFileURL && ["py", "pyw"].contains(target.url.pathExtension.lowercased())
+      }
+      let implementations = targets.filter(source)
+      guard implementations.isEmpty else { return implementations }
+      try Task.checkCancellation()
+      return try await client.definition(offset: offset, version: version).filter(source)
+    }
+  }
+
+  var needsShutdown: Bool { !sessions.isEmpty || stopping != nil }
+  var language: String? { document?.language }
+  var selected: LanguageServerProvider? { current?.provider }
+  var status: String { current?.state ?? "Disabled" }
+  var ready: Bool { current?.ready == true }
+  var servers: [LanguageServerProvider] { language.map(registry.servers) ?? [] }
+
+  // Keep document notifications in UI order even when actor scheduling differs.
+  private func enqueue(_ action: @escaping @Sendable () async -> Void) {
+    operations = Task { [previous = operations] in
+      await previous?.value
+      await action()
+    }
+  }
+
+  func bind(url: URL?, format: FileFormat?, root: URL) {
+    close()
+    guard let url, let manifest = format?.manifest else { return }
+    let language = manifest.languageServer?.languageId ?? manifest.id
+    document = (url, language, manifest.languageServer?.default, root)
+    activate()
+  }
+
+  func select(_ id: String?) {
+    guard let language else { return }
+    registry.select(id, language: language)
+    restart()
+  }
+
+  func restart() {
+    guard let language else { return }
+    if let old = sessions.removeValue(forKey: language) { retire([old]) }
+    current = nil
+    clear()
+    activate()
+  }
+
+  private func activate() {
+    defer { refresh() }
+    guard let doc = document,
+      let provider = registry.selected(doc.language, fallback: doc.fallback)
+    else { return }
+    if let session = sessions[doc.language] {
+      current = session
+      if session.ready { sendOpen(session) }
+      return
+    }
+    let session = Session(provider)
+    sessions[doc.language] = session
+    current = session
+    guard let file = LanguageServerRegistry.executable(provider.executable) else {
+      session.state = "Unavailable · \(provider.executable) not found"
+      return
+    }
+    let client = session.client
+    Task { [weak self, weak session, stopping] in
+      await stopping?.value
+      guard let session, self?.sessions[doc.language] === session else { return }
+      do {
+        let version = try await client.start(
+          executable: file, arguments: provider.arguments, root: doc.root)
+        let support = await client.support
+        guard self?.sessions[doc.language] === session else { return }
+        session.support = support
+        session.ready = true
+        session.state = "Running" + (version.map { " · \($0)" } ?? "")
+        if self?.current === session {
+          self?.sendOpen(session)
+          self?.refresh()
+        }
+        self?.listen(session)
+      } catch {
+        self?.failed(session, error.localizedDescription)
+      }
+    }
+  }
+
+  private func listen(_ session: Session) {
+    let client = session.client
+    Task { [weak self, weak session] in
+      for await event in client.events {
+        guard let self, let session, self.sessions[session.provider.languageID] === session else {
+          return
+        }
+        switch event {
+        case .diagnostics(let version, let items):
+          guard self.current === session, self.version == version else { continue }
+          self.editor.diagnostics = items.filter { (1...3).contains($0.severity) }
+          self.refresh()
+        case .failed(let reason):
+          self.failed(session, reason)
+          await client.stop(graceful: false)
+          return
+        }
+      }
+    }
+  }
+
+  private func failed(_ session: Session, _ reason: String) {
+    session.ready = false
+    session.state = "Failed · " + reason
+    if current === session {
+      clear()
+      refresh()
+    }
+  }
+
+  private func sendOpen(_ session: Session) {
+    guard let doc = document else { return }
+    version += 1
+    enqueue { [client = session.client, version, text = editor.string] in
+      await client.open(url: doc.url, language: doc.language, text: text, version: version)
+    }
+  }
+
+  private func clear() {
+    editor.cancelNavigation()
+    version += 1
+    debounce?.cancel()
+    debounce = nil
+    editor.diagnostics = []
+  }
+
+  func update() {
+    guard ready else { return }
+    clear()
+    refresh()
+    debounce = Task { [weak self] in
+      do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+      self?.flush()
+    }
+  }
+
+  private func flush() {
+    guard let debounce, let client = current?.client else { return }
+    debounce.cancel()
+    self.debounce = nil
+    enqueue { [text = editor.string, version] in await client.change(text: text, version: version) }
+  }
+
+  func save() {
+    guard ready, let client = current?.client else { return }
+    flush()
+    enqueue { await client.save() }
+  }
+
+  func close() {
+    if ready, let client = current?.client { enqueue { await client.close() } }
+    clear()
+    current = nil
+    document = nil
+    refresh()
+  }
+
+  private func retire(_ old: [Session]) {
+    let clients = old.map(\.client)
+    stopping = Task { [previous = stopping, operations] in
+      await previous?.value
+      await operations?.value
+      await withTaskGroup(of: Void.self) { group in
+        for client in clients { group.addTask { await client.stop() } }
+      }
+    }
+  }
+
+  func reset() {
+    close()
+    if !sessions.isEmpty { retire(Array(sessions.values)) }
+    sessions.removeAll()
+  }
+
+  func shutdown() async {
+    reset()
+    await stopping?.value
+  }
+}

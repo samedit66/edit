@@ -1,0 +1,19 @@
+{
+  "apiVersion": 1,
+  "id": "shell",
+  "name": "Shell",
+  "files": { "extensions": ["sh", "bash", "zsh"] },
+  "editor": "core.text",
+  "syntax": "shell.syntax",
+  "embeddedSyntax": {
+    "shell-script": "shell.syntax",
+    "shellscript": "shell.syntax",
+    "console": "shell.session",
+    "terminal": "shell.session",
+    "shellsession": "shell.session",
+    "shell-session": "shell.session",
+    "bash-session": "shell.session",
+    "sh-session": "shell.session",
+    "zsh-session": "shell.session"
+  }
+}

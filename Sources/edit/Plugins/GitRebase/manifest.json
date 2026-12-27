@@ -1,0 +1,9 @@
+{
+  "apiVersion": 1,
+  "id": "git-rebase",
+  "name": "Git Rebase",
+  "files": { "names": ["git-rebase-todo"] },
+  "editor": "core.text",
+  "syntax": "git.rebase",
+  "session": { "title": "Git Rebase", "actions": ["cancel", "saveAndClose"] }
+}

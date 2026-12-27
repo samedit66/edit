@@ -1,0 +1,9 @@
+{
+  "apiVersion": 1,
+  "id": "markdown",
+  "name": "Markdown",
+  "files": { "extensions": ["md", "markdown"] },
+  "editor": "core.text",
+  "syntax": "markdown.syntax",
+  "preview": "markdown.preview"
+}

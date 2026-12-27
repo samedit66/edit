@@ -1,0 +1,252 @@
+import AppKit
+import LanguageServer
+
+final class TextEditor: NSTextView {
+  weak var workspace: Workspace?
+  var hoverRange: NSRange?
+  var definitionLink: NSRange?
+  var pinnedHover: NSPopover?
+  var diagnosticTip: DiagnosticTip?
+  var diagnosticDelay: Task<Void, Never>?
+  private var diagnosticTracking: NSTrackingArea?
+
+  override func updateTrackingAreas() {
+    super.updateTrackingAreas()
+    if let diagnosticTracking { removeTrackingArea(diagnosticTracking) }
+    let area = NSTrackingArea(
+      rect: .zero,
+      options: [.activeInKeyWindow, .inVisibleRect, .mouseMoved, .mouseEnteredAndExited],
+      owner: self, userInfo: nil)
+    addTrackingArea(area)
+    diagnosticTracking = area
+  }
+
+  override func mouseMoved(with event: NSEvent) {
+    super.mouseMoved(with: event)
+    trackSymbol(
+      at: convert(event.locationInWindow, from: nil),
+      modifiers: event.modifierFlags)
+  }
+
+  override func flagsChanged(with event: NSEvent) {
+    super.flagsChanged(with: event)
+    guard let window else { return }
+    let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+    if visibleRect.contains(point) {
+      trackSymbol(at: point, modifiers: event.modifierFlags)
+    }
+  }
+
+  override func menu(for event: NSEvent) -> NSMenu? {
+    let original = super.menu(for: event)
+    guard let menu = original?.copy() as? NSMenu, let workspace,
+      let index = character(at: convert(event.locationInWindow, from: nil))
+    else { return original }
+    guard
+      workspace.languageService.canDefine || workspace.languageService.canImplement
+        || workspace.languageService.canHover
+    else {
+      return menu
+    }
+    menu.insertItem(.separator(), at: 0)
+    for (title, action) in [
+      ("Show Hover", #selector(contextHover(_:))),
+      ("Go to Implementation", #selector(contextImplementation(_:))),
+      ("Go to Definition", #selector(contextDefinition(_:))),
+    ] {
+      let item = menu.insertItem(withTitle: title, action: action, keyEquivalent: "", at: 0)
+      item.target = self
+      item.tag = index
+    }
+    return menu
+  }
+  @objc private func contextHover(_ item: NSMenuItem) { showHover(at: item.tag) }
+  @objc private func contextDefinition(_ item: NSMenuItem) {
+    workspace?.lookup(.definition, at: item.tag)
+  }
+
+  @objc private func contextImplementation(_ item: NSMenuItem) {
+    workspace?.lookup(.implementation, at: item.tag)
+  }
+
+  override func validateMenuItem(_ item: NSMenuItem) -> Bool {
+    if item.action == #selector(contextHover(_:)) {
+      return workspace?.languageService.canHover == true
+    }
+    if item.action == #selector(contextImplementation(_:)) {
+      return workspace?.languageService.canImplement == true
+    }
+    if item.action == #selector(contextDefinition(_:)) {
+      return workspace?.languageService.canDefine == true
+    }
+    return super.validateMenuItem(item)
+  }
+
+  override func mouseExited(with event: NSEvent) {
+    super.mouseExited(with: event)
+    if event.trackingArea === diagnosticTracking {
+      clearLink()
+      if pinnedHover == nil { hideDiagnostic() }
+    }
+  }
+
+  override func mouseDown(with event: NSEvent) {
+    cancelNavigation()
+    if let action = symbolAction(event.modifierFlags),
+      let index = character(at: convert(event.locationInWindow, from: nil)), word(at: index) != nil
+    {
+      workspace?.lookup(action, at: index)
+      return
+    }
+    super.mouseDown(with: event)
+    if event.clickCount == 1 && selectedRange().length == 0 {
+      scheduleDiagnostic(at: convert(event.locationInWindow, from: nil))
+    }
+  }
+
+  override func keyDown(with event: NSEvent) {
+    cancelNavigation()
+    super.keyDown(with: event)
+  }
+
+  override func scrollWheel(with event: NSEvent) {
+    cancelNavigation()
+    super.scrollWheel(with: event)
+  }
+
+  var diagnosticTheme = Theme.icy
+  var diagnostics: [Diagnostic] = [] {
+    didSet { if !oldValue.isEmpty || !diagnostics.isEmpty { renderDiagnostics() } }
+  }
+  // SwiftUI detaches the editor during preview. Keep access to the window's
+  // undo stack so switching documents while detached also clears old edits.
+  private weak var lastHistory: UndoManager?
+
+  override func viewWillMove(toWindow newWindow: NSWindow?) {
+    cancelNavigation()
+    if newWindow == nil { lastHistory = undoManager }
+    super.viewWillMove(toWindow: newWindow)
+  }
+
+  // SwiftUI can attach the scroll view after the document has already loaded.
+  enum ScrollTarget {
+    case caret
+    case offset(CGFloat)
+  }
+  var pendingScroll: ScrollTarget?
+  var scrollY: CGFloat? {
+    switch pendingScroll {
+    case .offset(let y): y
+    case .caret: nil
+    case nil: enclosingScrollView?.contentView.bounds.minY
+    }
+  }
+
+  func keepScroll() {
+    if let y = scrollY { pendingScroll = .offset(y) }
+  }
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    if window != nil {
+      DispatchQueue.main.async { [weak self] in self?.restoreScroll() }
+    }
+  }
+
+  func restoreScroll() {
+    guard let target = pendingScroll, let scroll = enclosingScrollView, window != nil else {
+      return
+    }
+    scroll.layoutSubtreeIfNeeded()
+    let clip = scroll.contentView
+    guard clip.bounds.height > 0 else { return }
+    pendingScroll = nil
+    // Attaching preloaded text can shift the document frame during layout.
+    // Align document and clip coordinates before restoring the saved offset.
+    if let container = textContainer { layoutManager?.ensureLayout(for: container) }
+    if frame.origin != .zero { setFrameOrigin(.zero) }
+    switch target {
+    case .caret:
+      scrollRangeToVisible(selectedRange())
+    case .offset(let y):
+      let limit = max(0, bounds.height - clip.bounds.height)
+      clip.scroll(to: NSPoint(x: 0, y: min(max(0, y), limit)))
+      scroll.reflectScrolledClipView(clip)
+    }
+  }
+
+  func resetHistory() {
+    breakUndoCoalescing()
+    (undoManager ?? lastHistory)?.removeAllActions()
+  }
+
+  let highlighting = SourceHighlighting()
+  private var gutterColor = NSColor.secondaryLabelColor
+
+  private var gutterFont = Typography.font(13)
+
+  func resizeText(to size: Int) {
+    hideDiagnostic()
+    font = Typography.font(size)
+    highlighting.restyle(self, size: size)
+    gutterFont = Typography.font(max(10, size - 3))
+    textContainerInset = NSSize(
+      width: max(56, gutterFont.maximumAdvancement.width * 5 + 16), height: 20)
+    if window != nil { scrollRangeToVisible(selectedRange()) }
+    needsDisplay = true
+  }
+
+  func apply(_ theme: Theme) {
+    diagnosticTheme = theme
+    renderDiagnostics()
+    backgroundColor = NSColor(theme.background)
+    enclosingScrollView?.backgroundColor = backgroundColor
+    textColor = NSColor(theme.text)
+    highlighting.restyle(self, theme: theme)
+    insertionPointColor = NSColor(theme.cursor)
+    gutterColor = NSColor(theme.muted)
+    selectedTextAttributes = [
+      .backgroundColor: NSColor(theme.selection), .foregroundColor: NSColor(theme.text),
+    ]
+    needsDisplay = true
+  }
+
+  override func drawBackground(in rect: NSRect) {
+    super.drawBackground(in: rect)
+    guard let layout = layoutManager, let container = textContainer else { return }
+    let origin = textContainerOrigin
+    let visible = visibleRect.offsetBy(dx: -origin.x, dy: -origin.y)
+    let glyphs = layout.glyphRange(forBoundingRect: visible, in: container)
+    let text = string as NSString
+    var index = 0
+    var number = 1
+    let attributes: [NSAttributedString.Key: Any] = [
+      .font: gutterFont,
+      .foregroundColor: gutterColor,
+    ]
+    func drawNumber(at y: CGFloat) {
+      let label = String(number) as NSString
+      label.draw(
+        at: NSPoint(
+          x: origin.x - 12 - label.size(withAttributes: attributes).width,
+          y: origin.y + y + (font?.ascender ?? gutterFont.ascender) - gutterFont.ascender),
+        withAttributes: attributes)
+    }
+    while index < text.length {
+      let glyph = layout.glyphIndexForCharacter(at: index)
+      if glyph >= NSMaxRange(glyphs) { break }
+      if glyph >= glyphs.location {
+        drawNumber(at: layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY)
+      }
+      index = NSMaxRange(text.lineRange(for: NSRange(location: index, length: 0)))
+      number += 1
+    }
+    if layout.extraLineFragmentTextContainer != nil {
+      drawNumber(at: layout.extraLineFragmentRect.minY)
+    }
+  }
+  override func didChangeText() {
+    super.didChangeText()
+    needsDisplay = true
+  }
+}

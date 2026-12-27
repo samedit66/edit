@@ -1,0 +1,9 @@
+{
+  "apiVersion": 1,
+  "id": "html",
+  "name": "HTML",
+  "files": { "extensions": ["html", "htm"] },
+  "editor": "core.text",
+  "syntax": "html.syntax",
+  "preview": "html.preview"
+}

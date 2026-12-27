@@ -1,0 +1,9 @@
+{
+  "apiVersion": 1,
+  "id": "git",
+  "name": "Git",
+  "files": { "names": ["COMMIT_EDITMSG", "MERGE_MSG", "TAG_EDITMSG"] },
+  "editor": "core.text",
+  "syntax": "git.message",
+  "session": { "title": "Git Message", "actions": ["cancel", "saveAndClose"] }
+}

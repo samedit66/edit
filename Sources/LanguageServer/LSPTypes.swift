@@ -1,0 +1,80 @@
+import Foundation
+
+struct InitializeResult: Decodable {
+  struct Capabilities: Decodable {
+    let hoverProvider: ProviderSupport?
+    let implementationProvider: ProviderSupport?
+    let definitionProvider: ProviderSupport?
+    let positionEncoding: String?
+    let textDocumentSync: Sync?
+  }
+  struct ServerInfo: Decodable {
+    let name: String
+    let version: String?
+  }
+  let capabilities: Capabilities
+  let serverInfo: ServerInfo?
+}
+
+struct Sync: Decodable {
+  var change = 0
+  var openClose = false
+  var save = false
+  var includeText = false
+  init() {}
+  enum Keys: CodingKey { case change, openClose, save, includeText }
+  init(from decoder: Decoder) throws {
+    if let number = try? decoder.singleValueContainer().decode(Int.self) {
+      change = number
+      openClose = number != 0
+      return
+    }
+    let object = try decoder.container(keyedBy: Keys.self)
+    change = try object.decodeIfPresent(Int.self, forKey: .change) ?? 0
+    openClose = try object.decodeIfPresent(Bool.self, forKey: .openClose) ?? false
+    if let options = try? object.nestedContainer(keyedBy: Keys.self, forKey: .save) {
+      save = true
+      includeText = try options.decodeIfPresent(Bool.self, forKey: .includeText) ?? false
+    } else {
+      save = (try? object.decode(Bool.self, forKey: .save)) ?? false
+    }
+  }
+}
+
+struct Published: Decodable {
+  struct Item: Decodable {
+    let range: LSPRange
+    let severity: Int?
+    let message: String
+    let source: String?
+    let code: Code?
+    enum Code: Decodable {
+      case value(String)
+      init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        if let n = try? c.decode(Int.self) {
+          self = .value(String(n))
+        } else {
+          self = .value(try c.decode(String.self))
+        }
+      }
+    }
+  }
+  let uri: String
+  let version: Int?
+  let diagnostics: [Item]
+}
+
+public struct Diagnostic: Sendable {
+  public let range: NSRange
+  public let severity: Int
+  public let message: String
+  init?(_ item: Published.Item, index: LineIndex) {
+    guard let r = index.range(item.range) else { return nil }
+    range = r
+    severity = item.severity ?? 1
+    var details = [item.source].compactMap { $0 }
+    if case .value(let value) = item.code { details.append(value) }
+    message = item.message + (details.isEmpty ? "" : "\n" + details.joined(separator: " · "))
+  }
+}

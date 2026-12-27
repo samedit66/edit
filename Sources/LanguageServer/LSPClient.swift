@@ -1,0 +1,267 @@
+import Foundation
+
+public actor LSPClient {
+  public enum Event: Sendable {
+    case diagnostics(Int, [Diagnostic])
+    case failed(String)
+  }
+  public nonisolated let events: AsyncStream<Event>
+  private let sink: AsyncStream<Event>.Continuation
+  private var transport: LSPTransport?
+  private var nextID = 0
+  private var pending: [Int: CheckedContinuation<Data, Error>] = [:]
+  private var sync = Sync()
+  private var document: (uri: String, version: Int, text: String)?
+  private var stopping = false
+  private var initialized = false
+  package private(set) var support = NavigationSupport()
+  private var lines: LineIndex?
+  private var stopWaiters: [CheckedContinuation<Void, Never>] = []
+  private var reader: Task<Void, Never>?
+
+  deinit {
+    sink.finish()
+    if let transport { Task { await transport.stop() } }
+  }
+
+  public init() { (events, sink) = AsyncStream.makeStream() }
+
+  public func start(
+    executable: URL, arguments: [String], root: URL, timeout: Duration = .seconds(10)
+  ) async throws -> String? {
+    guard transport == nil, !stopping else { throw LSPError("Client already used") }
+    let connection = try LSPTransport(executable: executable, arguments: arguments, root: root)
+    transport = connection
+    reader = Task { [weak self] in
+      do {
+        for try await data in connection.messages { try await self?.receive(data) }
+      } catch { await self?.fail(error) }
+    }
+    let params: [String: Any] = [
+      "processId": ProcessInfo.processInfo.processIdentifier, "clientInfo": ["name": "Edit"],
+      "rootUri": root.absoluteString,
+      "workspaceFolders": [["uri": root.absoluteString, "name": root.lastPathComponent]],
+      "capabilities": [
+        "general": ["positionEncodings": ["utf-16"]],
+        "textDocument": [
+          "hover": ["contentFormat": ["markdown", "plaintext"]],
+          "implementation": ["linkSupport": true],
+          "definition": ["linkSupport": true],
+          "publishDiagnostics": ["versionSupport": true], "synchronization": ["didSave": true],
+        ],
+      ],
+    ]
+    do {
+      let result = try await request("initialize", params, timeout)
+      let info = try JSONDecoder().decode(InitializeResult.self, from: result)
+      guard (info.capabilities.positionEncoding ?? "utf-16") == "utf-16" else {
+        throw LSPError("Server requires a different position encoding")
+      }
+      guard !stopping else { throw CancellationError() }
+      support.hover = info.capabilities.hoverProvider?.enabled == true
+      support.implementation = info.capabilities.implementationProvider?.enabled == true
+      support.definition = info.capabilities.definitionProvider?.enabled == true
+      initialized = true
+      sync = info.capabilities.textDocumentSync ?? Sync()
+      notify("initialized", [:])
+      return info.serverInfo?.version
+    } catch {
+      await stop(graceful: false)
+      throw error
+    }
+  }
+
+  private func write(_ message: [String: Any]) {
+    do { transport?.write(try JSONSerialization.data(withJSONObject: message)) } catch {
+      fail(error)
+    }
+  }
+  private func notify(_ method: String, _ params: [String: Any]) {
+    write(["jsonrpc": "2.0", "method": method, "params": params])
+  }
+  func request(_ method: String, _ params: [String: Any], _ timeout: Duration) async throws -> Data
+  {
+    nextID += 1
+    let id = nextID
+    let timer = Task {
+      try await Task.sleep(for: timeout)
+      cancel(id, error: LSPError("\(method) timed out"))
+    }
+    defer { timer.cancel() }
+    return try await withTaskCancellationHandler {
+      try Task.checkCancellation()
+      return try await withCheckedThrowingContinuation { continuation in
+        pending[id] = continuation
+        write(["jsonrpc": "2.0", "id": id, "method": method, "params": params])
+      }
+    } onCancel: {
+      Task { await self.cancel(id, error: CancellationError()) }
+    }
+  }
+
+  private func cancel(_ id: Int, error: Error) {
+    guard let reply = pending.removeValue(forKey: id) else { return }
+    if initialized { notify("$/cancelRequest", ["id": id]) }
+    reply.resume(throwing: error)
+  }
+
+  private func index(for text: String) -> LineIndex {
+    if let lines { return lines }
+    let index = LineIndex(text)
+    lines = index
+    return index
+  }
+
+  private func query(_ method: String, offset: Int, version: Int, timeout: Duration) async throws
+    -> Data
+  {
+    guard !stopping, let doc = document, doc.version == version, offset >= 0,
+      offset <= doc.text.utf16.count
+    else { throw CancellationError() }
+    let point = index(for: doc.text).position(offset)
+    let data = try await request(
+      method,
+      [
+        "textDocument": ["uri": doc.uri],
+        "position": ["line": point.line, "character": point.character],
+      ], timeout)
+    try Task.checkCancellation()
+    guard document?.version == version, document?.uri == doc.uri, !stopping else {
+      throw CancellationError()
+    }
+    return data
+  }
+
+  package func hover(offset: Int, version: Int) async throws -> HoverResult? {
+    guard support.hover else { return nil }
+    let data = try await query(
+      "textDocument/hover", offset: offset, version: version, timeout: .seconds(3))
+    guard let result = try JSONDecoder().decode(HoverResponse?.self, from: data) else { return nil }
+    return HoverResult(
+      contents: result.contents, range: result.range.flatMap { lines?.range($0, strict: true) })
+  }
+
+  package func definition(offset: Int, version: Int) async throws -> [DefinitionTarget] {
+    guard support.definition else { return [] }
+    let data = try await query(
+      "textDocument/definition", offset: offset, version: version, timeout: .seconds(5))
+    return try DefinitionTarget.decode(data)
+  }
+
+  package func implementation(offset: Int, version: Int) async throws -> [DefinitionTarget] {
+    guard support.implementation else { return [] }
+    let data = try await query(
+      "textDocument/implementation", offset: offset, version: version, timeout: .seconds(5))
+    return try DefinitionTarget.decode(data)
+  }
+
+  private func receive(_ data: Data) throws {
+    guard let packet = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+      packet["jsonrpc"] as? String == "2.0"
+    else { throw LSPError("Invalid JSON-RPC response") }
+    if let method = packet["method"] as? String {
+      if let id = packet["id"] {
+        write([
+          "jsonrpc": "2.0", "id": id, "error": ["code": -32601, "message": "Method not found"],
+        ])
+      } else if method == "textDocument/publishDiagnostics", let params = packet["params"],
+        let doc = document,
+        let update = try? JSONDecoder().decode(
+          Published.self,
+          from: JSONSerialization.data(withJSONObject: params, options: .fragmentsAllowed)),
+        URL(string: update.uri)?.path == URL(string: doc.uri)?.path,
+        update.version == nil || update.version == doc.version
+      {
+        let index = index(for: doc.text)
+        sink.yield(
+          .diagnostics(doc.version, update.diagnostics.compactMap { Diagnostic($0, index: index) }))
+      }
+    } else if let id = packet["id"] as? Int, let reply = pending.removeValue(forKey: id) {
+      if let result = packet["result"] {
+        reply.resume(
+          with: Result {
+            try JSONSerialization.data(withJSONObject: result, options: .fragmentsAllowed)
+          })
+      } else {
+        let error = packet["error"] as? [String: Any]
+        reply.resume(throwing: LSPError(error?["message"] as? String ?? "Invalid response"))
+      }
+    }
+  }
+
+  private func fail(_ error: Error) {
+    for reply in pending.values { reply.resume(throwing: error) }
+    pending.removeAll()
+    if !stopping { sink.yield(.failed(error.localizedDescription)) }
+  }
+
+  public func open(url: URL, language: String, text: String, version: Int) {
+    close()
+    document = (url.absoluteString, version, text)
+    if sync.openClose {
+      notify(
+        "textDocument/didOpen",
+        [
+          "textDocument": [
+            "uri": url.absoluteString, "languageId": language, "version": version, "text": text,
+          ]
+        ])
+    }
+  }
+
+  public func change(text: String, version: Int) {
+    guard let doc = document, doc.version != version else { return }
+    lines = nil
+    document = (doc.uri, version, text)
+    guard sync.change != 0 else { return }
+    let delta =
+      sync.change == 2
+      ? ContentChange.incremental(from: doc.text, to: text) : ContentChange(range: nil, text: text)
+    do {
+      let changes = try JSONSerialization.jsonObject(with: JSONEncoder().encode([delta]))
+      notify(
+        "textDocument/didChange",
+        ["textDocument": ["uri": doc.uri, "version": version], "contentChanges": changes])
+    } catch { fail(error) }
+  }
+
+  public func save() {
+    guard sync.save, let doc = document else { return }
+    var params: [String: Any] = ["textDocument": ["uri": doc.uri]]
+    if sync.includeText { params["text"] = doc.text }
+    notify("textDocument/didSave", params)
+  }
+
+  public func close() {
+    if sync.openClose, let doc = document {
+      notify("textDocument/didClose", ["textDocument": ["uri": doc.uri]])
+    }
+    lines = nil
+    document = nil
+  }
+
+  public func stop(graceful: Bool = true) async {
+    if stopping {
+      if transport != nil { await withCheckedContinuation { stopWaiters.append($0) } }
+      return
+    }
+    guard let connection = transport else {
+      stopping = true
+      sink.finish()
+      return
+    }
+    stopping = true
+    close()
+    fail(LSPError("Server stopped"))
+    if graceful && initialized {
+      _ = try? await request("shutdown", [:], .milliseconds(750))
+      notify("exit", [:])
+    }
+    await connection.stop()
+    reader?.cancel()
+    transport = nil
+    sink.finish()
+    for waiter in stopWaiters { waiter.resume() }
+    stopWaiters.removeAll()
+  }
+}

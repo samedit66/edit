@@ -1,0 +1,133 @@
+import AppKit
+import SwiftUI
+
+@MainActor
+final class Delegate: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSWindowDelegate {
+  let model = Workspace(
+    root: URL(fileURLWithPath: FileManager.default.currentDirectoryPath), registry: .installed())
+  lazy var projectToolbar = ProjectToolbar(model: model)
+  let window = NSWindow(
+    contentRect: NSRect(x: 0, y: 0, width: 1120, height: 720),
+    styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+    backing: .buffered, defer: false)
+  func applicationDidFinishLaunching(_ notification: Notification) {
+    let bar = NSMenu()
+    func menu(_ title: String) -> NSMenu {
+      let m = NSMenu(title: title)
+      bar.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = m
+      return m
+    }
+    menu("Edit").addItem(
+      withTitle: "Quit Edit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    let file = menu("File")
+    for (name, key, action) in [
+      ("New File…", "n", #selector(newFile)), ("Open…", "o", #selector(openProject)),
+      ("Save", "s", #selector(save)), ("Close", "w", #selector(close)),
+    ] {
+      file.addItem(withTitle: name, action: action, keyEquivalent: key).target = self
+    }
+    let edit = menu("Edit")
+    for (name, key, action) in [
+      ("Undo", "z", "undo:"), ("Redo", "Z", "redo:"), ("Cut", "x", "cut:"), ("Copy", "c", "copy:"),
+      ("Paste", "v", "paste:"), ("Select All", "a", "selectAll:"),
+    ] {
+      edit.addItem(withTitle: name, action: Selector(action), keyEquivalent: key)
+    }
+    edit.addItem(
+      withTitle: "Find in File…", action: #selector(NSTextView.performFindPanelAction(_:)),
+      keyEquivalent: "f"
+    ).tag = NSTextFinder.Action.showFindInterface.rawValue
+    edit.addItem(withTitle: "Find File…", action: #selector(find), keyEquivalent: "p").target = self
+    model.addNavigationCommands(to: menu("Navigate"))
+    let view = menu("View")
+    view.addItem(withTitle: "Toggle Sidebar", action: #selector(toggle), keyEquivalent: "b")
+      .target = self
+    model.addPreviewCommand(to: view)
+    view.addItem(.separator())
+    model.addFontCommands(to: view)
+    NSApp.mainMenu = bar
+    window.delegate = self
+    window.titleVisibility = .hidden
+    window.titlebarAppearsTransparent = true
+    projectToolbar.install(on: window)
+    window.isReleasedWhenClosed = false
+    window.appearance = NSAppearance(named: .darkAqua)
+    window.contentView = NSHostingView(
+      rootView: EditWindow(
+        model: model, toolbar: projectToolbar,
+        closeWindow: { [weak self] in self?.close() },
+        cancelSession: { [weak self] in self?.cancelSession() }))
+    window.center()
+    window.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
+    if !model.registry.diagnostics.isEmpty {
+      let alert = NSAlert()
+      alert.messageText = "Some plugins could not be loaded"
+      alert.informativeText = model.registry.diagnostics.joined(separator: "\n")
+      alert.runModal()
+    }
+    do {
+      if CommandLine.arguments.count == 1 && Bundle.main.bundleIdentifier == "local.edit.texteditor"
+      {
+        model.chooseProject()
+      } else {
+        if try model.launch(Target(CommandLine.arguments.dropFirst().first ?? ".")),
+          let configuration = model.launchSession?.configuration,
+          configuration.actions.contains(.cancel)
+        {
+          file.addItem(.separator())
+          file.addItem(
+            withTitle: "Cancel \(configuration.title)", action: #selector(cancelSession),
+            keyEquivalent: "."
+          ).target = self
+        }
+      }
+    } catch {
+      model.show(error)
+    }
+  }
+  func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+    menuItem.action != #selector(save) || model.canSave
+  }
+  @objc func cancelSession() {
+    // Normal AppKit termination would save the draft and report success to the caller.
+    if let status = model.cancelSession() {
+      guard model.languageService.needsShutdown else { exit(status) }
+      Task {
+        await model.languageService.shutdown()
+        exit(status)
+      }
+    }
+  }
+  @objc func save() { _ = model.finish() }
+  @objc func find() {
+    projectToolbar.find()
+  }
+  @objc func toggle() { model.sidebar.toggle() }
+  @objc func newFile() { model.create() }
+  @objc func openProject() { model.chooseProject() }
+  @objc func close() { window.performClose(nil) }
+  private var closingWindow = false
+  func windowShouldClose(_ sender: NSWindow) -> Bool {
+    closingWindow = model.finishLaunch()
+    return closingWindow
+  }
+  func windowDidResignKey(_ notification: Notification) { model.save() }
+  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+  func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    // AppKit also asks to terminate after the last window has already closed.
+    guard closingWindow || model.finishLaunch() else { return .terminateCancel }
+    guard model.languageService.needsShutdown else { return .terminateNow }
+    Task {
+      await model.languageService.shutdown()
+      sender.reply(toApplicationShouldTerminate: true)
+    }
+    return .terminateLater
+  }
+}
+
+let application = NSApplication.shared
+let delegate = Delegate()
+application.setActivationPolicy(.regular)
+application.delegate = delegate
+application.run()

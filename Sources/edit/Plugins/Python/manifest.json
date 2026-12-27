@@ -1,0 +1,9 @@
+{
+  "apiVersion": 1,
+  "id": "python",
+  "name": "Python",
+  "files": { "extensions": ["py", "pyi", "pyw"] },
+  "editor": "core.text",
+  "languageServer": { "languageId": "python", "default": "python.ty" },
+  "syntax": "python.syntax"
+}
