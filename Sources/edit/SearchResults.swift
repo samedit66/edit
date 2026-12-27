@@ -4,6 +4,14 @@ struct SearchResults: View {
   @ObservedObject var search: ProjectSearch
   let theme: Theme
 
+  private func highlighted(_ name: String) -> Text {
+    var text = AttributedString(name)
+    for range in NameMatch(name, search.term)?.ranges ?? [] {
+      if let span = Range(range, in: text) { text[span].foregroundColor = theme.accent }
+    }
+    return Text(text)
+  }
+
   @ViewBuilder private func label(_ result: SearchResult) -> some View {
     switch result {
     case .reference(let row):
@@ -23,7 +31,7 @@ struct SearchResults: View {
     case .symbol(let symbol):
       Image(systemName: SymbolIcon(symbol: symbol.kind).rawValue).foregroundStyle(theme.accent)
         .padding(.leading, search.term.isEmpty ? CGFloat(min(symbol.depth, 8)) * 12 : 0)
-      Text(symbol.name).strikethrough(symbol.deprecated)
+      highlighted(symbol.name).strikethrough(symbol.deprecated)
       Spacer()
       if search.mode == .workspaceSymbols {
         if let container = symbol.container { Text(container).foregroundStyle(theme.muted) }
@@ -53,7 +61,8 @@ struct SearchResults: View {
         if search.mode == .references, let session = search.lastReferences {
           HStack {
             Text(session.name).bold().lineLimit(1)
-            Text("\(session.rows.count) in \(session.files) files").foregroundStyle(theme.muted)
+            Text("\(session.rows.count) in \(session.files) \(session.files == 1 ? "file":"files")")
+              .foregroundStyle(theme.muted)
             Spacer()
             Toggle(
               "Include Declaration",

@@ -3,22 +3,8 @@ import LanguageServer
 
 extension CompletionItem {
   static func matching(_ items: [Self], prefix: String) -> [Self] {
-    let lower = prefix.lowercased()
     return items.enumerated().compactMap { i, item -> (Int, String, Int)? in
-      let value = item.filterText ?? item.label
-      let rank: Int
-      if value == prefix {
-        rank = 0
-      } else if value.hasPrefix(prefix) {
-        rank = 1
-      } else if value.lowercased().hasPrefix(lower) {
-        rank = 2
-      } else {
-        var rest = lower[...]
-        for c in value.lowercased() where rest.first == c { rest.removeFirst() }
-        guard rest.isEmpty else { return nil }
-        rank = 3
-      }
+      guard let rank = NameMatch(item.filterText ?? item.label, prefix)?.rank else { return nil }
       return (rank, item.sortText ?? item.label, i)
     }.sorted(by: <).map { items[$0.2] }
   }
@@ -54,7 +40,9 @@ extension SignatureHelp.Signature {
   private var request: Task<Void, Never>?
   private var resolve: Task<Void, Never>?
   private var cache: [Int: CompletionItem] = [:]
-  private var selected = 0
+  private(set) var selected = 0
+  private var preferred: CompletionItem?
+  private var resolving: Int?
   private var revision = 0
   private var prefix = NSRange()
   private var list: CompletionList?
@@ -78,11 +66,12 @@ extension SignatureHelp.Signature {
     panel?.show(rows, prefix: prefix, selected: selected, editor: editor)
   }
 
-  func dismiss(reset: Bool = false) {
+  func dismiss(reset: Bool = false, keepPanel: Bool = false) {
     request?.cancel()
     request = nil
     resolve?.cancel()
     resolve = nil
+    resolving = nil
     confirming = false
     cache.removeAll()
     list = nil
@@ -90,7 +79,12 @@ extension SignatureHelp.Signature {
     signatureHelp = nil
     signaturePending = false
     if reset { snippet = nil }
-    panel?.hide()
+    if keepPanel {
+      panel?.pending()
+    } else {
+      preferred = nil
+      panel?.hide()
+    }
   }
 
   func selectionChanged() {
@@ -152,9 +146,11 @@ extension SignatureHelp.Signature {
     let start = offset > 0 ? editor.word(at: offset - 1)?.location ?? offset : offset
     let range = NSRange(location: start, length: offset - start)
     let value = (editor.string as NSString).substring(with: range)
-    let previous = automatic && start == prefix.location ? list : nil
+    let refining = automatic && start == prefix.location && (list != nil || preferred != nil)
+    let previous = refining ? list : nil
     let base = initialPrefix
-    dismiss()
+    if refining, rows.indices.contains(selected) { preferred = rows[selected] }
+    dismiss(keepPanel: refining)
     editor.hideDiagnostic()
     prefix = range
     revision = service.revision
@@ -175,6 +171,7 @@ extension SignatureHelp.Signature {
         guard let self, !Task.isCancelled, self.valid else { return }
         self.present(response, value: value)
       } catch {
+        if !Task.isCancelled { self?.dismiss() }
         if !Task.isCancelled && !automatic && trigger == nil {
           self?.editor.workspace?.notice("Completion unavailable")
         }
@@ -193,9 +190,19 @@ extension SignatureHelp.Signature {
       $0.insertTextFormat != 2
         || Snippet($0.textEdit?.newText ?? $0.insertText ?? $0.label, enabled: true) != nil
     }
-    guard !rows.isEmpty else { return }
+    guard !rows.isEmpty else {
+      dismiss()
+      return
+    }
     list = response
-    selected = rows.firstIndex { $0.preselect == true } ?? 0
+    let retained = preferred.flatMap { old in
+      rows.firstIndex {
+        $0.label == old.label && $0.kind == old.kind && $0.sortText == old.sortText
+          && $0.labelDetails?.description == old.labelDetails?.description
+      }
+    }
+    preferred = nil
+    selected = retained ?? rows.firstIndex { $0.preselect == true } ?? 0
     showPanel(prefix: value)
     describe()
   }
@@ -214,6 +221,7 @@ extension SignatureHelp.Signature {
 
   private func describe() {
     resolve?.cancel()
+    resolving = nil
     documentation(cache[selected] ?? rows[selected])
     guard cache[selected] == nil, service?.completion?.resolveProvider == true else { return }
     resolveItem(selected, commit: false)
@@ -226,12 +234,17 @@ extension SignatureHelp.Signature {
     resolve = Task { [weak self] in
       do {
         if !commit { try await Task.sleep(for: .milliseconds(150)) }
+        try Task.checkCancellation()
+        self?.resolving = index
         let result = try await service.resolve(item)
         guard let self, !Task.isCancelled, self.valid else { return }
+        self.resolving = nil
         self.cache[index] = result
-        if commit { self.insert(result) } else { self.documentation(result) }
+        if self.confirming { self.insert(result) } else { self.documentation(result) }
       } catch {
-        if commit && !Task.isCancelled {
+        guard !Task.isCancelled else { return }
+        self?.resolving = nil
+        if self?.confirming == true {
           self?.dismiss()
           self?.editor.workspace?.notice("Completion unavailable")
         }
@@ -244,7 +257,12 @@ extension SignatureHelp.Signature {
       dismiss()
       return
     }
+    if resolving == index {
+      confirming = true
+      return
+    }
     resolve?.cancel()
+    resolving = nil
     if let result = cache[index] {
       insert(result)
     } else if service?.completion?.resolveProvider == true {
@@ -354,6 +372,11 @@ extension SignatureHelp.Signature {
       event.modifierFlags.intersection([.command, .option, .control]).isEmpty
     else { return false }
     let key = event.keyCode
+    if event.modifierFlags.contains(.shift), key == 116 || key == 121,
+      panel?.pageHelp(up: key == 116) == true
+    {
+      return true
+    }
     if key == 53 && (active || snippet != nil) {
       dismiss(reset: true)
       return true

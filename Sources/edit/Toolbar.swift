@@ -186,7 +186,7 @@ final class ProjectToolbar: NSObject, NSMenuItemValidation, NSToolbarDelegate {
     searchField.window?.makeFirstResponder(searchField)
   }
   @objc private func submit() {
-    if searchField.stringValue.isEmpty { model.search.clear() }
+    if searchField.stringValue.isEmpty, model.search.mode.local { model.search.clear() }
   }
   @objc private func openProject() { model.chooseProject() }
   @objc private func newFile() { model.create() }

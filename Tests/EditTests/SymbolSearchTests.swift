@@ -83,6 +83,7 @@ extension ProjectTests {
     #expect(search.results.count == 2)
     search.toggleDeclaration()
     try await wait()
+    #expect(search.query == "other")
     #expect(search.results.count == 2)
     search.openSelected()
     #expect(model.document?.url == other && model.position.column == 1)
@@ -124,7 +125,7 @@ extension ProjectTests {
         #"{"uri":"\#(other.absoluteString)","range":{"start":{"line":0,"character":\#(6*i)},"end":{"line":0,"character":\#(6*i+5)}}}"#
       return try JSONDecoder().decode(DefinitionTarget.self, from: Data(raw.utf8))
     }
-    session.load(targets, model: model) {}
+    session.load(targets + targets, model: model) {}
     #expect(session.rows.count == 151)
     session.cancel()
     var row = try #require(session.rows.first)

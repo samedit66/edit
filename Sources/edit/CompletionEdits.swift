@@ -126,6 +126,13 @@ struct CompletionEdits {
       }
       primary = range
     }
+    if item.textEdit == nil && prefix.length > 0 {
+      let suffix = NSRange(location: NSMaxRange(prefix), length: utf16.length - NSMaxRange(prefix))
+      let identifier = CharacterSet.alphanumerics.union(.nonBaseCharacters).union(
+        CharacterSet(charactersIn: "_"))
+      let end = utf16.rangeOfCharacter(from: identifier.inverted, range: suffix).location
+      primary.length = (end == NSNotFound ? utf16.length : end) - prefix.location
+    }
     lazy var crlf = source.contains("\r\n")
     func normalize(_ text: String) -> String {
       text.contains("\n") && crlf

@@ -9,6 +9,19 @@ enum SymbolIcon: String {
   case field = "circle.fill"
   case keyword = "chevron.left.forwardslash.chevron.right"
   case snippet = "text.badge.plus"
+  init(completion: Int?) {
+    switch completion {
+    case 2, 3, 4: self = .function
+    case 7, 8, 13, 22, 25: self = .type
+    case 9: self = .module
+    case 14: self = .keyword
+    case 15: self = .snippet
+    case 17: self = .file
+    case 19: self = .folder
+    default: self = .field
+    }
+  }
+
   init(symbol: Int) {
     switch symbol {
     case 1: self = .file

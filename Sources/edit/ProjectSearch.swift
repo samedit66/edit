@@ -125,7 +125,8 @@ enum SearchResult {
   }
 
   func path(_ url: URL) -> String {
-    let base = model.root.pathComponents
+    let url = url.standardizedFileURL
+    let base = model.root.standardizedFileURL.pathComponents
     if url.pathComponents.starts(with: base) {
       return url.pathComponents.dropFirst(base.count).joined(separator: "/")
     }
@@ -169,16 +170,28 @@ enum SearchResult {
     }
   }
 
+  private func updateSymbols(_ symbols: [LSPSymbol]) {
+    var next = 0
+    if results.indices.contains(selectedIndex), case .symbol(let old) = results[selectedIndex] {
+      next =
+        symbols.firstIndex {
+          $0.url == old.url && $0.name == old.name && $0.container == old.container
+            && $0.target?.selectionRange == old.target?.selectionRange
+        } ?? 0
+    }
+    results = symbols.map(SearchResult.symbol)
+    selectedIndex = next
+  }
+
   private func presentProject(_ items: [LSPSymbol]) {
     searching = false
     message = "No matches"
-    let current = model.document?.url
+    let current = model.document?.url.standardizedFileURL
     let filter = term
     let ranked = items.enumerated().map { i, item in
-      (NameMatch(item.name, filter)?.rank ?? 5, item.url == current ? 0 : 1, i)
+      (NameMatch(item.name, filter)?.rank ?? 5, item.url.standardizedFileURL == current ? 0 : 1, i)
     }.sorted(by: <)
-    results = ranked.map { SearchResult.symbol(items[$0.2]) }
-    selectedIndex = 0
+    updateSymbols(ranked.map { items[$0.2] })
   }
 
   private func fileSymbols() {
@@ -197,8 +210,8 @@ enum SearchResult {
         let filter = self.term
         self.message = "No matches"
         self.searching = false
-        self.selectedIndex = 0
         if filter.isEmpty {
+          self.selectedIndex = 0
           let lines = LineIndex(self.model.editor.string)
           let offset = self.model.editor.selectedRange().location
           self.results = items.map(SearchResult.symbol)
@@ -212,10 +225,11 @@ enum SearchResult {
             }
           }
         } else {
-          self.results = items.enumerated().compactMap { i, symbol -> (Int, Int)? in
+          let matches = items.enumerated().compactMap { i, symbol -> (Int, Int)? in
             guard let match = NameMatch(symbol.name, filter) else { return nil }
             return (match.rank, i)
-          }.sorted(by: <).map { SearchResult.symbol(items[$0.1]) }
+          }.sorted(by: <).map { items[$0.1] }
+          self.updateSymbols(matches)
         }
       } catch {
         if !Task.isCancelled {
@@ -289,9 +303,9 @@ enum SearchResult {
     if lastReferences?.language == language { reset() }
   }
   func edited(_ file: URL) {
-    if let lastReferences,
-      lastReferences.origin == file
-        || lastReferences.rows.contains(where: { $0.target.url == file })
+    if let lastReferences, !lastReferences.stale,
+      lastReferences.origin.standardizedFileURL == file.standardizedFileURL
+        || lastReferences.urls.contains(file.standardizedFileURL)
     {
       lastReferences.stale = true
     }
@@ -320,19 +334,28 @@ enum SearchResult {
     requestReferences(
       ReferenceSession(
         name: old.name, origin: old.origin, position: old.position,
-        language: old.language, serverID: old.serverID, includeDeclaration: !old.includeDeclaration)
+        language: old.language, serverID: old.serverID, includeDeclaration: !old.includeDeclaration),
+      refreshing: true
     )
   }
 
-  private func requestReferences(_ session: ReferenceSession) {
+  private func requestReferences(_ session: ReferenceSession, refreshing: Bool = false) {
     model.editor.cancelNavigation()
     model.editor.completions.dismiss()
-    reset()
+    if refreshing {
+      // Reconfiguring the toolbar ends field editing and dismisses the results.
+      cancel()
+      lastReferences?.cancel()
+      selectedIndex = 0
+      results = []
+    } else {
+      reset()
+    }
     lastReferences = session
     mode = .references
     visible = true
     searching = true
-    syncField(true)
+    if !refreshing { syncField(true) }
     let service = model.languageService
     task = Task { [weak self] in
       do {

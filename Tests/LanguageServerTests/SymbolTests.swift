@@ -18,6 +18,7 @@ import Testing
     #"{"name":"f","kind":900,"containerName":"A","tags":[1],"location":{"uri":"file:///tmp/ab.ex","range":\#(range)}}"#
   let symbol = try #require(LSPSymbol.decode(Data("[\(flat)]".utf8)).first)
   #expect(symbol.deprecated && symbol.kind == 900 && symbol.container == "A")
+  #expect(try LSPSymbol.decode(Data("[\(flat),\(flat)]".utf8)).count == 1)
   let lazy = #"[{"name":"f","kind":12,"location":{"uri":"file:///tmp/ab.ex"},"data":42}]"#
   let stub = try #require(LSPSymbol.decode(Data(lazy.utf8), resolve: true).first)
   #expect(stub.target == nil && stub.original != nil)

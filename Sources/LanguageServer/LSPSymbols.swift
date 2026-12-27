@@ -41,6 +41,13 @@ package struct LSPSymbol: Sendable {
       resolve
       ? try JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed) as? [[String: Any]]
       : nil
+    struct LocationKey: Hashable {
+      let url: URL
+      let position: LSPPosition
+      let name: String
+      let kind: Int
+    }
+    var seen = Set<LocationKey>()
     var rows: [Self] = []
     func append(_ item: Item, depth: Int, parent: String?, original: Data? = nil) {
       guard let url = item.location?.uri ?? document, url.isFileURL,
@@ -49,6 +56,12 @@ package struct LSPSymbol: Sendable {
       let range = item.location?.range ?? item.range
       let target = range.map {
         DefinitionTarget(url: url, range: $0, selection: item.selectionRange)
+      }
+      if document == nil, let target {
+        let key = LocationKey(
+          url: url.standardizedFileURL, position: target.selectionRange.start,
+          name: item.name, kind: item.kind)
+        guard seen.insert(key).inserted else { return }
       }
       if target != nil || original != nil {
         rows.append(

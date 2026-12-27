@@ -89,6 +89,18 @@ extension ProjectTests {
     model.open(entry)
     for _ in 0..<500 where !service.ready { try await Task.sleep(for: .milliseconds(20)) }
     try #require(service.completion != nil, "\(service.status)")
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 800, height: 500), styleMask: [.titled],
+      backing: .buffered, defer: false)
+    let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 800, height: 450))
+    let search = NSSearchField(frame: NSRect(x: 0, y: 450, width: 250, height: 30))
+    window.contentView?.addSubview(scroll)
+    window.contentView?.addSubview(search)
+    if elixir {
+      scroll.documentView = editor
+      #expect(window.makeFirstResponder(editor))
+    }
+    defer { withExtendedLifetime(window) {} }
     let offset = text.utf16.count
     editor.setSelectedRange(NSRange(location: offset, length: 0))
     let needle = elixir ? "map(" : "Path"
@@ -120,7 +132,9 @@ extension ProjectTests {
       try await Task.sleep(for: .milliseconds(1300))
       #expect(!model.dirty)
       #expect(try String(contentsOf: entry, encoding: .utf8) == editor.string)
-      _ = editor.resignFirstResponder()
+      #expect(window.makeFirstResponder(search))
+      #expect(search.currentEditor() != nil)
+      #expect(window.makeFirstResponder(editor))
       #expect(controller.snippet != nil)
       #expect(controller.advance(backwards: true))
       #expect((editor.string as NSString).substring(with: editor.selectedRange()) == "[1, 2]")
@@ -313,4 +327,49 @@ extension ProjectTests {
     CompletionEdits(item, in: "#\n\nx=al", prefix: NSRange(location: 5, length: 2)))
   #expect(plan.changes.count == 3)
   #expect(plan.selection == NSRange(location: 17, length: 0))
+}
+
+@Test func semanticMatchesAndCompletionTail() throws {
+  let matches = try #require(NameMatch("StyleBuilder", "StB"))
+  #expect(
+    matches.ranges.map { ("StyleBuilder" as NSString).substring(with: $0) } == ["S", "t", "B"])
+  #expect(SymbolIcon(symbol: 12) == SymbolIcon(completion: 3))
+  #expect(SymbolIcon(symbol: 5) == SymbolIcon(completion: 7))
+  let plan = try #require(
+    CompletionEdits(
+      completionItem(#"{"label":"append"}"#), in: "x.apold()",
+      prefix: NSRange(location: 2, length: 2)))
+  #expect(plan.changes.first?.range == NSRange(location: 2, length: 5))
+}
+
+extension ProjectTests {
+  @MainActor @Test func acceptDuringResolve() async throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture("complete")
+    let editor = model.editor
+    editor.setSelectedRange(NSRange(location: 5, length: 0))
+    let controller = editor.completions
+    let events = root.appendingPathComponent("events")
+    func count() throws -> Int {
+      try String(contentsOf: events, encoding: .utf8).components(
+        separatedBy: "completionItem/resolve"
+      ).count - 1
+    }
+    controller.complete()
+    for _ in 0..<150 {
+      if try count() > 0 { break }
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    try #require(try count() == 1)
+    controller.accept(0)
+    for _ in 0..<150 where !editor.string.hasPrefix("import") {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(editor.string == "import example\nalpha = 2")
+    #expect(try count() == 1)
+    await model.languageService.shutdown()
+  }
 }

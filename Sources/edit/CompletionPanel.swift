@@ -60,17 +60,15 @@ final class CompletionPanel: NSObject, NSTableViewDataSource, NSTableViewDelegat
   }
   func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
 
-  private func icon(_ kind: Int?) -> String {
-    switch kind {
-    case 2, 3, 4: "function"
-    case 7, 8, 22: "cube"
-    case 9: "shippingbox"
-    case 14: "chevron.left.forwardslash.chevron.right"
-    case 15: "text.badge.plus"
-    case 17: "doc"
-    case 19: "folder"
-    default: "circle.fill"
-    }
+  func pending() {
+    table.isEnabled = false
+    panel.alphaValue = 0.78
+  }
+
+  func pageHelp(up: Bool) -> Bool {
+    guard !help.isHidden, panel.parent != nil else { return false }
+    if up { documentation.pageUp(nil) } else { documentation.pageDown(nil) }
+    return true
   }
 
   func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView?
@@ -82,13 +80,13 @@ final class CompletionPanel: NSObject, NSTableViewDataSource, NSTableViewDelegat
     cell.identifier = id
     cell.layer?.backgroundColor =
       NSColor(row == selected ? theme.selection : theme.background).cgColor
-    cell.symbol.image = NSImage(systemSymbolName: icon(item.kind), accessibilityDescription: nil)
+    cell.symbol.image = NSImage(
+      systemSymbolName: SymbolIcon(completion: item.kind).rawValue, accessibilityDescription: nil)
     cell.symbol.contentTintColor = NSColor(theme.accent)
     let name = NSMutableAttributedString(
       string: item.label,
       attributes: [.font: Typography.font(size), .foregroundColor: NSColor(theme.text)])
-    let match = (item.label as NSString).range(of: prefix, options: .caseInsensitive)
-    if match.location != NSNotFound {
+    for match in NameMatch(item.label, prefix)?.ranges ?? [] {
       name.addAttribute(.foregroundColor, value: NSColor(theme.accent), range: match)
     }
     if item.deprecated == true || item.tags?.contains(1) == true {
@@ -119,6 +117,8 @@ final class CompletionPanel: NSObject, NSTableViewDataSource, NSTableViewDelegat
       forCharacterRange: NSRange(location: offset, length: 0), actualRange: nil)
     theme = editor.diagnosticTheme
     size = min(22, max(12, Int(editor.font?.pointSize ?? 16) - 1))
+    table.isEnabled = true
+    panel.alphaValue = 1
     rows = items
     self.prefix = prefix
     self.selected = selected
@@ -141,7 +141,11 @@ final class CompletionPanel: NSObject, NSTableViewDataSource, NSTableViewDelegat
   }
 
   func display(_ text: NSAttributedString?) {
-    guard let screen = panel.parent?.screen?.visibleFrame.insetBy(dx: 6, dy: 6) else { return }
+    guard let parent = panel.parent,
+      let display = NSScreen.screens.first(where: { $0.frame.contains(caret.origin) })
+        ?? parent.screen
+    else { return }
+    let screen = display.visibleFrame.insetBy(dx: 6, dy: 6)
     let hasText = (text?.length ?? 0) > 0
     guard !rows.isEmpty || hasText else { return }
     let width: CGFloat = rows.isEmpty ? 0 : min(screen.width, CGFloat(size) * 26)

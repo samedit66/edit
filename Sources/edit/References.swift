@@ -44,7 +44,8 @@ struct ReferenceRow: Sendable {
   var selected: Int?
   var hashes: [URL: Int] = [:]
   var stale = false
-  var files = 0
+  private(set) var urls: Set<URL> = []
+  var files: Int { urls.count }
   private var loader: Task<Void, Never>?
   init(
     name: String, origin: URL, position: LSPPosition, language: String, serverID: String,
@@ -76,7 +77,7 @@ struct ReferenceRow: Sendable {
       if ($0 == active) != ($1 == active) { return $0 == active }
       return $0.path < $1.path
     }
-    files = urls.count
+    self.urls = Set(urls)
     var batches: [Range<Int>] = []
     for url in urls {
       let start = rows.count
@@ -86,7 +87,10 @@ struct ReferenceRow: Sendable {
         let b = $1.selectionRange.start
         return (a.line, a.character) < (b.line, b.character)
       }
-      for target in sorted {
+      // Expert may report the same declaration via both /tmp and /private/tmp.
+      var previous: LSPPosition?
+      for target in sorted where target.selectionRange.start != previous {
+        previous = target.selectionRange.start
         rows.append(ReferenceRow(index: rows.count, target: target, path: path))
       }
       batches.append(start..<rows.count)
