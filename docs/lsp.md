@@ -92,3 +92,37 @@ swift test --filter realRefactoring
 На coloredstrings тестируются переименования _sb, as_bg и StyleBuilder. В отдельной проверке переименования rgb все три сервера пропустили часть обращений через аргумент pytest без аннотации типа. Edit применяет только возвращённые сервером диапазоны.
 
 На Jason тест проверяет Extract variable через Expert. Если сервер не объявляет renameProvider, отдельно проверяются реальные ссылки на Encode.encode и заранее подготовленные правки двух файлов, включая несколько определений do_encode. Такие правки используются только в тесте.
+
+## Форматирование
+
+Edit проверяет возможности documentFormattingProvider и documentRangeFormattingProvider по отдельности. Запросы textDocument/formatting и textDocument/rangeFormatting передают tabSize и insertSpaces из меню Formatter. Поддержка documentOnTypeFormattingProvider учитывается при чтении возможностей сервера. Форматирование при вводе не запускается.
+
+Сервер получает текущую версию документа и координаты UTF-16. Ответ null означает отсутствие правок. Так отвечает Ruff при повторном запросе. Expert может вернуть null во время загрузки проекта. После индексации повторите команду. Edit не переключает инструмент по пустому ответу.
+
+Для CLI Edit подставляет значения в аргументы один раз. Путь с пробелами остаётся одним аргументом.
+
+| Подстановка | Значение |
+|---|---|
+| `{file}`, `{filename}`, `{directory}`, `{project}` | Полный путь, имя файла, каталог файла, корень проекта |
+| `{tabSize}`, `{insertSpaces}` | Размер табуляции и флаг true или false |
+| `{startLine}`, `{startColumn}` | Начало выделения |
+| `{endLine}`, `{endColumn}` | Конец выделения, не входит в диапазон |
+| `{lastLine}` | Последняя затронутая строка включительно |
+
+Строки и столбцы CLI считаются с единицы, столбцы измеряются в скалярных значениях Unicode. Для Black подходит аргумент `--line-ranges={startLine}-{lastLine}`. Для Ruff передайте `--range` и следующей строкой `{startLine}:{startColumn}-{endLine}:{endColumn}`.
+
+На выполнение команды отводится 10 секунд. Edit подключает к стандартным потокам временные файлы в закрытом каталоге и удаляет их после завершения. При ошибке запуска, неверном UTF-8 или пустом результате для непустого кода правки отклоняются. Оба способа используют TextEditPlan и общую проверку документа и диска. Изменение текста, смена сервера или форматтера отменяют запрос.
+
+### Проверка на проектах
+
+Подготовьте копии coloredstrings и jason с зависимостями, как для realRefactoring. Нужны ty, basedpyright-langserver, Ruff, Black, Blue и Expert. Для pylsp установите python-lsp-server и autopep8 в одно окружение.
+
+```sh
+EDIT_FORMAT_PROJECTS=/path/to/checkouts \
+EDIT_FORMAT_PYLSP=/path/to/venv/bin/pylsp \
+EDIT_REFACTOR_PYTHON=/path/to/pytest-venv/bin/python \
+EDIT_EXPERT="$PWD/.build/tools/expert" \
+swift test --filter realFormatting
+```
+
+Тест создаёт отдельную копию проекта для каждого сценария. Он проверяет результат на изменённом буфере, повторный запуск, отмену и повтор правки. Результат сравнивается с прямым вызовом форматтера. Если задан EDIT_REFACTOR_PYTHON, тест запускает pytest или mix test на результате Edit.
