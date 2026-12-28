@@ -290,9 +290,11 @@ struct EditWindow: View {
               systemName: model.expanded.contains(entry.url)
                 ? "chevron.down" : "chevron.right"
             ).font(.caption).frame(width: 10).opacity(entry.folder ? 1 : 0)
-            Image(systemName: entry.folder ? "folder.fill" : "doc.text").foregroundStyle(
-              active
-                ? theme.background : (entry.folder ? theme.accent : theme.text.opacity(0.8)))
+            if entry.folder {
+              Image(systemName: "folder.fill").foregroundStyle(theme.accent)
+            } else {
+              FileIcon(name: entry.name, tint: active ? theme.background : nil)
+            }
             Text(entry.name).fontWeight(active ? .medium : .regular).lineLimit(1)
               .truncationMode(.middle)
             let count = model.languageService.problems.count(entry.url)
@@ -350,7 +352,11 @@ struct EditWindow: View {
 
   var footer: some View {
     HStack(spacing: 12) {
-      Image(systemName: model.activeURL == nil ? "folder" : "doc.text").foregroundStyle(.secondary)
+      if let url = model.activeURL {
+        FileIcon(name: url.lastPathComponent)
+      } else {
+        Image(systemName: "folder").foregroundStyle(.secondary)
+      }
       Text(model.path).lineLimit(1).truncationMode(.middle)
       Button {
         NSPasteboard.general.clearContents()

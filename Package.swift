@@ -22,7 +22,7 @@ let package = Package(
         "LanguageServer", "JSONPlugin", "TOMLPlugin", "HTMLPlugin",
         "PluginAPI", "GitPlugin", "MarkdownPlugin", "PythonPlugin", "ElixirPlugin", "ShellPlugin",
       ],
-      resources: [.copy("Fonts"), .copy("Plugins")]),
+      resources: [.copy("Fonts"), .copy("Icons"), .copy("Plugins")]),
     .testTarget(
       name: "EditTests",
       dependencies: [

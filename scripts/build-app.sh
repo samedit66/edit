@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 swift build -c release -Xlinker -platform_version -Xlinker macos -Xlinker 14.0 -Xlinker "$(xcrun --sdk macosx --show-sdk-version)"
 contents=.build/Edit.app/Contents
 mkdir -p "$contents/MacOS" "$contents/Resources"
-cp -R Sources/edit/Fonts "$contents/Resources/"
+cp -R Sources/edit/Fonts Sources/edit/Icons "$contents/Resources/"
 rsync -a --delete Sources/edit/Plugins/ "$contents/Resources/Plugins/"
 cp .build/release/edit "$contents/MacOS/edit"
 cat > "$contents/Info.plist" <<'PLIST'

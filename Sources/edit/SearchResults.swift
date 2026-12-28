@@ -48,7 +48,11 @@ struct SearchResults: View {
         Text("\(hit.line)").foregroundStyle(theme.muted)
         Text(snippet).font(Font(Typography.font(13)))
       } else {
-        Image(systemName: hit.item.folder ? "folder" : "doc")
+        if hit.item.folder {
+          Image(systemName: "folder")
+        } else {
+          FileIcon(name: hit.item.name)
+        }
         Text(hit.item.name)
         Spacer()
         Text((hit.item.path as NSString).deletingLastPathComponent).foregroundStyle(theme.muted)
@@ -117,8 +121,10 @@ struct SearchResults: View {
             let row = rows[i]
             VStack(alignment: .leading, spacing: 0) {
               if let title = row.group, i == 0 || rows[i - 1].group != title {
-                Text(title).foregroundStyle(theme.accent).lineLimit(1).truncationMode(.middle)
-                  .padding(.top, 6)
+                HStack {
+                  FileIcon(name: (title as NSString).lastPathComponent)
+                  Text(title).foregroundStyle(theme.accent).lineLimit(1).truncationMode(.middle)
+                }.padding(.top, 6)
               }
               Button {
                 search.select(i)

@@ -24,11 +24,12 @@ enum Typography {
   static func clamp(_ size: Int) -> Int { min(range.upperBound, max(range.lowerBound, size)) }
 
   // Finder uses the app's Resources folder. SwiftPM supplies a resource bundle for CLI and tests.
+  static let resources =
+    Bundle.main.bundleIdentifier == "local.edit.texteditor" ? Bundle.main : Bundle.module
+
   private static let register: Void = {
-    let bundle =
-      Bundle.main.bundleIdentifier == "local.edit.texteditor" ? Bundle.main : Bundle.module
     for face in ["FiraCode-Regular", "FiraCode-Bold"] {
-      if let url = bundle.url(forResource: face, withExtension: "ttf", subdirectory: "Fonts") {
+      if let url = resources.url(forResource: face, withExtension: "ttf", subdirectory: "Fonts") {
         CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
       }
     }
