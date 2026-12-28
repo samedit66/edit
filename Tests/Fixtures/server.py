@@ -57,7 +57,7 @@ while line := stream.readline():
             capabilities.update(codeActionProvider=dict(resolveProvider=True))
         if mode == "rename":
             capabilities.update(renameProvider=dict(prepareProvider=True))
-        if mode == "symbols":
+        if mode in ("symbols", "indexing"):
             capabilities.update(referencesProvider=True, typeDefinitionProvider=True, documentHighlightProvider=True, documentSymbolProvider=True,
                                 workspaceSymbolProvider=dict(resolveProvider=True))
         if mode in ("complete", "lifecycle", "typing"):
@@ -194,6 +194,9 @@ while line := stream.readline():
         assert params["data"] == 91
         params["location"]["range"] = dict(start=start, end=end)
         send(id=packet["id"], result=params)
+    elif method == "textDocument/documentSymbol" and mode == "indexing":
+        send(id=packet["id"], result=None)
+        mode = "symbols"
     elif method == "textDocument/documentSymbol":
         span = dict(start=start, end=dict(line=0, character=5))
         send(id=packet["id"], result=[dict(name="alpha", kind=12, range=span, selectionRange=span)])

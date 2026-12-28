@@ -145,6 +145,18 @@ extension ProjectTests {
     return model
   }
 
+  @Test @MainActor func symbolsAfterIndexing() async throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture("indexing")
+    let service = model.languageService
+    #expect(try await service.documentSymbols().isEmpty)
+    #expect(try await service.documentSymbols().first?.name == "alpha")
+    await service.shutdown()
+  }
+
   @Test(arguments: ["native", "fallback", "stub", "navigation"])
   @MainActor func implementationNavigation(_ mode: String) async throws {
     defer {

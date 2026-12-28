@@ -226,7 +226,8 @@ final class LanguageService {
   func documentSymbols() async throws -> [LSPSymbol] {
     if let symbolCache { return symbolCache }
     let items = try await query { try await $0.documentSymbols(version: $1) }
-    symbolCache = items
+    // A server can return no symbols while it is still indexing this revision.
+    if !items.isEmpty { symbolCache = items }
     return items
   }
 
