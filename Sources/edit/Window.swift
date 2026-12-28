@@ -505,7 +505,10 @@ struct EditWindow: View {
       }
       Spacer()
       if model.canPreview {
-        Picker("View", selection: Binding(get: { model.showingPreview }, set: model.switchView)) {
+        Picker(
+          "View",
+          selection: Binding(get: { model.showingPreview }, set: { model.switchView(preview: $0) })
+        ) {
           Text("Source").tag(false)
           Text("Preview").tag(true)
         }
