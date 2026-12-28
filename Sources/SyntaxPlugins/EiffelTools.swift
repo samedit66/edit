@@ -7,6 +7,15 @@ let eiffelTools = ToolProfile(
     id: "eiffel.gelsp", name: "Gobo Eiffel Language Server", languageID: "eiffel",
     executable: "gelsp", arguments: ["--stdio"]),
   configure: { context in
+    let bins = context.installs("github-gobo-eiffel-gobo")
+    let paths = context.installed("gelsp", bins: bins)
+    context.use("gelsp", candidates: paths)
+    if let path = context.paths["gelsp"],
+      bins.contains((path as NSString).deletingLastPathComponent)
+    {
+      context.environment["GOBO"] =
+        URL(fileURLWithPath: path).deletingLastPathComponent().deletingLastPathComponent().path
+    }
     if let gobo = context.environment["GOBO"] { context.prioritize([gobo + "/bin"]) }
     if let ise = context.environment["ISE_EIFFEL"],
       let platform = context.environment["ISE_PLATFORM"]

@@ -120,3 +120,23 @@ extension ProjectTests {
     #expect(model.tools?.blocked != nil)
   }
 }
+extension ProjectTests {
+  @Test func managedPython() throws {
+    defer { cleanup() }
+    let py = try fakeTool("versions/3.11.4/bin/python3")
+    _ = try fakeTool("versions/3.13.4/bin/python3")
+    _ = try fixture(".python-version", "3.11\n")
+    var context = ToolContext(root: root, environment: ["PYENV_ROOT": root.path])
+    context.python(pin: nil)
+    #expect(context.paths["python"] == py.path)
+  }
+  @Test func versionFilesAreData() throws {
+    defer { cleanup() }
+    let config = try fixture(".tool-versions", "elixir 1.18.2-otp-27\nerlang 27.1")
+    let context = ToolContext(root: root, environment: [:])
+    #expect(context.version("elixir") == "1.18.2-otp-27")
+    try Data("[tools]\nelixir = \"1.19\"".utf8).write(
+      to: config.deletingLastPathComponent().appendingPathComponent("mise.toml"))
+    #expect(context.version("elixir") == "1.19")
+  }
+}

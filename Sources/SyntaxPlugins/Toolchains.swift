@@ -1,0 +1,85 @@
+import Foundation
+import PluginAPI
+
+extension ToolContext {
+  mutating func nodeInstallation() {
+    let nvm = home("NVM_DIR", ".nvm") + "/versions/node"
+    let volta = home("VOLTA_HOME", ".volta") + "/tools/image/node"
+    let fnm = home("FNM_DIR", ".local/share/fnm") + "/node-versions"
+    var bins = installs("node", other: [nvm, volta])
+    bins += installs("nodejs", other: [fnm], suffix: "/installation/bin")
+    var request = version("node", files: [".nvmrc", ".node-version"]) ?? version("nodejs")
+    if request == nil, let data = root.smallText("package.json"),
+      let json = try? JSONSerialization.jsonObject(with: Data(data.utf8)) as? [String: Any]
+    {
+      request = (json["volta"] as? [String: Any])?["node"] as? String
+    }
+    let nodes = installed("node", bins: bins, request: request)
+    use("node", candidates: nodes)
+  }
+  mutating func swiftInstallation() {
+    let developer =
+      environment["DEVELOPER_DIR"]
+      ?? URL(fileURLWithPath: "/var/db/xcode_select_link").resolvingSymlinksInPath().path
+    let locations = [
+      developer + "/Toolchains/XcodeDefault.xctoolchain/usr/bin",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin",
+      developer + "/usr/bin",
+    ]
+    let bins =
+      locations
+      + installs(
+        "swift",
+        other: [
+          NSHomeDirectory() + "/Library/Developer/Toolchains", "/Library/Developer/Toolchains",
+        ], suffix: "/usr/bin")
+    let candidates = installed("swift", bins: bins)
+    use("swift", candidates: candidates.filter { $0 != "/usr/bin/swift" } + candidates)
+    if let swift = paths["swift"], swift.contains("/Contents/Developer/Toolchains/") {
+      environment["DEVELOPER_DIR"] = swift.components(separatedBy: "/Toolchains/")[0]
+    }
+  }
+
+  mutating func rustInstallation() {
+    environment["RUSTUP_AUTO_INSTALL"] = "0"
+    let rustup = home("RUSTUP_HOME", ".rustup")
+    let cargo = home("CARGO_HOME", ".cargo") + "/bin"
+    let bins = installs("rust", other: [rustup + "/toolchains"])
+    var requested = environment["RUSTUP_TOOLCHAIN"]
+    for folder in folders where requested == nil {
+      if let config = folder.smallText("rust-toolchain.toml") ?? folder.smallText("rust-toolchain")
+      {
+        if let match = config.firstMatch(of: /channel\s*=\s*["']([^"']+)["']/) {
+          requested = String(match.1)
+        } else if !config.contains("[") {
+          requested = config.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+      }
+    }
+    if requested == nil, let config = URL(fileURLWithPath: rustup).smallText("settings.toml"),
+      let found = config.firstMatch(of: /default_toolchain\s*=\s*"([^"]+)"/)
+    {
+      requested = String(found.1)
+    }
+    let preferred = bins.filter { bin in
+      guard let requested else { return false }
+      return bin.contains("/" + requested + "/") || bin.contains("/" + requested + "-")
+    }
+    if let requested, preferred.isEmpty && pins["rustc"] == nil {
+      blocked = "Missing Rust toolchain · " + String(requested.prefix(64))
+      unavailable.insert("rustfmt")
+    }
+    let compilers = installed("rustc", bins: preferred + bins)
+    let explicit = preferred.compactMap { Executable.candidates($0 + "/rustc").first?.path }
+    use("rustc", candidates: explicit + compilers)
+    for command in ["rust-analyzer", "rustfmt", "cargo", "cargo-clippy"] {
+      let candidates = Executable.candidates(command, path: environment["PATH"] ?? "").map(\.path)
+        .filter { !$0.hasPrefix(cargo + "/") && !$0.hasPrefix(NSHomeDirectory() + "/.cargo/bin/") }
+      select(command, from: candidates, pin: pins[command])
+      if paths[command] == nil {
+        unavailable.insert(command)
+        if command == "rust-analyzer" { notes.append("Missing component · rust-analyzer") }
+      }
+    }
+  }
+}

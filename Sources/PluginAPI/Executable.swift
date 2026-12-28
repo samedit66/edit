@@ -18,6 +18,8 @@ package struct Executable {
   ) -> [String: String] {
     var result = base
     result["PATH"] = directories(base["PATH"] ?? "", extra: extra).joined(separator: ":")
+    result["MISE_AUTO_INSTALL"] = "0"
+    result["MISE_NOT_FOUND_AUTO_INSTALL"] = "0"
     return result
   }
   package static func candidates(

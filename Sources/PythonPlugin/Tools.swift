@@ -24,9 +24,17 @@ extension ToolContext {
       folders.append(URL(fileURLWithPath: active))
     }
     let local = folders.filter { $0.isInside(shared ?? root) }.compactMap(Self.interpreter)
-    let system = ["python3", "python"].flatMap {
-      Executable.candidates($0, path: environment["PATH"] ?? "").map(\.path)
-    }
+    let bins = installs(
+      "python",
+      other: [
+        home("PYENV_ROOT", ".pyenv") + "/versions",
+        home("UV_PYTHON_INSTALL_DIR", ".local/share/uv/python"),
+        "/Library/Frameworks/Python.framework/Versions",
+        NSHomeDirectory() + "/Library/Frameworks/Python.framework/Versions",
+      ])
+    let system = installed(
+      "python3", bins: bins, request: version("python", files: [".python-version"]),
+      aliases: ["python"])
     select("python", from: local + system, pin: pin)
     guard let path = paths["python"], !Executable.candidates(path).isEmpty else { return }
     let bin = URL(fileURLWithPath: path).deletingLastPathComponent()

@@ -12,8 +12,11 @@ package let elixirTools = ToolProfile(
       arguments: ["format", "--stdin-filename", "{file}", "-"])
   ], automatic: ["mix"],
   configure: { context in
-    context.runtime("elixir")
-    context.runtime("erl")
+    for (name, tool) in [("elixir", "elixir"), ("erl", "erlang")] {
+      let options = context.installed(
+        name, bins: context.installs(tool), request: context.version(tool))
+      context.use(name, candidates: options)
+    }
     context.discover("mix", pin: context.pins["mix"])
     if context.paths["erl"] == nil { context.notes.append("Erlang runtime missing") }
   })

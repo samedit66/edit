@@ -367,6 +367,10 @@ final class LanguageService {
     sessions[doc.language] = session
     current = session
     session.context = tools
+    if tools?.unavailable.contains(provider.executable) == true {
+      session.state = "Missing component · " + provider.executable
+      return
+    }
     let builtin = ToolProfile.builtin(doc.language).server
     let configured =
       builtin?.id == provider.id

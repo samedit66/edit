@@ -23,7 +23,7 @@ private func nodeTools(_ language: String) -> ToolProfile {
         arguments: ["format", "--stdin-file-path", "{file}"]),
     ], automatic: ["prettier", "biome"],
     configure: { context in
-      context.runtime("node")
+      context.nodeInstallation()
       let folders = context.detected?.ancestors ?? [context.root]
       let bins = folders.map { $0.appendingPathComponent("node_modules/.bin") }.filter {
         $0.isInside(folders.last ?? context.root) && FileManager.default.fileExists(atPath: $0.path)
@@ -88,7 +88,7 @@ private let swiftTools = ToolProfile(
       arguments: ["format", "--assume-filename", "{file}", "-"])
   ], automatic: ["swift-format"],
   configure: { context in
-    context.runtime("swift")
+    context.swiftInstallation()
     context.discover("swiftc", pin: context.pins["swiftc"])
     if let folder = context.detected?.ancestors.first(where: {
       $0.smallText(".swift-format") != nil
@@ -116,9 +116,7 @@ private let rustTools = ToolProfile(
       arguments: ["--emit", "stdout"])
   ], automatic: ["rustfmt"],
   configure: { context in
-    context.environment["RUSTUP_AUTO_INSTALL"] = "0"
-    context.runtime("rustc")
-    for name in ["cargo", "cargo-clippy"] { context.discover(name, pin: context.pins[name]) }
+    context.rustInstallation()
     if let manifest = context.root.smallText("Cargo.toml"),
       let edition = manifest.firstMatch(of: /[\n\r]\s*edition\s*=\s*["'](2015|2018|2021|2024)["']/)
     {
