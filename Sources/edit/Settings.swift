@@ -22,6 +22,7 @@ enum SettingsSection: String, CaseIterable {
       switch self {
       case .appearance:
         "theme font size sidebar location left right icy violet markdown remote images badges"
+          + " text editor wrap lines show whitespace spaces tabs selection never always"
       case .servers: "language server add restart semantic highlighting executable arguments"
       case .formatting:
         "add formatter default format on save tab size insert spaces ruff black blue"
@@ -86,6 +87,9 @@ private struct SettingsView: View {
   @AppStorage("theme", store: Preferences.shared) private var theme: Theme = .icy
   @AppStorage("sidebarLeft", store: Preferences.shared) private var left = false
   @AppStorage("markdownRemoteImages", store: Preferences.shared) private var remoteImages = false
+  @AppStorage("wrapLines", store: Preferences.shared) private var wrapLines = true
+  @AppStorage("showWhitespace", store: Preferences.shared) private var whitespace: WhitespaceMode =
+    .selection
   @AppStorage("showHover", store: Preferences.shared) private var hover = true
   @AppStorage("hoverDelay", store: Preferences.shared) private var delay = 400
   @AppStorage("showQuickFix", store: Preferences.shared) private var quickFix = true
@@ -136,12 +140,23 @@ private struct SettingsView: View {
       Stepper(
         "Font Size · \(model.fontSize) pt",
         value: Binding(get: { model.fontSize }, set: model.resizeFont(to:)), in: Typography.range)
-      Toggle("Load Remote Images in Markdown Preview", isOn: $remoteImages)
-        .help("Allow HTTPS requests to image hosts, including badges, in all Markdown files.")
-      Toggle("Show Sidebar", isOn: $model.sidebar)
-      Picker("Sidebar Location", selection: $left) {
-        Text("Left").tag(true)
-        Text("Right").tag(false)
+      Section("Text Editor") {
+        Toggle("Wrap Lines", isOn: $wrapLines)
+          .help("Fit long lines to the editor width without changing the file.")
+        Picker("Show Whitespace", selection: $whitespace) {
+          ForEach(WhitespaceMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        }.help("Show spaces as dots and tabs as arrows.")
+      }
+      Section("Sidebar") {
+        Toggle("Show Sidebar", isOn: $model.sidebar)
+        Picker("Sidebar Location", selection: $left) {
+          Text("Left").tag(true)
+          Text("Right").tag(false)
+        }
+      }
+      Section("Markdown") {
+        Toggle("Load Remote Images in Markdown Preview", isOn: $remoteImages)
+          .help("Allow HTTPS requests to image hosts, including badges, in all Markdown files.")
       }
     case .diagnostics:
       Toggle("Show on Hover", isOn: $hover)

@@ -397,8 +397,13 @@ final class TextEditor: NSTextView {
     needsDisplay = true
   }
 
+  var whitespaceMode = WhitespaceMode.selection {
+    didSet { if oldValue != whitespaceMode { needsDisplay = true } }
+  }
+
   override func draw(_ dirtyRect: NSRect) {
     super.draw(dirtyRect)
+    drawWhitespace(in: dirtyRect, color: gutterColor)
     inlays.draw(self, dirty: dirtyRect)
   }
   override func drawBackground(in rect: NSRect) {

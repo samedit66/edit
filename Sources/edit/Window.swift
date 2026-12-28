@@ -34,22 +34,28 @@ struct Shards: View {
 }
 
 struct Editor: NSViewRepresentable {
-  let editor: NSTextView
+  let editor: TextEditor
+  let wrapLines: Bool
+  let whitespace: WhitespaceMode
+
   func makeNSView(context: Context) -> NSScrollView {
     let scroll = NSScrollView()
     scroll.hasVerticalScroller = true
     scroll.autohidesScrollers = true
     scroll.backgroundColor = editor.backgroundColor
     editor.isVerticallyResizable = true
-    editor.isHorizontallyResizable = false
-    editor.autoresizingMask = [.width]
-    editor.textContainer?.widthTracksTextView = true
-    editor.textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
     scroll.documentView = editor
-    (editor as? TextEditor)?.watchViewport(scroll.contentView)
+    editor.configureWrapping(wrapLines, in: scroll)
+    editor.watchViewport(scroll.contentView)
     return scroll
   }
-  func updateNSView(_ nsView: NSScrollView, context: Context) {}
+
+  func updateNSView(_ scroll: NSScrollView, context: Context) {
+    if editor.textContainer?.widthTracksTextView != wrapLines {
+      editor.configureWrapping(wrapLines, in: scroll)
+    }
+    editor.whitespaceMode = whitespace
+  }
 }
 
 struct HoverButton: ButtonStyle {
@@ -139,6 +145,10 @@ struct EditWindow: View {
   @AppStorage("sidebarLeft", store: Preferences.shared) var left = false
   @AppStorage("theme", store: Preferences.shared) var theme: Theme =
     .icy
+  @AppStorage("wrapLines", store: Preferences.shared) private var wrapLines = true
+  @AppStorage("showWhitespace", store: Preferences.shared) private var whitespace: WhitespaceMode =
+    .selection
+
   let toolbar: ProjectToolbar
   let closeWindow: () -> Void
   let cancelSession: () -> Void
@@ -187,7 +197,7 @@ struct EditWindow: View {
                 provider.preview(source: model.editor.string, context: pluginContext)
                   .id(model.activeURL)
               } else if model.document != nil {
-                Editor(editor: model.editor)
+                Editor(editor: model.editor, wrapLines: wrapLines, whitespace: whitespace)
               } else {
                 VStack(spacing: 18) {
                   Image(systemName: "folder").font(.system(size: 44, weight: .light))
