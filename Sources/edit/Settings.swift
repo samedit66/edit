@@ -26,7 +26,8 @@ enum SettingsSection: String, CaseIterable {
       case .appearance:
         "theme font size sidebar location left right icy violet monochromator markdown remote images badges"
           + " text editor wrap lines show whitespace spaces tabs selection never always"
-      case .servers: "language server add restart semantic highlighting executable arguments"
+      case .servers:
+        "language server add restart semantic highlighting executable arguments suggestions completion signature help trigger manually"
       case .formatting:
         "add formatter default format on save tab size insert spaces ruff black blue"
       case .diagnostics: "show on hover delay quick fix"
@@ -180,6 +181,21 @@ private struct SettingsView: View {
             registry: FormatterRegistry(
               preferences: service.registry.preferences, language: language))
         } else if state.section == .servers {
+          Section("All Languages") {
+            Picker(
+              "Show Suggestions",
+              selection: Binding(
+                get: { service.suggestions }, set: { service.suggestions = $0 })
+            ) {
+              ForEach(LanguageService.Suggestions.allCases, id: \.self) { mode in
+                Text(mode.rawValue).tag(mode)
+              }
+            }
+            Toggle(
+              "Show Signature Help Automatically",
+              isOn: Binding(
+                get: { service.automaticSignatures }, set: { service.automaticSignatures = $0 }))
+          }
           ServerSettings(
             model: model, language: language, fallback: manifest.languageServer?.default)
           Toggle(

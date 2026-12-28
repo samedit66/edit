@@ -95,7 +95,7 @@ extension SignatureHelp.Signature {
     if reset { snippet = nil }
   }
 
-  private func closeSignature() {
+  func closeSignature() {
     signatureRequest?.cancel()
     signatureRequest = nil
     selectedOverload = nil
@@ -153,14 +153,17 @@ extension SignatureHelp.Signature {
       signatures?.triggerCharacters?.contains(character) == true
       || signatures?.retriggerCharacters?.contains(character) == true
     if character == ")" || character == "(" || character == "\n" { closeSignature() }
-    if trigger || showingSignature { signature() }
-    if service.completion?.triggerCharacters?.contains(character) == true {
+    if (trigger && service.automaticSignatures) || showingSignature { signature() }
+    if service.suggestions != .manual,
+      service.completion?.triggerCharacters?.contains(character) == true
+    {
       complete(trigger: character)
       return
     }
     let position = editor.selectedRange().location
     let word = service.completion != nil && position > 0 ? editor.word(at: position - 1) : nil
-    if let word, position - word.location >= 2 || list != nil,
+    if let word, position - word.location >= 2 || list != nil || request != nil,
+      service.suggestions == .automatic || list != nil || request != nil,
       !showingSignature
         || !(editor.string as NSString).substring(with: word).allSatisfy(\.isNumber),
       !deleting || list != nil

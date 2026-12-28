@@ -559,6 +559,29 @@ final class LanguageService {
     default: return nil
     }
   }
+  enum Suggestions: String, CaseIterable {
+    case automatic = "Automatically"
+    case triggers = "On Trigger Characters"
+    case manual = "Manually"
+  }
+  var suggestions: Suggestions {
+    get {
+      Suggestions(rawValue: registry.preferences.string(forKey: "suggestions") ?? "") ?? .automatic
+    }
+    set {
+      registry.preferences.set(newValue.rawValue, forKey: "suggestions")
+      editor.completions.closeList()
+      refresh()
+    }
+  }
+  var automaticSignatures: Bool {
+    get { !registry.preferences.bool(forKey: "manualSignatures") }
+    set {
+      registry.preferences.set(!newValue, forKey: "manualSignatures")
+      if !newValue { editor.completions.closeSignature() }
+      refresh()
+    }
+  }
   var checkingProject: Bool { sessions.values.contains { $0.projectTask != nil } }
   var projectError: String? { sessions.values.compactMap(\.projectError).first }
   var checksWorkspace: Bool {

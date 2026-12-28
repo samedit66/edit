@@ -70,6 +70,37 @@ extension ProjectTests {
 }
 
 extension ProjectTests {
+  @MainActor @Test func assistancePreferences() async throws {
+    defer { cleanup() }
+    let model = try await openNavigationFixture("complete")
+    let service = model.languageService
+    let editor = model.editor
+    let controller = editor.completions
+    #expect(service.suggestions == .automatic && service.automaticSignatures)
+    service.suggestions = .manual
+    service.automaticSignatures = false
+    editor.setSelectedRange(NSRange(location: 5, length: 0))
+    func type(_ ch: String) { editor.insertText(ch, replacementRange: editor.selectedRange()) }
+    type("(")
+    type(".")
+    #expect(!controller.active)
+    controller.signature()
+    try await waitUntil { controller.signatureHelp != nil }
+    controller.dismiss()
+    controller.complete()
+    try await waitUntil { !controller.rows.isEmpty }
+    controller.dismiss()
+    service.suggestions = .triggers
+    type("a")
+    type("l")
+    #expect(!controller.active)
+    type(".")
+    try await waitUntil { !controller.rows.isEmpty }
+    await service.shutdown()
+  }
+}
+
+extension ProjectTests {
   @MainActor @Test(arguments: ["declined", "invalid-hover", "warning", "cancelled-hover"])
   func isolatedServerIssue(_ mode: String) async throws {
     defer { cleanup() }
