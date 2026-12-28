@@ -18,6 +18,26 @@ import Testing
   }
 }
 
+@Test func malformedHeaderDiagnostics() throws {
+  for (header, detail) in [
+    ("secretContent-Length: 2", "offset 6"),
+    ("Content-Length: secret", "invalid value"),
+    ("Content-Length: 1\r\nContent-Length: 2", "2 fields"),
+    ("secret", "offset none"),
+  ] {
+    var parser = Framer()
+    let bytes = Data("Content-Length: 2\r\n\r\n{}\(header)\r\n\r\nsecret".utf8)
+    do {
+      try parser.receive(bytes) { _ in }
+      Issue.record("Accepted malformed header")
+    } catch let error as LSPError {
+      #expect(error.localizedDescription.contains("frame 2"))
+      #expect(error.localizedDescription.contains(detail))
+      #expect(!error.localizedDescription.contains("secret"))
+    }
+  }
+}
+
 @Test func positions() throws {
   let index = LineIndex("й🌊\r\n\re\u{301}\n")
   #expect(index.position(3) == LSPPosition(line: 0, character: 3))
@@ -67,6 +87,9 @@ func lifecycle(_ mode: String) async throws {
       ])
   } catch {
     if mode == "incremental" { throw error }
+    let failure = try #require(error as? LSPError)
+    let expected: LSPError.Kind = mode == "bad" ? .framing : mode == "hang" ? .timeout : .connection
+    #expect(failure.kind == expected)
     if mode == "hang" { #expect(error.localizedDescription.contains("timed out")) }
   }
   await client.stop()

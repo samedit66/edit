@@ -1,13 +1,34 @@
 import Foundation
 
-struct LSPError: LocalizedError {
-  let errorDescription: String?
-  init(_ message: String) { errorDescription = message }
+public struct LSPError: LocalizedError {
+  package enum Kind: Sendable {
+    case connection, framing, invalidJSON, timeout, operation, incompatible
+  }
+  package let kind: Kind
+  public let errorDescription: String?
+  init(_ message: String, kind: Kind = .operation) {
+    self.kind = kind
+    errorDescription = message
+  }
 }
 
 struct Framer {
   private var buffer = Data()
   private var length: Int?
+  private var frame = 1
+
+  // A malformed header may include source text. Report only protocol structure.
+  private func invalid(_ reason: String, bytes: Int) -> LSPError {
+    let prefix = buffer.prefix(min(bytes, 8192))
+    let offset = prefix.range(of: Data("Content-Length:".utf8)).map {
+      prefix.distance(from: prefix.startIndex, to: $0.lowerBound)
+    }
+    return LSPError(
+      "\(reason) (frame \(frame), header \(bytes) bytes, Content-Length offset \(offset.map(String.init) ?? "none"))",
+      kind: .framing
+    )
+  }
+
   private static let separator = Data("\r\n\r\n".utf8)
 
   mutating func receive(_ chunk: Data, emit: (Data) throws -> Void) throws {
@@ -15,12 +36,12 @@ struct Framer {
     while true {
       if length == nil {
         guard let separator = buffer.range(of: Self.separator) else {
-          if buffer.count > 8192 { throw LSPError("Oversized LSP header") }
+          if buffer.count > 8192 { throw invalid("Oversized LSP header", bytes: buffer.count) }
           return
         }
         let header = buffer[..<separator.lowerBound]
         guard header.count <= 8192, let string = String(data: header, encoding: .ascii) else {
-          throw LSPError("Invalid LSP header")
+          throw invalid("Invalid LSP header", bytes: header.count)
         }
         let fields = string.components(separatedBy: "\r\n").filter {
           $0.lowercased().hasPrefix("content-length:")
@@ -28,7 +49,10 @@ struct Framer {
         guard fields.count == 1,
           let size = Int(fields[0].dropFirst(15).trimmingCharacters(in: .whitespaces)),
           (1...32 * 1024 * 1024).contains(size)
-        else { throw LSPError("Invalid LSP Content-Length") }
+        else {
+          let reason = fields.count == 1 ? "invalid value" : "\(fields.count) fields"
+          throw invalid("Invalid LSP Content-Length · \(reason)", bytes: header.count)
+        }
         length = size
         buffer.removeSubrange(..<separator.upperBound)
       }
@@ -36,6 +60,7 @@ struct Framer {
       try emit(Data(buffer.prefix(size)))
       buffer.removeFirst(size)
       length = nil
+      frame += 1
     }
   }
 }
@@ -72,7 +97,7 @@ final class LSPTransport: Sendable {
       do {
         while true {
           let data = output.fileHandleForReading.availableData
-          guard !data.isEmpty else { throw LSPError("Server closed its output") }
+          guard !data.isEmpty else { throw LSPError("Server closed its output", kind: .connection) }
           try framer.receive(data) { events.yield($0) }
         }
       } catch { events.finish(throwing: error) }
@@ -85,7 +110,7 @@ final class LSPTransport: Sendable {
         var packet = Data("Content-Length: \(data.count)\r\n\r\n".utf8)
         packet.append(data)
         try input.fileHandleForWriting.write(contentsOf: packet)
-      } catch { events.finish(throwing: error) }
+      } catch { events.finish(throwing: LSPError("Server input closed", kind: .connection)) }
     }
   }
 

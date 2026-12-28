@@ -9,7 +9,7 @@ public actor LSPClient {
   public enum Event: Sendable {
     case refresh(Refresh)
     case diagnostics(DiagnosticReport)
-    case failed(String)
+    case failed(LSPError)
     case message(String)
   }
   public nonisolated let events: AsyncStream<Event>
@@ -134,7 +134,7 @@ public actor LSPClient {
       let result = try await request("initialize", params, timeout)
       let info = try JSONDecoder().decode(InitializeResult.self, from: result)
       guard (info.capabilities.positionEncoding ?? "utf-16") == "utf-16" else {
-        throw LSPError("Server requires a different position encoding")
+        throw LSPError("Server requires a different position encoding", kind: .incompatible)
       }
       guard !stopping else { throw CancellationError() }
       support.diagnostic = info.capabilities.diagnosticProvider
@@ -185,7 +185,7 @@ public actor LSPClient {
     let id = nextID
     let timer = Task {
       try await Task.sleep(for: timeout)
-      cancel(id, error: LSPError("\(method) timed out"))
+      cancel(id, error: LSPError("\(method) timed out", kind: .timeout))
     }
     defer { timer.cancel() }
     return try await withTaskCancellationHandler {
@@ -265,9 +265,9 @@ public actor LSPClient {
   }
 
   private func receive(_ data: Data) throws {
-    guard let packet = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+    guard let packet = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
       packet["jsonrpc"] as? String == "2.0"
-    else { throw LSPError("Invalid JSON-RPC response") }
+    else { throw LSPError("Invalid JSON-RPC response (\(data.count) bytes)", kind: .invalidJSON) }
     if let method = packet["method"] as? String {
       if let id = packet["id"] {
         if method == "workspace/configuration", let configuration,
@@ -319,7 +319,11 @@ public actor LSPClient {
           })
       } else {
         let error = packet["error"] as? [String: Any]
-        reply.resume(throwing: LSPError(error?["message"] as? String ?? "Invalid response"))
+        if let code = error?["code"] as? Int, [-32800, -32801, -32802].contains(code) {
+          reply.resume(throwing: CancellationError())
+        } else {
+          reply.resume(throwing: LSPError("The server couldn't complete this request."))
+        }
       }
     }
   }
@@ -327,7 +331,9 @@ public actor LSPClient {
   private func fail(_ error: Error) {
     for reply in pending.values { reply.resume(throwing: error) }
     pending.removeAll()
-    if !stopping { sink.yield(.failed(error.localizedDescription)) }
+    if !stopping {
+      sink.yield(.failed(error as? LSPError ?? LSPError("Connection lost", kind: .connection)))
+    }
   }
 
   public func open(url: URL, language: String, text: String, version: Int) {

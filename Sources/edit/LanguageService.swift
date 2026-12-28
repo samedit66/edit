@@ -549,7 +549,7 @@ final class LanguageService {
           session.state = text
           self.refresh()
         case .failed(let reason):
-          self.failed(session, reason)
+          self.failed(session, reason.localizedDescription)
           await client.stop(graceful: false)
           return
         }
