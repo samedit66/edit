@@ -36,6 +36,8 @@ package struct ToolContext: Equatable, Sendable {
   package var values: [String: [String]] = [:]
   package var settings: [String: String] = [:]
   package var unavailable = Set<String>()
+  package var serverStamp: Int = 0
+  package var versionArguments: [String: [String]] = [:]
   package var options: Data?
   package var configuration: [String: String] = [:]
   package var preferredFormatter: String?

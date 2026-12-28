@@ -60,6 +60,20 @@ struct ProjectIdentity: Equatable, Sendable {
 }
 
 extension Workspace {
+  var shouldOfferTrust: Bool {
+    guard !trust.asked, !isDraft, let tools, let language = languageService.language else {
+      return false
+    }
+    if let provider = languageService.registry.selected(
+      language, fallback: self.language?.manifest.languageServer?.default,
+      override: toolSettings?["server"]), tools.blocked == nil,
+      !tools.unavailable.contains(provider.executable),
+      !Executable.candidates(tools.command(provider.executable)).isEmpty
+    {
+      return true
+    }
+    return formatters?.onSave == true && formatter != nil
+  }
   var toolPermit: ProcessPermit? {
     guard !isDraft, let url = document?.url, url.isInside(root) else { return nil }
     return trust.permit

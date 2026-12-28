@@ -82,6 +82,9 @@ package let pythonTools = ToolProfile(
   }, environmentFolder: "python", interpreter: ToolContext.interpreter
 ) { context in
   let shared = context.group(file: "pyproject.toml", section: "tool.uv.workspace")
+  for name in ["ty", "ruff", "black", "python", "uv"] {
+    context.versionArguments[name] = ["--version"]
+  }
   context.python(pin: context.pins["python"], shared: shared)
   if let shared { context.root = shared }
   context.discover("uv", pin: context.pins["uv"])

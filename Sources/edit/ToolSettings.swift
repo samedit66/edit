@@ -51,6 +51,7 @@ extension Workspace {
 struct ToolMenu: View {
   @ObservedObject var model: Workspace
   let settings: ToolSettings
+  let showDetails: () -> Void
   var body: some View {
     Menu("Project Tools") {
       let tools = model.tools
@@ -98,7 +99,7 @@ struct ToolMenu: View {
         }
       }
       ForEach((tools?.choices.keys.map { $0 } ?? []).sorted(), id: \.self) { name in
-        Menu(name + " · " + (tools?.paths[name] ?? "Missing")) {
+        Menu(name + " · " + (tools?.source(name) ?? "Missing")) {
           Button("Automatic") {
             settings.pin(name, nil)
             model.updateTools()
@@ -151,6 +152,7 @@ struct ToolMenu: View {
         settings["formatter"] = nil
         model.updateTools()
       }
+      Button("Environment Details…", action: showDetails)
       Button("Refresh Tools") { model.updateTools() }
     }
   }
@@ -160,6 +162,9 @@ struct ToolPreferences: View {
   var body: some View {
     let defaults = model.languageService.registry.preferences
     let paths = defaults.stringArray(forKey: "toolDirectories") ?? []
+    if let tools = model.tools {
+      ToolDetails(model: model, tools: tools).id(model.toolSnapshot?.stamp)
+    }
     Section("Additional Search Paths") {
       ForEach(paths, id: \.self) { path in
         HStack {

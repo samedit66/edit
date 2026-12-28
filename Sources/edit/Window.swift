@@ -221,11 +221,8 @@ struct EditWindow: View {
       model.checkDisk()
       model.checkTools()
     }
-    .onChange(of: model.activeURL, initial: true) {
-      askTrust =
-        !model.trust.asked && !model.isDraft
-        && model.language?.manifest.languageServer?.default != nil
-        && model.languageService.language != nil
+    .onChange(of: model.shouldOfferTrust, initial: true) {
+      askTrust = model.shouldOfferTrust
     }
     .alert("Trust this project?", isPresented: $askTrust) {
       Button("Stay Restricted", role: .cancel) { model.trust.asked = true }
@@ -609,7 +606,9 @@ struct EditWindow: View {
               if let path = model.trust.identity?.path { model.trust.forget(path) }
             }
           }
-          if let settings = model.toolSettings { ToolMenu(model: model, settings: settings) }
+          if let settings = model.toolSettings {
+            ToolMenu(model: model, settings: settings) { toolbar.settings.show(.tools) }
+          }
           if let registry = model.formatters {
             FormatterPicker(model: model, registry: registry)
             if let server = model.languageService.selected {

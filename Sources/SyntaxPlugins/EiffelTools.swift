@@ -7,6 +7,7 @@ let eiffelTools = ToolProfile(
     id: "eiffel.gelsp", name: "Gobo Eiffel Language Server", languageID: "eiffel",
     executable: "gelsp", arguments: ["--stdio"]),
   configure: { context in
+    context.versionArguments = ["gelsp": ["--version"], "gec": ["--version"]]
     let bins = context.installs("github-gobo-eiffel-gobo")
     let paths = context.installed("gelsp", bins: bins)
     context.use("gelsp", candidates: paths)

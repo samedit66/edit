@@ -26,6 +26,9 @@ private func nodeTools(_ language: String) -> ToolProfile {
         arguments: ["format", "--stdin-file-path", "{file}"]),
     ], automatic: ["prettier", "biome"],
     configure: { context in
+      for name in ["node", "tsc", "typescript-language-server", "prettier", "biome"] {
+        context.versionArguments[name] = ["--version"]
+      }
       context.nodeInstallation()
       context.nodeGroup()
       let folders = context.folders.filter {
@@ -95,6 +98,7 @@ private let swiftTools = ToolProfile(
       arguments: ["format", "--assume-filename", "{file}", "-"])
   ], automatic: ["swift-format"],
   configure: { context in
+    context.versionArguments = ["swift": ["--version"], "swift-format": ["--version"]]
     context.swiftInstallation()
     context.discover("swiftc", pin: context.pins["swiftc"])
     if let folder = context.detected?.ancestors.first(where: {
@@ -124,6 +128,9 @@ private let rustTools = ToolProfile(
       arguments: ["--emit", "stdout"])
   ], automatic: ["rustfmt"],
   configure: { context in
+    for name in ["rustc", "cargo", "rustfmt", "rust-analyzer"] {
+      context.versionArguments[name] = ["--version"]
+    }
     context.rustInstallation()
     var source = context.root.smallText("Cargo.toml")
     if let workspace = context.group(file: "Cargo.toml", section: "workspace") {

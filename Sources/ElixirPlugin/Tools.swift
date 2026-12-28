@@ -13,6 +13,7 @@ package let elixirTools = ToolProfile(
       arguments: ["format", "--stdin-filename", "{file}", "-"])
   ], automatic: ["mix"],
   configure: { context in
+    context.versionArguments = ["elixir": ["--version"], "mix": ["--version"]]
     for parent in context.parents {
       guard let source = parent.smallText("mix.exs") else { continue }
       if let apps = source.firstMatch(of: /apps_path:\s*"([^"]+)"/), !source.contains("apps:"),

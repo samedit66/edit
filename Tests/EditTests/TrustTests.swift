@@ -101,3 +101,29 @@ extension ProjectTests {
       ExtensionRegistry.builtins.resolve(file.appendingPathExtension("rs"))?.manifest.id == "rust")
   }
 }
+extension ProjectTests {
+  @Test func revokeRunningTool() async throws {
+    defer { cleanup() }
+    let permit = ProcessPermit()
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/bin/sleep")
+    process.arguments = ["30"]
+    try permit.run(process)
+    permit.revoke()
+    for _ in 0..<100 where process.isRunning { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(!process.isRunning)
+  }
+  @Test func checkVersionAndReplacement() async throws {
+    defer { cleanup() }
+    let tool = try fixture("test-tool", "#!/bin/sh\necho 'release 1'\n")
+    try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
+    let before = ToolSnapshot.fingerprint([tool.path])
+    let permit = ProcessPermit()
+    let context = ToolContext(root: root, environment: [:])
+    #expect(
+      await ToolProbe.version(tool.path, arguments: [], context: context, permit: permit)
+        == "release 1")
+    try Data().write(to: tool, options: .atomic)
+    #expect(before != ToolSnapshot.fingerprint([tool.path]))
+  }
+}

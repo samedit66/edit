@@ -347,10 +347,7 @@ final class LanguageService {
       let provider = registry.selected(
         doc.language, fallback: doc.fallback, override: workspace.toolSettings?["server"])
       let executable = provider?.executable ?? ""
-      if previous.root != tools.root || previous.environment != tools.environment
-        || previous.options != tools.options || previous.configuration != tools.configuration
-        || previous.blocked != tools.blocked
-        || previous.command(executable) != tools.command(executable)
+      if !previous.matches(tools, server: executable)
         || current?.provider != provider || current?.ready == false
       {
         restart()
@@ -361,18 +358,14 @@ final class LanguageService {
   }
   private func activate() {
     defer { refresh() }
-    guard editor.workspace?.tools != nil, let permit = editor.workspace?.toolPermit,
+    guard let permit = editor.workspace?.toolPermit,
       let doc = document,
       let provider = registry.selected(
         doc.language, fallback: doc.fallback, override: editor.workspace?.toolSettings?["server"])
     else { return }
-    let tools = editor.workspace?.tools
+    guard let tools = editor.workspace?.tools else { return }
     if let old = sessions[doc.language],
-      old.provider != provider || old.context?.root != tools?.root
-        || old.context?.environment != tools?.environment || old.context?.options != tools?.options
-        || old.context?.configuration != tools?.configuration
-        || old.context?.blocked != tools?.blocked
-        || old.context?.command(provider.executable) != tools?.command(provider.executable)
+      old.provider != provider || old.context?.matches(tools, server: provider.executable) != true
     {
       sessions.removeValue(forKey: doc.language)
       editor.workspace?.search.serverChanged(doc.language)
@@ -387,7 +380,7 @@ final class LanguageService {
     sessions[doc.language] = session
     current = session
     session.context = tools
-    if tools?.unavailable.contains(provider.executable) == true {
+    if tools.unavailable.contains(provider.executable) == true {
       session.state = "Missing component · " + provider.executable
       return
     }
@@ -396,13 +389,13 @@ final class LanguageService {
       builtin?.id == provider.id
       || (builtin?.executable == (provider.executable as NSString).lastPathComponent
         && builtin?.arguments == provider.arguments)
-    if configured, let message = tools?.blocked {
+    if configured, let message = tools.blocked {
       session.state = message
       return
     }
     guard
       let file = LanguageServerRegistry.executable(
-        tools?.command(provider.executable) ?? provider.executable)
+        tools.command(provider.executable))
     else {
       session.state = "Unavailable · \(provider.executable) not found"
       return
@@ -413,11 +406,11 @@ final class LanguageService {
       guard let session, self?.sessions[doc.language] === session else { return }
       do {
         let version = try await client.start(
-          executable: file, arguments: provider.arguments, root: tools?.root ?? doc.root,
-          environment: tools?.environment ?? Executable.environment(), permit: permit,
-          options: configured ? tools?.options : nil,
-          configuration: configured && tools?.configuration.isEmpty == false
-            ? tools?.configuration : nil)
+          executable: file, arguments: provider.arguments, root: tools.root,
+          environment: tools.environment, permit: permit,
+          options: configured ? tools.options : nil,
+          configuration: configured && tools.configuration.isEmpty == false
+            ? tools.configuration : nil)
         let support = await client.support
         guard self?.sessions[doc.language] === session else { return }
         session.support = support

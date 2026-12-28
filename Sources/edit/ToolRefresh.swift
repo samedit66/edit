@@ -86,6 +86,11 @@ extension Workspace {
         for name in names where !name.contains("/") && context.choices[name] == nil {
           context.discover(name, pin: context.pins[name])
         }
+        if let name = profile.server?.executable, let path = context.paths[name] {
+          context.serverStamp = ToolSnapshot.fingerprint([
+            path, URL(fileURLWithPath: path).resolvingSymlinksInPath().path,
+          ])
+        }
         return (context, ToolSnapshot(context, profile: profile))
       }.value
       guard !Task.isCancelled, let self, self.document?.url == file, self.root == workspace else {
