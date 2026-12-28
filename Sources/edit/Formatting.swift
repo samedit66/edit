@@ -138,6 +138,10 @@ struct FormatterRegistry {
 }
 
 extension Workspace {
+  var indentation: Indentation {
+    editorConfig.indentation(
+      defaults: formatters?.options ?? FormattingOptions(tabSize: 4, insertSpaces: true))
+  }
   var formatters: FormatterRegistry? {
     languageService.language.map {
       FormatterRegistry(preferences: languageService.registry.preferences, language: $0)

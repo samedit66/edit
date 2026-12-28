@@ -106,8 +106,8 @@ extension TextEditPlan {
 }
 
 extension TextEditor {
-  func applyPlan(_ plan: TextEditPlan) throws {
-    let selection = plan.mapSelection(selectedRange(), in: string)
+  func applyPlan(_ plan: TextEditPlan, selection: NSRange? = nil) throws {
+    let selection = selection ?? plan.mapSelection(selectedRange(), in: string)
     completions.dismiss(reset: true)
     keepScroll()
     defer { restoreScroll() }

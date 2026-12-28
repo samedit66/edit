@@ -457,6 +457,7 @@ struct EditWindow: View {
       }
       if model.canSave {
         if !model.showingPreview {
+          IndentationMenu(model: model)
           Button("\(model.position.line):\(model.position.column)") {
             location = ""
             go = true

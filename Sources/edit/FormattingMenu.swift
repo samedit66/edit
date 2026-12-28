@@ -14,8 +14,9 @@ extension FormatterRegistry {
 
 extension Workspace {
   func formatterChanged(_ language: String? = nil) {
-    if language == nil || language == languageService.language, formattingID != nil {
-      editor.refactor.cancel()
+    if language == nil || language == languageService.language {
+      if formattingID != nil { editor.refactor.cancel() }
+      editor.updateTabStops()
     }
     objectWillChange.send()
   }
@@ -190,5 +191,61 @@ struct FormatterForm: View {
           name.isEmpty || duplicate || tool.executable.isEmpty || tool.url == nil)
       }
     }.padding(20).frame(width: 560)
+  }
+}
+
+private struct IndentationControls: View {
+  @ObservedObject var model: Workspace
+
+  var body: some View {
+    if let registry = model.formatters {
+      let indent = model.indentation
+      Picker(
+        "Indent Size",
+        selection: Binding(
+          get: { indent.size },
+          set: {
+            registry.options = FormattingOptions(
+              tabSize: $0, insertSpaces: registry.options.insertSpaces)
+            model.formatterChanged()
+          })
+      ) {
+        ForEach(Set([2, 4, 8, indent.size]).sorted(), id: \.self) { Text(String($0)).tag($0) }
+      }.disabled(model.editorConfig.fixesSize(spaces: indent.spaces))
+      Toggle(
+        "Insert Spaces",
+        isOn: Binding(
+          get: { indent.spaces },
+          set: {
+            registry.options = FormattingOptions(
+              tabSize: registry.options.tabSize, insertSpaces: $0)
+            model.formatterChanged()
+          })
+      ).disabled(model.editorConfig.fixesStyle)
+    }
+  }
+}
+
+struct IndentationMenu: View {
+  @ObservedObject var model: Workspace
+
+  var body: some View {
+    let indent = model.indentation
+    let ending = model.newline == "\r\n" ? "CRLF" : model.newline == "\r" ? "CR" : "LF"
+    let sources = Set(model.editorConfig.origins.values).sorted { $0.path < $1.path }
+    Menu {
+      IndentationControls(model: model)
+      Text("Tab Width: \(indent.width)")
+      Text("Line Ending: \(ending)")
+      if !sources.isEmpty {
+        Divider()
+        ForEach(sources, id: \.self) { url in
+          Button(sources.count == 1 ? "Open .editorconfig" : "Open " + url.path) { model.open(url) }
+        }
+      }
+    } label: {
+      Text("\(indent.spaces ? "Spaces" : "Tabs"): \(indent.size)  \(ending)")
+    }.menuStyle(.borderlessButton).fixedSize().help(
+      sources.isEmpty ? "Indentation and Line Ending" : sources.map(\.path).joined(separator: "\n"))
   }
 }

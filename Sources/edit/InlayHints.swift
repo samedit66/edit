@@ -127,12 +127,16 @@ extension InlayHints {
     }
     kerns.removeAll(keepingCapacity: true)
     for span in indents where NSMaxRange(span) <= storage.length {
-      storage.removeAttribute(.paragraphStyle, range: span)
+      if let style = editor.defaultParagraphStyle {
+        storage.addAttribute(.paragraphStyle, value: style, range: span)
+      } else {
+        storage.removeAttribute(.paragraphStyle, range: span)
+      }
     }
     indents.removeAll()
     storage.endEditing()
     editor.typingAttributes.removeValue(forKey: .kern)
-    editor.typingAttributes.removeValue(forKey: .paragraphStyle)
+    editor.typingAttributes[.paragraphStyle] = editor.defaultParagraphStyle
     editor.needsDisplay = true
   }
 
@@ -222,7 +226,9 @@ extension InlayHints {
     for (offset, width, start) in reservations {
       if start {
         let paragraph = text.paragraphRange(for: NSRange(location: offset, length: 0))
-        let style = NSMutableParagraphStyle()
+        let style =
+          editor.defaultParagraphStyle?.mutableCopy() as? NSMutableParagraphStyle
+          ?? NSMutableParagraphStyle()
         style.firstLineHeadIndent = width
         storage.addAttribute(.paragraphStyle, value: style, range: paragraph)
         indents.append(paragraph)

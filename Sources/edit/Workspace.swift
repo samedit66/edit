@@ -102,6 +102,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     showingPreview = false
     language = format
     bindServer()
+    editor.updateTabStops()
     editor.highlighting.update(editor, syntax: language?.syntax, registry: registry, typing: false)
     focusEditor()
   }
@@ -173,6 +174,50 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
   let editor = TextEditor()
   let languageService: LanguageService
 
+  @Published private(set) var editorConfig = EditorConfig()
+  private var configResolver = EditorConfigResolver()
+  // Timer saves clear dirty, but a later close must still finish the edited file.
+  private var needsCleanup = false
+  private var originalNewline = "\n"
+  var newline: String { editorConfig.newline ?? originalNewline }
+
+  private static func detectNewline(_ text: String) -> String {
+    text.first { $0 == "\r\n" || $0 == "\n" || $0 == "\r" }.map(String.init) ?? "\n"
+  }
+
+  func refreshEditorConfig() {
+    let next = document.map { configResolver.resolve($0.url) } ?? EditorConfig()
+    if next != editorConfig {
+      if next.newline == nil { originalNewline = Self.detectNewline(editor.string) }
+      editorConfig = next
+      editor.updateTabStops()
+    }
+  }
+
+  private func cleanupIfNeeded() {
+    guard needsCleanup, canSave, !paused, !dialog, !editor.hasMarkedText() else { return }
+    refreshEditorConfig()
+    let plan = editorConfig.cleanup(editor.string)
+    if let last = plan.changes.last {
+      // Saving at EOF should leave the caret on the line being edited.
+      let caret = editor.selectedRange()
+      var selection: NSRange?
+      if caret.length == 0, caret.location == editor.string.utf16.count,
+        NSMaxRange(last.range) == caret.location, !last.text.isEmpty,
+        editor.string.last?.isNewline == false
+      {
+        selection = NSRange(
+          location: plan.position(caret.location) - last.text.utf16.count, length: 0)
+      }
+      do { try editor.applyPlan(plan, selection: selection) } catch {
+        warning = error.localizedDescription
+        paused = true
+        return
+      }
+    }
+    needsCleanup = false
+  }
+
   private func bindServer() {
     languageService.bind(url: document?.url, format: language, root: root)
   }
@@ -185,6 +230,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     fontSize = Typography.clamp(size)
     preferences.set(fontSize, forKey: "fontSize")
     editor.resizeText(to: fontSize)
+    editor.updateTabStops()
   }
 
   func resetFont() { resizeFont(to: Typography.standard) }
@@ -431,7 +477,11 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     language = document.flatMap { savedLanguage(for: $0) }
     editor.resetHistory()
     editor.string = document?.text ?? ""
+    originalNewline = Self.detectNewline(editor.string)
     bindServer()
+    editorConfig = document.map { configResolver.resolve($0.url) } ?? EditorConfig()
+    editor.updateTabStops()
+    needsCleanup = false
     editor.highlighting.update(
       editor, syntax: language?.syntax, registry: registry, typing: false)
     dirty = false
@@ -468,6 +518,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     if let url = document?.url { search.edited(url) }
     languageService.update()
     dirty = true
+    needsCleanup = true
     scheduleSave()
   }
   private func scheduleSave() {
@@ -511,6 +562,9 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
       editor.resetHistory()
       session = .text(current.after)
       editor.string = current.after.text
+      originalNewline = Self.detectNewline(current.after.text)
+      editor.updateTabStops()
+      needsCleanup = false
       editor.highlighting.update(
         editor, syntax: language?.syntax, registry: registry, typing: false)
       editor.setSelectedRange(selection)
@@ -545,6 +599,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     }
   }
   func checkDisk() {
+    refreshEditorConfig()
     guard unsupported == nil, !dialog, !paused, let file = document, !file.isNew else { return }
     do {
       // Large fallback files are opt-in. Avoid decoding them on every timer tick.
@@ -568,6 +623,8 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     }
   }
   func saveExplicitly() {
+    refreshEditorConfig()
+    needsCleanup = true
     if document?.isNew == true { dirty = true }
     guard let settings = formatters, settings.onSave, settings.choice != "none",
       let url = document?.url
@@ -597,6 +654,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
 
   func finish() -> Bool {
     guard !dialog else { return false }
+    cleanupIfNeeded()
     rememberLocation()
     save()
     if !dirty { return true }
@@ -769,6 +827,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     let before = document?.original
     checkDisk()
     guard !paused, before == document?.original else { return false }
+    cleanupIfNeeded()
     rememberLocation()
     save()
     return !dirty && !paused

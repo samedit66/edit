@@ -32,8 +32,8 @@ extension Workspace {
   }
 
   @discardableResult func formatDocument(selection: Bool = false) async throws -> Bool {
-    guard canFormat(selection: selection), let provider = formatter, let file = document,
-      let settings = formatters
+    refreshEditorConfig()
+    guard canFormat(selection: selection), let provider = formatter, let file = document
     else {
       throw RefactorError("Formatter unavailable")
     }
@@ -56,7 +56,7 @@ extension Workspace {
     let request = FormattingRequest(
       source: editor.string, file: file.url, project: root,
       selection: selection ? editor.selectedRange() : nil,
-      options: settings.options)
+      options: indentation.options)
     let revision = languageService.revision
     let result: String
     switch provider {
@@ -79,7 +79,7 @@ extension Workspace {
     let plan = await Task.detached { TextEditPlan.replacement(from: request.source, to: result) }
       .value
     try Task.checkCancellation()
-    guard formattingID == id, provider == formatter, settings.options == request.options,
+    guard formattingID == id, provider == formatter, indentation.options == request.options,
       let current = document, current.url == request.file,
       request.source.utf8.elementsEqual(editor.string.utf8), revision == languageService.revision,
       canFormat(selection: selection), !selection || request.selection == editor.selectedRange()

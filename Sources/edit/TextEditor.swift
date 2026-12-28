@@ -19,6 +19,30 @@ final class TextEditor: NSTextView {
     if automatic, let value { completions.typed(value) } else { completions.dismiss() }
   }
 
+  override func insertTab(_ sender: Any?) {
+    guard workspace != nil, !hasMarkedText() else {
+      super.insertTab(sender)
+      return
+    }
+    shiftIndentation(backwards: false)
+  }
+
+  override func insertBacktab(_ sender: Any?) {
+    guard workspace != nil, !hasMarkedText() else {
+      super.insertBacktab(sender)
+      return
+    }
+    shiftIndentation(backwards: true)
+  }
+
+  override func insertNewline(_ sender: Any?) {
+    guard let workspace, !hasMarkedText(), isEditable else {
+      super.insertNewline(sender)
+      return
+    }
+    continueLine(workspace.newline)
+  }
+
   override func paste(_ sender: Any?) {
     completions.dismiss()
     completions.input = true
