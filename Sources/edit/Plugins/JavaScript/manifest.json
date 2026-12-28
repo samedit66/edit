@@ -1,0 +1,8 @@
+{
+  "apiVersion": 1,
+  "id": "javascript",
+  "name": "JavaScript",
+  "files": { "extensions": ["js", "mjs", "cjs", "jsx"] },
+  "editor": "core.text",
+  "syntax": "javascript.syntax"
+}

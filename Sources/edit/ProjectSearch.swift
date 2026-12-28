@@ -27,7 +27,18 @@ enum SearchResult {
   @Published var searchCase: SearchCase = .smart {
     didSet { if searchCase != oldValue { refreshFiles() } }
   }
-  @Published private(set) var results: [SearchResult] = []
+  private(set) var resultGroups: [Range<Int>] = []
+  @Published private(set) var results: [SearchResult] = [] {
+    didSet {
+      resultGroups.removeAll(keepingCapacity: true)
+      var start = results.startIndex
+      for i in results.indices.dropFirst() where results[i].group != results[i - 1].group {
+        resultGroups.append(start..<i)
+        start = i
+      }
+      if start < results.endIndex { resultGroups.append(start..<results.endIndex) }
+    }
+  }
   @Published private(set) var selectedIndex = 0
   @Published private(set) var searching = false
   @Published private(set) var visible = false

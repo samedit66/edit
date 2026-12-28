@@ -3,6 +3,8 @@ import LanguageServer
 
 final class TextEditor: NSTextView {
   let inlays = InlayHints()
+  private(set) var pendingEdit: PresentationEdit?
+  private var pendingHints: InlayHints.PendingEdit?
   let highlights = DocumentHighlights()
   lazy var completions = CompletionController(self)
   @objc func showCompletions() { completions.complete() }
@@ -37,7 +39,11 @@ final class TextEditor: NSTextView {
     guard super.shouldChangeText(in: affectedCharRange, replacementString: replacementString) else {
       return false
     }
-    inlays.clear(self)
+    pendingEdit = replacementString.map {
+      PresentationEdit(range: affectedCharRange, replacement: $0, length: string.utf16.count)
+    }
+    pendingHints = inlays.prepareEdit(
+      affectedCharRange, replacement: replacementString, editor: self)
     if let replacementString {
       completions.edited(affectedCharRange, length: replacementString.utf16.count)
     }
@@ -53,8 +59,8 @@ final class TextEditor: NSTextView {
   lazy var refactor = RenameController(self)
   weak var workspace: Workspace?
   var hoverRange: NSRange?
+  var hoverOffset: Int?
   var definitionLink: NSRange?
-  var pinnedHover: NSPopover?
   var diagnosticTip: DiagnosticTip?
   var diagnosticDelay: Task<Void, Never>?
   private var diagnosticTracking: NSTrackingArea?
@@ -184,7 +190,7 @@ final class TextEditor: NSTextView {
     super.mouseExited(with: event)
     if event.trackingArea === diagnosticTracking {
       clearLink()
-      if pinnedHover == nil { hideDiagnostic() }
+      if diagnosticTip?.pinned != true { hideDiagnostic() }
     }
   }
 
@@ -222,6 +228,17 @@ final class TextEditor: NSTextView {
         return
       }
     }
+    if let tip = diagnosticTip, tip.pinned {
+      switch event.keyCode {
+      case 116:
+        tip.page(up: true)
+        return
+      case 121:
+        tip.page(up: false)
+        return
+      default: break
+      }
+    }
     if event.keyCode == 53 && refactor.busy {
       refactor.cancel()
       return
@@ -231,6 +248,10 @@ final class TextEditor: NSTextView {
   }
 
   override func scrollWheel(with event: NSEvent) {
+    if let tip = diagnosticTip, tip.frame.contains(convert(event.locationInWindow, from: nil)) {
+      // The inner scroll view can pass a gesture on at its bounds.
+      return
+    }
     cancelNavigation()
     completions.dismiss()
     super.scrollWheel(with: event)
@@ -241,14 +262,19 @@ final class TextEditor: NSTextView {
   var diagnostics: [Diagnostic] = [] {
     didSet {
       guard !oldValue.isEmpty || !diagnostics.isEmpty else { return }
-      if let hoverRange,
-        (oldValue + diagnostics).contains(where: {
-          NSIntersectionRange($0.range, hoverRange).length > 0
-        })
-      {
-        hideDiagnostic()
-      }
+      let offset = hoverOffset
+      let previous = offset.flatMap { diagnostic(at: $0, in: oldValue) }
       renderDiagnostics()
+      if let offset {
+        let current = diagnostic(at: offset)
+        if previous?.message != current?.message || previous?.range != current?.range
+          || previous?.severity != current?.severity
+        {
+          hideDiagnostic()
+        } else {
+          diagnosticTip?.setQuickFixEnabled(current?.problem.provisional == false)
+        }
+      }
     }
   }
   // SwiftUI detaches the editor during preview. Keep access to the window's
@@ -323,15 +349,16 @@ final class TextEditor: NSTextView {
     hideDiagnostic()
     font = Typography.font(size)
     highlighting.restyle(self, size: size)
-    inlays.layout(self)
     gutterFont = Typography.font(max(10, size - 3))
     textContainerInset = NSSize(
       width: max(56, gutterFont.maximumAdvancement.width * 5 + 16), height: 20)
+    inlays.layout(self)
     if window != nil { scrollRangeToVisible(selectedRange()) }
     needsDisplay = true
   }
 
   func apply(_ theme: Theme) {
+    if theme != diagnosticTheme { hideDiagnostic() }
     diagnosticTheme = theme
     renderDiagnostics()
     backgroundColor = NSColor(theme.background)
@@ -396,9 +423,13 @@ final class TextEditor: NSTextView {
   }
 
   override func didChangeText() {
+    let pending = pendingHints
+    pendingHints = nil
     inlays.clear(self)
     if !completions.input { completions.dismiss(reset: true) }
     super.didChangeText()
+    pendingEdit = nil
+    if let pending { inlays.restore(pending, editor: self) }
     needsDisplay = true
   }
 }

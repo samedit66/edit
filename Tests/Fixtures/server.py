@@ -37,9 +37,12 @@ while line := stream.readline():
         sync = dict(openClose=True, change=2 if mode == "incremental" else 1,
                     save=dict(includeText=True))
         capabilities = dict(textDocumentSync=sync)
-        if mode == "visual":
+        if mode in ("visual", "long-hint", "reject-hints"):
             capabilities["inlayHintProvider"] = dict(resolveProvider=True)
             capabilities["semanticTokensProvider"]=dict(legend=dict(tokenTypes=["class","parameter"],tokenModifiers=["readonly"]),full=dict(delta=True),range=True)
+        if mode == "reject-presentation":
+            capabilities["semanticTokensProvider"] = dict(legend=dict(tokenTypes=["class"], tokenModifiers=[]), full=True)
+            capabilities["diagnosticProvider"] = dict(interFileDependencies=False, workspaceDiagnostics=False)
         if mode == "pull":
             capabilities["diagnosticProvider"] = dict(identifier="test", interFileDependencies=True, workspaceDiagnostics=True)
         if mode in ("navigation", "delay"):
@@ -69,7 +72,7 @@ while line := stream.readline():
         start = dict(line=0, character=0)
         end = dict(line=0, character=1)
         item = dict(message=mode, severity=1, code=42, range=dict(start=start, end=end))
-        if mode == "pull":
+        if mode in ("pull", "reject-presentation"):
             continue
         if mode == "project":
             send(method="textDocument/publishDiagnostics",params=dict(uri=doc["uri"].rsplit("/",1)[0]+"/other.py", diagnostics=[dict(item, severity=4, tags=[1])]))
@@ -80,6 +83,13 @@ while line := stream.readline():
                  params=dict(uri=doc["uri"], version=doc["version"] + delta,
                              diagnostics=[item] if not delta else []))
     elif method == "textDocument/inlayHint":
+        if mode == "reject-hints" and "text" not in doc:
+            send(id=packet["id"], error=dict(code=-32603, message="Cannot compute updated hints"))
+            continue
+        if mode == "long-hint":
+            parts = [dict(value=v) for v in [": ", "tuple", "["] + ["Literal[123], "] * 30 + ["]"]]
+            send(id=packet["id"], result=[dict(position=dict(line=0, character=5), kind=1, label=parts)])
+            continue
         line_number = params["range"]["start"]["line"]
         send(id=packet["id"], result=[dict(position=dict(line=line_number,character=5),kind=1,label=[dict(value=": "),dict(value="int")],data={"key":42}),dict(position=dict(line=line_number,character=8),kind=2,label="n:",paddingRight=True)])
     elif method == "inlayHint/resolve":
@@ -88,6 +98,10 @@ while line := stream.readline():
         pos=params["position"]
         params["textEdits"]=[dict(range=dict(start=pos,end=pos),newText=": int")]
         send(id=packet["id"],result=params)
+    elif mode == "reject-presentation" and method in (
+        "textDocument/semanticTokens/full", "textDocument/diagnostic"
+    ) and "text" not in doc:
+        send(id=packet["id"], error=dict(code=-32603, message="Cannot refresh presentation"))
     elif method == "textDocument/semanticTokens/full":
         send(id=packet["id"],result=dict(resultId="original",data=[0,0,1,0,0]))
     elif method == "textDocument/semanticTokens/range":

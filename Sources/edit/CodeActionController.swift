@@ -13,7 +13,7 @@ extension TextEditor {
   }
   @objc func quickFix(_ button: NSButton) {
     let range =
-      diagnostics.first { NSLocationInRange(button.tag, $0.range) }?.range
+      diagnostic(at: button.tag)?.range
       ?? NSRange(location: button.tag, length: 0)
     window?.makeFirstResponder(self)
     requestActions(range, only: "quickfix")

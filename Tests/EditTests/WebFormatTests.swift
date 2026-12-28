@@ -91,12 +91,12 @@ extension ProjectTests {
     """
   #expect(
     tokens(source, MarkdownSyntax(), .keyword) == ["i", "i", "div", "div", "br", "null", "true"])
-  let html = try #require(Block.htmlPreview(Block.parse(source)))
+  let html = MarkdownHTML.render(source)
   #expect(html.contains("<h1>Hello</h1>"))
   #expect(html.contains("<strong>Bold</strong> <i>Hi</i> <code>&lt;u&gt;</code>"))
   #expect(html.contains("<div>🌊</div>"))
   #expect(html.contains("<pre><code>&lt;br&gt;</code></pre>"))
-  #expect(Block.htmlPreview(Block.parse("`<i>`\n\n~~~html\n<p>Hi</p>\n~~~")) == nil)
+  #expect(MarkdownHTML.render("`<i>`\n\n~~~html\n<p>Hi</p>\n~~~").contains("&lt;p&gt;Hi&lt;/p&gt;"))
 }
 
 // Keep WebKit startup off the main thread of the other AppKit tests.

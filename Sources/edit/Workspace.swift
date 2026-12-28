@@ -24,6 +24,8 @@ private enum DocumentSession {
 final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
   var projectHistory: WorkspaceEditHistory?
   @Published private(set) var navigation = NavigationHistory()
+  @Published private(set) var recentFiles: [URL] = []
+  @Published var recentSelection: RecentSelection?
   @Published var formattingStatus: String?
   var formattingID: UUID?
   @Published private(set) var navigationMessage: String?
@@ -114,6 +116,16 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     checkDisk()
     focusEditor()
   }
+  private(set) var previewFragment: String?
+
+  func openPreviewLink(_ url: URL, fragment: String?) {
+    open(url)
+    if document?.url == url, language?.preview?.id == "markdown.preview" {
+      switchView(preview: true)
+      previewFragment = fragment
+    }
+  }
+
   func switchView(preview: Bool) {
     guard canPreview else { return }
     if preview && !showingPreview {
@@ -121,6 +133,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
       editor.keepScroll()
     }
     editor.cancelNavigation()
+    previewFragment = nil
     showingPreview = preview
     if !preview { focusEditor() }
   }
@@ -368,6 +381,10 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     load(next, at: pending.point)
   }
   func cancelPreview() {
+    if let waitedFile, unsupported == waitedFile, let cancelWait {
+      cancelWait()
+      return
+    }
     pendingFile = nil
     focusEditor()
   }
@@ -387,7 +404,15 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
       }
     } catch { show(error) }
   }
+  var waitedFile: URL?
+  var closeWaitedWindow: (() -> Void)?
+  var cancelWait: (() -> Void)?
+
   func closeFile() {
+    if let waitedFile, activeURL == waitedFile, let closeWaitedWindow {
+      closeWaitedWindow()
+      return
+    }
     guard activeURL != nil, finish() else { return }
     search.clear()
     load(nil, at: Position())
@@ -397,6 +422,12 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     pendingFile = nil
     showingPreview = false
     session = next
+    recentSelection = nil
+    if let url = activeURL {
+      recentFiles.removeAll { $0 == url }
+      recentFiles.insert(url, at: 0)
+      if recentFiles.count > 30 { recentFiles.removeLast() }
+    }
     language = document.flatMap { savedLanguage(for: $0) }
     editor.resetHistory()
     editor.string = document?.text ?? ""
@@ -497,6 +528,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     do {
       let previous = file
       try file.save(editor.string)
+      if previous.isNew { includeNewFile(file.url) }
       languageService.save()
       if var edit = launchSession, edit.saved.url == file.url {
         // An external reload starts a new baseline for our subsequent writes.
@@ -513,7 +545,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     }
   }
   func checkDisk() {
-    guard unsupported == nil, !dialog, !paused, let file = document else { return }
+    guard unsupported == nil, !dialog, !paused, let file = document, !file.isNew else { return }
     do {
       // Large fallback files are opt-in. Avoid decoding them on every timer tick.
       if file.format == nil, file.original.count > Document.automaticTextLimit,
@@ -536,6 +568,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     }
   }
   func saveExplicitly() {
+    if document?.isNew == true { dirty = true }
     guard let settings = formatters, settings.onSave, settings.choice != "none",
       let url = document?.url
     else {
@@ -697,6 +730,8 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
       problemFilter = ""
       languageService.reset()
       projectHistory = nil
+      recentFiles.removeAll()
+      recentSelection = nil
       navigation = NavigationHistory()
     }
     root = folder
@@ -708,7 +743,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
   }
   func launch(_ target: Target) throws -> Bool {
     try start(target)
-    guard let file = document, let configuration = file.format?.manifest.session else {
+    guard let file = document, !file.isNew, let configuration = file.format?.manifest.session else {
       return false
     }
     launchSession = LaunchSession(configuration: configuration, saved: file, baseline: file.text)
@@ -762,7 +797,11 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     guard finish() else { return }
     let next: DocumentSession?
     do {
-      next = try target.file.map { try DocumentSession(url: $0, registry: registry) }
+      if target.isNew, let url = target.file {
+        next = .text(try Document(new: url, registry: registry))
+      } else {
+        next = try target.file.map { try DocumentSession(url: $0, registry: registry) }
+      }
     } catch let error as EditError where error == .format || error == .large {
       guard let url = target.file else { throw error }
       if activeURL == nil { changeRoot(target.root) }
@@ -779,14 +818,19 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
   func show(_ error: Error) { NSAlert(error: error).runModal() }
 }
 
-extension Workspace: NSMenuItemValidation {
+extension Workspace: NSMenuItemValidation, NSToolbarItemValidation {
+  func validateToolbarItem(_ item: NSToolbarItem) -> Bool { canPerform(item.action) }
+
   func addPreviewCommand(to view: NSMenu) {
     let preview = view.addItem(
       withTitle: "Toggle Preview", action: #selector(togglePreview), keyEquivalent: "V")
     preview.target = self
   }
   func validateMenuItem(_ item: NSMenuItem) -> Bool {
-    switch item.action {
+    !(NSApp.keyWindow?.delegate is SettingsWindow) && canPerform(item.action)
+  }
+  private func canPerform(_ action: Selector?) -> Bool {
+    switch action {
     case #selector(undoProjectEdit): return canRefactor && projectHistory?.undone == false
     case #selector(redoProjectEdit): return canRefactor && projectHistory?.undone == true
     case #selector(togglePreview): return canPreview

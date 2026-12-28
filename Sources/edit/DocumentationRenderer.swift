@@ -1,7 +1,56 @@
 import AppKit
 import LanguageServer
 
+extension Problem.Related {
+  var positionLabel: String {
+    let line = location.selectionRange.start.line
+    let file = location.url.lastPathComponent
+    return (0..<Int.max).contains(line) ? "\(file):\(line + 1)" : file
+  }
+}
+
 enum DocumentationRenderer {
+  // Preserve plain text, including type expressions, except paired inline code delimiters.
+  @MainActor static func message(_ text: String, theme: Theme) -> NSAttributedString {
+    let output = NSMutableAttributedString(
+      string: text,
+      attributes: [
+        .font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor(theme.text),
+      ])
+    for match in text.matches(of: #/`([^`\n]+)`/#).reversed() {
+      let code = NSAttributedString(
+        string: String(match.1),
+        attributes: [
+          .font: Typography.font(13), .foregroundColor: NSColor(theme.accent),
+        ])
+      output.replaceCharacters(in: NSRange(match.range, in: text), with: code)
+    }
+    return output
+  }
+
+  @MainActor static func diagnostic(_ issue: Problem, theme: Theme) -> NSAttributedString {
+    let output = NSMutableAttributedString()
+    func append(_ value: String, _ font: NSFont, _ color: NSColor) {
+      output.append(
+        NSAttributedString(string: value, attributes: [.font: font, .foregroundColor: color]))
+    }
+    let label = ["", "Error", "Warning", "Information", "Hint"][issue.severity]
+    let color = [theme.text, theme.error, theme.warning, theme.accent, theme.muted][issue.severity]
+    append(label, .boldSystemFont(ofSize: 13), NSColor(color))
+    let source = [issue.source, issue.code].compactMap { $0 }.joined(separator: " · ")
+    if !source.isEmpty { append("   " + source, .systemFont(ofSize: 12), NSColor(theme.text)) }
+    append("\n\n", .systemFont(ofSize: 9), NSColor(theme.text))
+    output.append(message(issue.message, theme: theme))
+    if !issue.related.isEmpty {
+      append("\n\nRelated information", .boldSystemFont(ofSize: 12), NSColor(theme.text))
+      for info in issue.related {
+        append("\n\(info.positionLabel)   ", .systemFont(ofSize: 12), NSColor(theme.accent))
+        append(info.message, .systemFont(ofSize: 12), NSColor(theme.text))
+      }
+    }
+    return output
+  }
+
   @MainActor static func render(message: String?, contents: [HoverContent], theme: Theme)
     -> NSAttributedString
   {
@@ -24,7 +73,9 @@ enum DocumentationRenderer {
         append(trimmed, normal, NSColor(theme.text))
         return
       }
-      let lines = trimmed.components(separatedBy: "\n")
+      let lines = trimmed.components(separatedBy: "\n").filter {
+        !["---", "***", "___"].contains($0.trimmingCharacters(in: .whitespaces))
+      }
       for (i, line) in lines.enumerated() {
         if i > 0 { append("\n", normal, NSColor(theme.text)) }
         let source = line.hasPrefix("- ") || line.hasPrefix("* ") ? "• " + line.dropFirst(2) : line

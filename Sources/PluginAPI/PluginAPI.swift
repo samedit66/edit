@@ -98,6 +98,17 @@ public struct InvalidManifest: LocalizedError {
 public struct PluginContext {
   public let fontSize: Int
   public let accent: Color
+  public var background = Color(red: 0.086, green: 0.11, blue: 0.14)
+  public var text = Color.white
+  public var muted = Color.gray
+  public var warning = Color.orange
+  public var stringLiteral = Color.green
+  public var file: URL?
+  public var root: URL?
+  public var fragment: String?
+  public var remoteImages = false
+  public var openFile: (@MainActor (URL, String?) -> Void)?
+  public var highlight: @Sendable (String, String) -> [SyntaxSpan] = { _, _ in [] }
 
   public init(fontSize: Int, accent: Color) {
     self.fontSize = fontSize

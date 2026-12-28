@@ -9,8 +9,10 @@ public struct HTMLSyntax: SyntaxProvider {
     pattern: #"""
       (?ix)
       (?<comment> <!--[\s\S]*?(?:-->|\z) )
+      | (?<cdata> <!\[CDATA\[[\s\S]*?(?:\]\]>|\z) )
+      | <\?[\s\S]*?(?:\?>|\z)
       | (?<doctype> <!doctype\b[^>]*> )
-      | </? (?<tag> [a-z][\w:.-]* ) (?<attributes> (?: [^<>"'] | "[^"]*" | '[^']*' )* ) >
+      | </? (?<tag> [\p{L}_:][\w:.-]* ) (?<attributes> (?: [^<>"'] | "[^"]*" | '[^']*' )* ) >
       | & (?: [a-z]\w* | \x23\d+ | \x23x[\da-f]+ ) ;
       """#)
   private static let attribute = try! NSRegularExpression(
@@ -29,7 +31,8 @@ public struct HTMLSyntax: SyntaxProvider {
       let tag = match.range(withName: "tag")
       if tag.location == NSNotFound {
         let comment = match.range(withName: "comment").location != NSNotFound
-        spans.append(SyntaxSpan(match.range, comment ? .comment : .marker))
+        let cdata = match.range(withName: "cdata").location != NSNotFound
+        spans.append(SyntaxSpan(match.range, comment ? .comment : cdata ? .string : .marker))
         return
       }
       spans.append(SyntaxSpan(tag, .keyword))
@@ -48,5 +51,14 @@ public struct HTMLSyntax: SyntaxProvider {
       }
     }
     return spans
+  }
+}
+
+public struct XMLSyntax: SyntaxProvider {
+  public let id = "xml.syntax"
+  public init() {}
+
+  public func spans(in source: String) -> [SyntaxSpan] {
+    HTMLSyntax().spans(in: source)
   }
 }

@@ -135,7 +135,7 @@ extension ProjectTests {
     _ = NSApplication.shared
     let model = Workspace(root: root)
     #expect(model.registry.diagnostics.isEmpty)
-    #expect(model.registry.creatable.count == 8)
+    #expect(model.registry.creatable.count == 17)
     let url = root.appendingPathComponent("README.MD")
     try Data("# Hello\nBody".utf8).write(to: url)
     try model.start(Target(url.path + ":2:1"))
@@ -198,18 +198,18 @@ extension ProjectTests {
 
   @Test func markdownBlocks() {
     defer { cleanup() }
-    let blocks = Block.parse("# Hello\n\n- one\n- two\n\n> quote\n\n```swift\nlet i = 1\n```")
-    #expect(blocks.first?.heading == 1)
-    #expect(blocks.filter { $0.marker == "•" }.count == 2)
-    #expect(blocks.contains { $0.quote })
-    #expect(blocks.last?.code == true)
+    let html = MarkdownHTML.render("# Hello\n\n- one\n- two\n\n> quote\n\n```swift\nlet i = 1\n```")
+    #expect(html.contains("<h1>Hello</h1>"))
+    #expect(html.components(separatedBy: "<li>").count == 3)
+    #expect(html.contains("<blockquote>"))
+    #expect(html.contains("<pre><code>let i = 1</code></pre>"))
   }
 }
 
 @Test func codePreviewRemovesOneFinalNewline() {
-  let blocks = Block.parse("```sh\nuv sync --locked\n```\n\n```console\n$ echo Hi\nHi\n\n```")
-  let code = blocks.filter(\.code).map { String($0.text.characters) }
-  #expect(code == ["uv sync --locked", "$ echo Hi\nHi\n"])
+  let html = MarkdownHTML.render("```sh\nuv sync --locked\n```\n\n```console\n$ echo Hi\nHi\n\n```")
+  #expect(html.contains("<code>uv sync --locked</code>"))
+  #expect(html.contains("<code>$ echo Hi\nHi\n</code>"))
 }
 
 extension ProjectTests {

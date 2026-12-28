@@ -34,3 +34,23 @@ import LanguageServer
     }
   }
 }
+
+// AppKit and LSP offsets are UTF-16. Keep only spans outside a known single edit.
+struct PresentationEdit {
+  let range: NSRange
+  let delta: Int
+  let newLength: Int
+
+  init(range: NSRange, replacement: String, length: Int) {
+    self.range = range
+    delta = replacement.utf16.count - range.length
+    newLength = length + delta
+  }
+
+  func map(_ span: NSRange) -> NSRange? {
+    if span.length == 0 && span.location == range.location { return nil }
+    if NSMaxRange(span) <= range.location { return span }
+    guard span.location >= NSMaxRange(range) else { return nil }
+    return NSRange(location: span.location + delta, length: span.length)
+  }
+}

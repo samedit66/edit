@@ -7,6 +7,7 @@ contents=.build/Edit.app/Contents
 mkdir -p "$contents/MacOS" "$contents/Resources"
 cp -R Sources/edit/Fonts Sources/edit/Icons "$contents/Resources/"
 rsync -a --delete Sources/edit/Plugins/ "$contents/Resources/Plugins/"
+cp -R .build/release/Edit_MarkdownPlugin.bundle "$contents/Resources/"
 cp .build/release/edit "$contents/MacOS/edit"
 cat > "$contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>

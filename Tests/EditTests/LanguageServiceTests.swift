@@ -47,19 +47,21 @@ extension ProjectTests {
     editor.scheduleDiagnostic(at: point)
     try await waitFor { editor.diagnosticTip != nil }
     let tip = try #require(editor.diagnosticTip)
-    #expect(tip.stringValue == "first\n42")
+    #expect(tip.stringValue == "Error   42\n\nfirst")
     #expect(editor.visibleRect.contains(tip.frame))
     editor.scheduleDiagnostic(at: NSPoint(x: tip.frame.midX, y: tip.frame.midY))
     #expect(editor.diagnosticTip === tip)
     #expect(tip.hitTest(NSPoint(x: tip.frame.midX, y: tip.frame.midY)) != nil)
-    let longTip = DiagnosticTip(frame: NSRect(x: 0, y: point.y + 22, width: 220, height: 100))
+    let longTip = DiagnosticTip()
     longTip.configure(
-      NSAttributedString(string: String(repeating: "long line of documentation\n", count: 100)),
-      anchor: point, color: .white)
+      editor: editor, issue: nil,
+      documentation: NSAttributedString(
+        string: String(repeating: "long line of documentation\n", count: 100)),
+      anchor: point, fixAt: nil, pinned: false)
     #expect(longTip.contains(NSPoint(x: point.x, y: point.y + 11)))
-    let body = try #require(longTip.documentView as? NSTextView)
+    let body = try #require(longTip.scroll.documentView as? NSTextView)
     body.scrollRangeToVisible(NSRange(location: body.string.utf16.count, length: 0))
-    #expect(longTip.contentView.bounds.minY > 0)
+    #expect(longTip.scroll.contentView.bounds.minY > 0)
     #expect(!model.dirty)
     editor.scheduleDiagnostic(at: .zero)
     #expect(editor.diagnosticTip == nil)
@@ -205,12 +207,12 @@ extension ProjectTests {
       editor.trackSymbol(at: point, modifiers: [])
     }
     try #require(editor.diagnosticTip === tip)
-    let body = try #require(tip.documentView as? NSTextView)
+    let body = try #require(tip.scroll.documentView as? NSTextView)
     #expect(tip.frame.height <= 220)
     let target = NSPoint(x: tip.frame.midX, y: tip.frame.midY)
     #expect(tip.hitTest(target)?.isDescendant(of: tip) == true)
     body.scrollRangeToVisible(NSRange(location: body.string.utf16.count, length: 0))
-    #expect(tip.contentView.bounds.minY > 0)
+    #expect(tip.scroll.contentView.bounds.minY > 0)
     #expect(editor.diagnosticTip === tip)
     editor.trackSymbol(at: .zero, modifiers: [])
     #expect(editor.diagnosticTip == nil)

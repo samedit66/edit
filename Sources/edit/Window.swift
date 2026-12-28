@@ -142,12 +142,27 @@ struct EditWindow: View {
   let toolbar: ProjectToolbar
   let closeWindow: () -> Void
   let cancelSession: () -> Void
+  @AppStorage("markdownRemoteImages", store: Preferences.shared) private var remoteImages = false
   private var pluginContext: PluginContext {
-    PluginContext(fontSize: model.fontSize, accent: theme.accent)
+    var context = PluginContext(fontSize: model.fontSize, accent: theme.accent)
+    context.file = model.activeURL
+    context.root = model.root
+    context.fragment = model.previewFragment
+    context.remoteImages = remoteImages
+    context.background = theme.background
+    context.text = theme.text
+    context.muted = theme.muted
+    context.warning = theme.warning
+    context.stringLiteral = theme.stringLiteral
+    context.highlight = { [registry = model.registry] language, code in
+      guard let syntax = registry.embeddedSyntax[language] else { return [] }
+      return registry.highlights(for: code, using: syntax)
+    }
+    context.openFile = { [weak model] url, fragment in
+      model?.openPreviewLink(url, fragment: fragment)
+    }
+    return context
   }
-  @State private var managingServers = false
-  @State private var formatterDraft: CLIFormatter?
-  @State private var serverDraft: LanguageServerProvider?
   @State var go = false
   @State var location = ""
   let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
@@ -193,12 +208,7 @@ struct EditWindow: View {
               }
             }.frame(minHeight: 150)
             if model.problemsVisible {
-              BottomPanel(
-                title: "Problems (\(model.languageService.problems.totals.total))",
-                close: model.toggleProblems, available: area.size.height
-              ) {
-                ProblemsPanel(model: model, theme: theme)
-              }
+              ProblemsPanel(model: model, theme: theme, available: area.size.height)
             }
           }
         }
@@ -219,15 +229,16 @@ struct EditWindow: View {
     .buttonStyle(HoverButton())
     .tint(theme.accent)
     .preferredColorScheme(.dark)
-    .sheet(isPresented: $managingServers) { ServerManager(model: model) }
-    .sheet(item: $formatterDraft) { FormatterForm(model: model, tool: $0) }
-    .sheet(item: $serverDraft) { server in
-      ServerForm(service: model.languageService, server: server)
-    }
     .onChange(of: theme, initial: true) { model.editor.apply(theme) }
     .onReceive(tick) { _ in model.checkDisk() }
+    .onChange(of: left) { toolbar.updateSidebar() }
     .onChange(of: model.sidebar) { toolbar.updateSidebar() }
     .overlay(alignment: .top) { SearchResults(search: model.search, theme: theme).padding(.top, 4) }
+    .overlay {
+      if let selection = model.recentSelection {
+        RecentFiles(model: model, selection: selection, theme: theme)
+      }
+    }
   }
   var visible: [Entry] {
     model.entries.filter { entry in
@@ -357,7 +368,16 @@ struct EditWindow: View {
       } else {
         Image(systemName: "folder").foregroundStyle(.secondary)
       }
-      Text(model.path).lineLimit(1).truncationMode(.middle)
+      Button {
+        model.showRecentFiles()
+      } label: {
+        HStack(spacing: 4) {
+          Text(model.path).lineLimit(1).truncationMode(.middle)
+          if model.recentFiles.contains(where: { $0 != model.activeURL }) {
+            Image(systemName: "chevron.down").font(.caption)
+          }
+        }
+      }.help("Recent Files (⌃Tab)")
       Button {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString((model.activeURL ?? model.root).path, forType: .string)
@@ -471,8 +491,16 @@ struct EditWindow: View {
             }
           }.pickerStyle(.inline)
           Divider()
-          FormattingMenu(model: model, draft: $formatterDraft)
-          ServerMenu(model: model, draft: $serverDraft, managing: $managingServers)
+          if let registry = model.formatters {
+            FormatterPicker(model: model, registry: registry)
+            if let server = model.languageService.selected {
+              Text(server.name + " · " + model.languageService.status)
+              Button("Restart Server", action: model.languageService.restart)
+            }
+            Button("Formatting Settings…") { toolbar.settings.show(.formatting) }
+            Button("Language Server Settings…") { toolbar.settings.show(.servers) }
+            Divider()
+          }
           if model.hasLanguageOverride {
             Button("Reset to Automatic", action: model.resetLanguage)
           }

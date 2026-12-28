@@ -13,85 +13,119 @@ extension FormatterRegistry {
 }
 
 extension Workspace {
-  func formatterChanged() {
-    if formattingID != nil { editor.refactor.cancel() }
+  func formatterChanged(_ language: String? = nil) {
+    if language == nil || language == languageService.language, formattingID != nil {
+      editor.refactor.cancel()
+    }
     objectWillChange.send()
   }
 }
 
-struct FormattingMenu: View {
+struct FormatterPicker: View {
   @ObservedObject var model: Workspace
-  @Binding var draft: CLIFormatter?
+  let registry: FormatterRegistry
   var body: some View {
-    if let registry = model.formatters {
-      Menu("Formatter") {
-        Picker(
-          "Formatter",
-          selection: Binding(
-            get: { registry.choice },
-            set: {
-              registry.choice = $0
-              model.formatterChanged()
-            })
-        ) {
-          Text(
-            registry.choice == "auto"
-              ? "Automatic · " + (model.formatter?.name ?? "Unavailable") : "Automatic"
-          ).tag("auto")
-          Text(
-            model.serverFormatter.map { "Language Server · " + $0.name }
-              ?? "Language Server (unavailable)"
-          )
-          .tag("server").disabled(model.serverFormatter == nil)
-          ForEach(registry.tools) { tool in
-            Text(tool.url == nil ? "\(tool.name) (missing)" : tool.name).tag(tool.id).disabled(
-              tool.url == nil)
-          }
-          Text("None").tag("none")
-        }.pickerStyle(.inline)
-        Divider()
-        Toggle(
-          "Format on Save",
-          isOn: Binding(
-            get: { registry.onSave },
-            set: {
-              registry.onSave = $0
-              model.formatterChanged()
-            }))
-        let options = registry.options
-        Picker(
-          "Tab Size",
-          selection: Binding(
-            get: { options.tabSize },
-            set: {
-              registry.options = FormattingOptions(tabSize: $0, insertSpaces: options.insertSpaces)
-              model.formatterChanged()
-            })
-        ) {
-          ForEach([2, 4, 8], id: \.self) { Text(String($0)).tag($0) }
-        }
-        Toggle(
-          "Insert Spaces",
-          isOn: Binding(
-            get: { options.insertSpaces },
-            set: {
-              registry.options = FormattingOptions(tabSize: options.tabSize, insertSpaces: $0)
-              model.formatterChanged()
-            }))
-        Divider()
-        Button("Add Formatter…") {
-          draft = CLIFormatter(
-            id: UUID().uuidString, name: "", language: registry.language, executable: "",
-            arguments: [], selectionArguments: [])
-        }
-        ForEach(registry.custom) { tool in Button("Edit \(tool.name)…") { draft = tool } }
+    let active = model.languageService.language == registry.language
+    let server = active ? model.serverFormatter : nil
+    Picker(
+      "Formatter",
+      selection: Binding(
+        get: { registry.choice },
+        set: {
+          registry.choice = $0
+          model.formatterChanged(registry.language)
+        })
+    ) {
+      Text(
+        active && registry.choice == "auto"
+          ? "Automatic · " + (model.formatter?.name ?? "Unavailable") : "Automatic"
+      ).tag("auto")
+      Text(
+        server.map { "Language Server · " + $0.name }
+          ?? (active ? "Language Server (unavailable)" : "Language Server")
+      )
+      .tag("server").disabled(active && server == nil)
+      ForEach(registry.tools) { tool in
+        Text(tool.url == nil ? "\(tool.name) (missing)" : tool.name).tag(tool.id).disabled(
+          tool.url == nil)
       }
+      Text("None").tag("none")
     }
+    Toggle(
+      "Format on Save",
+      isOn: Binding(
+        get: { registry.onSave },
+        set: {
+          registry.onSave = $0
+          model.formatterChanged(registry.language)
+        }))
+  }
+}
+
+struct FormattingSettings: View {
+  @ObservedObject var model: Workspace
+  let registry: FormatterRegistry
+  @State private var draft: CLIFormatter?
+  var body: some View {
+    Section {
+      FormatterPicker(model: model, registry: registry)
+      let options = registry.options
+      Picker(
+        "Tab Size",
+        selection: Binding(
+          get: { options.tabSize },
+          set: {
+            registry.options = FormattingOptions(tabSize: $0, insertSpaces: options.insertSpaces)
+            model.formatterChanged(registry.language)
+          })
+      ) {
+        ForEach([2, 4, 8], id: \.self) { Text(String($0)).tag($0) }
+      }
+      Toggle(
+        "Insert Spaces",
+        isOn: Binding(
+          get: { options.insertSpaces },
+          set: {
+            registry.options = FormattingOptions(tabSize: options.tabSize, insertSpaces: $0)
+            model.formatterChanged(registry.language)
+          }))
+    }
+    Section {
+      Button("Add Formatter…", systemImage: "plus") {
+        draft = CLIFormatter(
+          id: UUID().uuidString, name: "", language: registry.language,
+          executable: "", arguments: [], selectionArguments: [])
+      }.buttonStyle(.borderedProminent)
+      ForEach(registry.tools) { tool in
+        let url = tool.url
+        HStack {
+          Image(systemName: "terminal")
+          VStack(alignment: .leading) {
+            Text(tool.name)
+            Text(url?.path ?? tool.executable).font(.caption.monospaced()).foregroundStyle(
+              .secondary
+            )
+            .lineLimit(1).truncationMode(.middle).help(url?.path ?? tool.executable)
+          }
+          Spacer()
+          if case .cli(let selected) = model.formatter, selected == tool {
+            Text("Active").foregroundStyle(.tint)
+          }
+          Text(url == nil ? "Missing" : "Available").foregroundStyle(
+            url == nil ? Color.orange : .green)
+          if registry.custom.contains(tool) { Button("Edit…") { draft = tool } }
+        }
+      }
+    } header: {
+      Text("Formatters")
+    }
+    .sheet(item: $draft) { FormatterForm(model: model, registry: registry, tool: $0) }
   }
 }
 
 struct FormatterForm: View {
   @ObservedObject var model: Workspace
+  let registry: FormatterRegistry
   @State var tool: CLIFormatter
   @Environment(\.dismiss) private var dismiss
   func field(_ title: String, _ args: Binding<[String]>) -> some View {
@@ -105,57 +139,56 @@ struct FormatterForm: View {
     }
   }
   var body: some View {
-    if let registry = model.formatters, registry.language == tool.language {
-      VStack(alignment: .leading, spacing: 12) {
-        Text("CLI Formatter · " + tool.language).font(.headline)
-        TextField("Name", text: $tool.name)
-        HStack {
-          TextField("Executable name or absolute path", text: $tool.executable)
-          Button("Choose…") {
-            let panel = NSOpenPanel()
-            if panel.runModal() == .OK, let url = panel.url { tool.executable = url.path }
-          }
+
+    VStack(alignment: .leading, spacing: 12) {
+      Text("CLI Formatter · " + tool.language).font(.headline)
+      TextField("Name", text: $tool.name)
+      HStack {
+        TextField("Executable name or absolute path", text: $tool.executable)
+        Button("Choose…") {
+          let panel = NSOpenPanel()
+          if panel.runModal() == .OK, let url = panel.url { tool.executable = url.path }
         }
-        Text(
-          "Reads UTF-8 from stdin and writes the full document to stdout. One argument per line, without shell quotes."
-        ).font(.caption)
-        HStack {
-          field("Document arguments", $tool.arguments)
-          field("Selection arguments (optional)", $tool.selectionArguments)
-        }
-        Text(
-          "{file}  {filename}  {directory}  {project}  {tabSize}  {insertSpaces}\n{startLine}  {startColumn}  {endLine}  {endColumn}  {lastLine}"
-        ).font(.caption).textSelection(.enabled)
-        let name = tool.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let duplicate = registry.tools.contains {
-          $0.id != tool.id && $0.name.caseInsensitiveCompare(name) == .orderedSame
-        }
-        HStack {
-          if registry.custom.contains(where: { $0.id == tool.id }) {
-            Button("Remove", role: .destructive) {
-              registry.remove(tool)
-              model.formatterChanged()
-              dismiss()
-            }
-          }
-          if duplicate {
-            Text("Name already used")
-          } else if !tool.executable.isEmpty && tool.url == nil {
-            Text("Executable not found")
-          }
-          Spacer()
-          Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-          Button("Save and Use") {
-            tool.name = name
-            tool.arguments.removeAll(where: \.isEmpty)
-            tool.selectionArguments.removeAll(where: \.isEmpty)
-            registry.store(tool)
-            model.formatterChanged()
+      }
+      Text(
+        "Reads UTF-8 from stdin and writes the full document to stdout. One argument per line, without shell quotes."
+      ).font(.caption)
+      HStack {
+        field("Document arguments", $tool.arguments)
+        field("Selection arguments (optional)", $tool.selectionArguments)
+      }
+      Text(
+        "{file}  {filename}  {directory}  {project}  {tabSize}  {insertSpaces}\n{startLine}  {startColumn}  {endLine}  {endColumn}  {lastLine}"
+      ).font(.caption).textSelection(.enabled)
+      let name = tool.name.trimmingCharacters(in: .whitespacesAndNewlines)
+      let duplicate = registry.tools.contains {
+        $0.id != tool.id && $0.name.caseInsensitiveCompare(name) == .orderedSame
+      }
+      HStack {
+        if registry.custom.contains(where: { $0.id == tool.id }) {
+          Button("Remove", role: .destructive) {
+            registry.remove(tool)
+            model.formatterChanged(registry.language)
             dismiss()
-          }.keyboardShortcut(.defaultAction).disabled(
-            name.isEmpty || duplicate || tool.executable.isEmpty || tool.url == nil)
+          }
         }
-      }.padding(20).frame(width: 560)
-    }
+        if duplicate {
+          Text("Name already used")
+        } else if !tool.executable.isEmpty && tool.url == nil {
+          Text("Executable not found")
+        }
+        Spacer()
+        Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+        Button("Save and Use") {
+          tool.name = name
+          tool.arguments.removeAll(where: \.isEmpty)
+          tool.selectionArguments.removeAll(where: \.isEmpty)
+          registry.store(tool)
+          model.formatterChanged(registry.language)
+          dismiss()
+        }.keyboardShortcut(.defaultAction).disabled(
+          name.isEmpty || duplicate || tool.executable.isEmpty || tool.url == nil)
+      }
+    }.padding(20).frame(width: 560)
   }
 }

@@ -2,6 +2,20 @@ import AppKit
 import LanguageServer
 
 extension CompletionItem {
+  var compactDetail: String {
+    guard
+      let value = [labelDetails?.description, detail, labelDetails?.detail]
+        .compactMap({ $0 }).first(where: { !$0.isEmpty && $0 != "..." && $0 != "…" })
+    else { return "" }
+    if value.hasPrefix("Overload[") { return "Overload" }
+    for arrow in [" -> ", " → "] {
+      if let range = value.range(of: arrow, options: .backwards) {
+        return String(value[range.upperBound...].prefix { !$0.isNewline })
+      }
+    }
+    return value.contains("(") || value.contains("\n") ? "" : value
+  }
+
   static func matching(_ items: [Self], prefix: String) -> [Self] {
     return items.enumerated().compactMap { i, item -> (Int, String, Int)? in
       guard let rank = NameMatch(item.filterText ?? item.label, prefix)?.rank else { return nil }
@@ -56,6 +70,8 @@ extension SignatureHelp.Signature {
   var active: Bool { request != nil || !rows.isEmpty || signatureHelp != nil }
   var input = false
   init(_ editor: TextEditor) { self.editor = editor }
+
+  func fitViewport() { panel?.fitViewport() }
 
   private func showPanel(prefix: String) {
     guard editor.window != nil else { return }
@@ -210,7 +226,12 @@ extension SignatureHelp.Signature {
   private func documentation(_ item: CompletionItem) {
     guard let panel else { return }
     var parts: [HoverContent] = []
-    if let detail = item.detail { parts.append(.code(detail)) }
+    if let detail = item.detail ?? item.labelDetails?.detail ?? item.labelDetails?.description {
+      let signature =
+        detail.hasPrefix("Overload[")
+        ? detail.replacingOccurrences(of: ", (", with: ",\n\n(") : detail
+      parts.append(.code(signature))
+    }
     if let doc = item.documentation { parts.append(doc) }
     panel.display(
       parts.isEmpty
@@ -223,7 +244,9 @@ extension SignatureHelp.Signature {
     resolve?.cancel()
     resolving = nil
     documentation(cache[selected] ?? rows[selected])
-    guard cache[selected] == nil, service?.completion?.resolveProvider == true else { return }
+    guard rows.indices.contains(selected), cache[selected] == nil,
+      service?.completion?.resolveProvider == true
+    else { return }
     resolveItem(selected, commit: false)
   }
 

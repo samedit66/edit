@@ -28,22 +28,32 @@ final class LanguageService {
   let updates = DocumentUpdates()
   private var tokenWindow: LSPRange?
   var semanticEnabled: Bool {
-    get { !registry.preferences.bool(forKey: "hideTokens." + (language ?? "")) }
+    get { semanticEnabled(for: language ?? "") }
     set {
       guard let language else { return }
-      registry.preferences.set(!newValue, forKey: "hideTokens." + language)
-      updateTokens()
-      refresh()
+      setSemantic(newValue, for: language)
     }
   }
-  func enabled(_ setting: HintSetting) -> Bool {
-    !registry.preferences.bool(forKey: "hide." + setting.key + "." + (language ?? ""))
+  func semanticEnabled(for language: String) -> Bool {
+    !registry.preferences.bool(forKey: "hideTokens." + language)
   }
-  func setHint(_ setting: HintSetting, enabled: Bool) {
-    guard let language else { return }
+  func setSemantic(_ enabled: Bool, for language: String) {
+    registry.preferences.set(!enabled, forKey: "hideTokens." + language)
+    if language == self.language {
+      updateTokens()
+    }
+    refresh()
+  }
+  func enabled(_ setting: HintSetting, for target: String? = nil) -> Bool {
+    !registry.preferences.bool(forKey: "hide." + setting.key + "." + (target ?? language ?? ""))
+  }
+  func setHint(_ setting: HintSetting, enabled: Bool, for target: String? = nil) {
+    guard let language = target ?? language else { return }
     registry.preferences.set(!enabled, forKey: "hide." + setting.key + "." + language)
-    editor.inlays.clear(editor)
-    updateHints()
+    if language == self.language {
+      editor.inlays.clear(editor)
+      updateHints()
+    }
     refresh()
   }
   func resolveHint(_ hint: InlayHint) async throws -> InlayHint {
@@ -64,7 +74,14 @@ final class LanguageService {
       let index = self.updates.lines(editor.string)
       let range = index.lines(around: visible, padding: 40)
       guard let window = index.range(range) else { return }
-      let hints = try await self.query { try await $0.hints(range: range, version: $1) }
+      let hints: [InlayHint]
+      do {
+        hints = try await self.query { try await $0.hints(range: range, version: $1) }
+      } catch {
+        // Cancellation means a newer edit or request already owns the display.
+        if !Task.isCancelled, editor.inlays.window == nil { editor.inlays.clear(editor) }
+        return
+      }
       guard !editor.hasMarkedText() else { return }
       if index.lines(around: editor.characters(in: editor.visibleRect), padding: 40) != range {
         self.updateHints()
@@ -108,8 +125,17 @@ final class LanguageService {
       } else if !options.full {
         return
       }
-      let tokens = try await self.query {
-        try await $0.semanticTokens(version: $1, range: range, index: index)
+      let tokens: [SemanticToken]
+      do {
+        tokens = try await self.query {
+          try await $0.semanticTokens(version: $1, range: range, index: index)
+        }
+      } catch {
+        if !Task.isCancelled && !scrolling {
+          editor.semanticTokens = []
+          editor.renderDiagnostics()
+        }
+        return
       }
       guard !editor.hasMarkedText() else { return }
       if let range,
@@ -150,6 +176,14 @@ final class LanguageService {
 
   func codeActions(_ range: NSRange, only: String? = nil) async throws -> [CodeAction] {
     let diagnostics = editor.diagnostics
+    if only != "source.organizeImports",
+      diagnostics.contains(where: {
+        $0.problem.provisional && range.location <= NSMaxRange($0.range)
+          && NSMaxRange(range) >= $0.range.location
+      })
+    {
+      throw RefactorError("Waiting for updated diagnostics")
+    }
     return try await query {
       try await $0.codeActions(range: range, diagnostics: diagnostics, only: only, version: $1)
     }
@@ -271,14 +305,26 @@ final class LanguageService {
 
   func select(_ id: String?) {
     guard let language else { return }
+    select(id, for: language)
+  }
+
+  func select(_ id: String?, for language: String) {
     registry.select(id, language: language)
-    restart()
+    restart(language)
   }
 
   func restart() {
     guard let language else { return }
+    restart(language)
+  }
+
+  func restart(_ language: String) {
     editor.workspace?.search.serverChanged(language)
     if let old = sessions.removeValue(forKey: language) { retire([old]) }
+    guard language == self.language else {
+      refresh()
+      return
+    }
     current = nil
     clear()
     activate()
@@ -332,10 +378,11 @@ final class LanguageService {
     var redraw = false
     for report in reports {
       if current === session, document?.url.standardizedFileURL == report.url {
-        guard report.version == nil || report.version == version else { continue }
+        guard report.version.map({ $0 == version }) ?? (debounce == nil) else { continue }
         redraw = true
       }
       problems.accept(report, language: language, sequence: sequence)
+      reconcileSelection(report.url, language: language)
     }
     if redraw, let doc = document {
       let lines = updates.lines(editor.string)
@@ -395,10 +442,14 @@ final class LanguageService {
       guard let self, let session, self.current === session else { return }
       let sequence = self.problems.next()
       let previous = self.problems.entries[doc.language]?[doc.url.standardizedFileURL]?.resultID
-      let reports = try await self.query {
-        try await $0.documentDiagnostics(version: $1, previous: previous)
+      do {
+        let reports = try await self.query {
+          try await $0.documentDiagnostics(version: $1, previous: previous)
+        }
+        self.receive(reports, from: session, sequence: sequence)
+      } catch {
+        if !Task.isCancelled { self.discardProvisionalDiagnostics() }
       }
-      self.receive(reports, from: session, sequence: sequence)
     }
   }
   private func listen(_ session: Session) {
@@ -450,17 +501,68 @@ final class LanguageService {
     }
   }
 
+  private func discardProvisionalDiagnostics() {
+    guard let doc = document, editor.diagnostics.first?.problem.provisional == true else { return }
+    problems.invalidate(doc.url, language: doc.language)
+    editor.diagnostics = []
+    reconcileSelection(doc.url, language: doc.language)
+    refresh()
+  }
+
+  private func reconcileSelection(_ url: URL, language: String) {
+    guard let model = editor.workspace, let selection = model.selectedProblem,
+      selection.url == url.standardizedFileURL, selection.language == language,
+      !problems.items(url, language: language).contains(where: { $0.id == selection.identity })
+    else { return }
+    model.selectedProblem = nil
+  }
+
+  private func updatePresentation(editing: Bool) {
+    let hadTokens = !editor.semanticTokens.isEmpty
+    var retained = [Diagnostic]()
+    if editing, let edit = editor.pendingEdit, edit.newLength == editor.string.utf16.count,
+      !editor.hasMarkedText()
+    {
+      editor.semanticTokens =
+        semanticEnabled
+        ? editor.semanticTokens.compactMap { token in
+          guard let span = edit.map(token.range) else { return nil }
+          var copy = token
+          copy.range = span
+          return copy
+        } : []
+      let source = editor.string
+      for issue in editor.diagnostics {
+        guard let span = edit.map(issue.range) else { continue }
+        var range = issue.problem.range
+        if issue.range.location >= NSMaxRange(edit.range) {
+          let lines = updates.lines(source)
+          range = LSPRange(
+            start: lines.position(span.location), end: lines.position(NSMaxRange(span)))
+        }
+        retained.append(issue.provisional(at: span, range: range))
+      }
+    } else {
+      editor.semanticTokens = []
+    }
+    if editing, let doc = document {
+      problems.invalidate(doc.url, language: doc.language, retaining: retained.map(\.problem))
+      reconcileSelection(doc.url, language: doc.language)
+    }
+    if !editor.diagnostics.isEmpty {
+      editor.diagnostics = retained
+    } else if hadTokens {
+      editor.renderDiagnostics()
+    }
+  }
+
   private func clear(editing: Bool = false) {
-    if editing, let doc = document { problems.invalidate(doc.url, language: doc.language) }
     if !editing { editor.completions.dismiss(reset: true) }
     editor.refactor.cancel()
     updates.cancel()
     editor.inlays.clear(editor)
     tokenWindow = nil
-    if !editor.semanticTokens.isEmpty {
-      editor.semanticTokens = []
-      editor.renderDiagnostics()
-    }
+    updatePresentation(editing: editing)
     symbolCache = nil
     editor.workspace?.search.invalidateSymbols()
     editor.highlights.clear(editor)
@@ -468,7 +570,6 @@ final class LanguageService {
     version += 1
     debounce?.cancel()
     debounce = nil
-    editor.diagnostics = []
   }
 
   func update() {
@@ -518,6 +619,7 @@ final class LanguageService {
   }
 
   func close() {
+    discardProvisionalDiagnostics()
     if ready, let client = current?.client { enqueue { await client.close() } }
     clear()
     current = nil

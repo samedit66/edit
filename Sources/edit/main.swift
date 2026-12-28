@@ -3,10 +3,22 @@ import SwiftUI
 
 @MainActor
 final class Delegate: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSWindowDelegate {
-  let model = Workspace(
-    root: URL(fileURLWithPath: FileManager.default.currentDirectoryPath), registry: .installed())
+  let model: Workspace
+  let target: Target?
+
+  init(target: Target? = nil, registry: ExtensionRegistry = .installed(), wait: Bool = false) {
+    self.target = target
+    model = Workspace(
+      root: URL(fileURLWithPath: FileManager.default.currentDirectoryPath), registry: registry)
+    super.init()
+    if wait {
+      model.waitedFile = target?.file
+      model.cancelWait = { [weak self] in self?.cancelWait() }
+      model.closeWaitedWindow = { [weak self] in self?.window.performClose(nil) }
+    }
+  }
   lazy var projectToolbar = ProjectToolbar(model: model)
-  let window = NSWindow(
+  let window = ProjectWindow(
     contentRect: NSRect(x: 0, y: 0, width: 1120, height: 720),
     styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
     backing: .buffered, defer: false)
@@ -17,7 +29,11 @@ final class Delegate: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSW
       bar.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = m
       return m
     }
-    menu("Edit").addItem(
+    let app = menu("Edit")
+    app.addItem(withTitle: "Settings…", action: #selector(settings), keyEquivalent: ",").target =
+      self
+    app.addItem(.separator())
+    app.addItem(
       withTitle: "Quit Edit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     let file = menu("File")
     for (name, key, action) in [
@@ -79,6 +95,8 @@ final class Delegate: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSW
     view.addItem(.separator())
     model.addFontCommands(to: view)
     NSApp.mainMenu = bar
+    window.tabbingMode = .disallowed
+    window.workspace = model
     window.delegate = self
     window.titleVisibility = .hidden
     window.titlebarAppearsTransparent = true
@@ -100,11 +118,8 @@ final class Delegate: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSW
       alert.runModal()
     }
     do {
-      if CommandLine.arguments.count == 1 && Bundle.main.bundleIdentifier == "local.edit.texteditor"
-      {
-        model.chooseProject()
-      } else {
-        if try model.launch(Target(CommandLine.arguments.dropFirst().first ?? ".")),
+      if let target {
+        if try model.launch(target),
           let configuration = model.launchSession?.configuration,
           configuration.actions.contains(.cancel)
         {
@@ -113,23 +128,35 @@ final class Delegate: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSW
             withTitle: "Cancel \(configuration.title)", action: #selector(cancelSession),
             keyEquivalent: "."
           ).target = self
+        } else if model.cancelWait != nil {
+          file.addItem(.separator())
+          file.addItem(
+            withTitle: "Cancel Wait", action: #selector(cancelWait), keyEquivalent: "."
+          ).target = self
         }
+      } else {
+        model.chooseProject()
       }
     } catch {
-      model.show(error)
+      fail(error)
     }
   }
   func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-    menuItem.action != #selector(save) || model.canSave
+    if menuItem.action == #selector(settings) || menuItem.action == #selector(close) { return true }
+    return window.isKeyWindow && (menuItem.action != #selector(save) || model.canSave)
+  }
+  @objc func cancelWait() {
+    if model.finish() { exitAfterShutdown(EXIT_FAILURE) }
   }
   @objc func cancelSession() {
     // Normal AppKit termination would save the draft and report success to the caller.
-    if let status = model.cancelSession() {
-      guard model.languageService.needsShutdown else { exit(status) }
-      Task {
-        await model.languageService.shutdown()
-        exit(status)
-      }
+    if let status = model.cancelSession() { exitAfterShutdown(status) }
+  }
+  private func exitAfterShutdown(_ status: Int32) {
+    guard model.languageService.needsShutdown else { exit(status) }
+    Task {
+      await model.languageService.shutdown()
+      exit(status)
     }
   }
   @objc func save() { model.saveExplicitly() }
@@ -139,13 +166,18 @@ final class Delegate: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSW
   @objc func toggle() { model.sidebar.toggle() }
   @objc func newFile() { model.create() }
   @objc func openProject() { model.chooseProject() }
-  @objc func close() { window.performClose(nil) }
+  @objc func settings() { projectToolbar.settings.show() }
+  @objc func close() { NSApp.keyWindow?.performClose(nil) }
+  func windowWillClose(_ notification: Notification) {
+    projectToolbar.settings.close()
+  }
   private var closingWindow = false
   func windowShouldClose(_ sender: NSWindow) -> Bool {
     closingWindow = model.finishLaunch()
     return closingWindow
   }
   func windowDidResignKey(_ notification: Notification) {
+    model.recentSelection = nil
     model.editor.completions.dismiss()
     model.save()
   }
@@ -162,8 +194,31 @@ final class Delegate: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSW
   }
 }
 
-let application = NSApplication.shared
-let delegate = Delegate()
-application.setActivationPolicy(.regular)
-application.delegate = delegate
-application.run()
+func fail(_ error: Error) -> Never {
+  FileHandle.standardError.write(Data("edit: \(error.localizedDescription)\n".utf8))
+  exit(EXIT_FAILURE)
+}
+
+do {
+  let arguments = Array(CommandLine.arguments.dropFirst())
+  let cli = try CLI(arguments)
+  if let output = cli.output {
+    print(output)
+    exit(EXIT_SUCCESS)
+  }
+  let registry = ExtensionRegistry.installed()
+  let finder = arguments.isEmpty && Bundle.main.bundleIdentifier == "local.edit.texteditor"
+  let target = finder ? nil : try cli.target()
+  let wait = target.map { cli.shouldWait(for: $0, registry: registry) } ?? false
+  if let target, !wait && !cli.foreground {
+    try cli.detach(target)
+    exit(EXIT_SUCCESS)
+  }
+  let application = NSApplication.shared
+  let delegate = Delegate(target: target, registry: registry, wait: wait)
+  application.setActivationPolicy(.regular)
+  application.delegate = delegate
+  withExtendedLifetime(delegate) { application.run() }
+} catch {
+  fail(error)
+}

@@ -7,6 +7,7 @@ import MarkdownPlugin
 import PluginAPI
 import PythonPlugin
 import ShellPlugin
+import SyntaxPlugins
 import TOMLPlugin
 
 struct UTF8Editor: EditorProvider {
@@ -45,6 +46,9 @@ extension ExtensionRegistry {
       servers: [pythonServer],
       previews: [MarkdownPreview(), HTMLPreview()],
       syntaxes: [
+        TokenSyntax.swift, TokenSyntax.eiffel, XMLSyntax(), TokenSyntax.yaml,
+        TokenSyntax.javascript, TokenSyntax.typescript, TokenSyntax.css, TokenSyntax.sql,
+        TokenSyntax.diff,
         JSONSyntax(), TOMLSyntax(), HTMLSyntax(),
         GitMessageSyntax(), GitRebaseSyntax(), MarkdownSyntax(), PythonSyntax(), ElixirSyntax(),
         ShellSyntax(), ShellSessionSyntax(),

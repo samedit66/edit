@@ -20,7 +20,9 @@ struct SearchResults: View {
         if let span = row.emphasis {
           HStack(spacing: 0) {
             Text(String(text[..<span.lowerBound])).truncationMode(.head)
-            Text(String(text[span])).foregroundColor(theme.accent).layoutPriority(1)
+            Text(String(text[span])).foregroundColor(theme.accent).bold()
+              .background(theme.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 3))
+              .layoutPriority(1)
             Text(String(text[span.upperBound...])).truncationMode(.tail)
           }.font(Font(Typography.font(13)))
         } else {
@@ -107,7 +109,8 @@ struct SearchResults: View {
           }.font(.caption).foregroundStyle(.secondary).padding(.horizontal, 6).padding(.bottom, 2)
         }
       }.buttonStyle(HoverButton()).font(.system(size: 13)).foregroundStyle(theme.text)
-        .padding(9).frame(width: 460, alignment: .leading).panelGlass(radius: 18)
+        .padding(9).frame(maxWidth: search.mode == .references ? 720 : 460, alignment: .leading)
+        .panelGlass(radius: 18)
         .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
     }
   }
@@ -116,28 +119,37 @@ struct SearchResults: View {
     let rows = search.results
     return ScrollViewReader { proxy in
       ScrollView {
-        LazyVStack(alignment: .leading, spacing: 2) {
-          ForEach(rows.indices, id: \.self) { i in
-            let row = rows[i]
-            VStack(alignment: .leading, spacing: 0) {
-              if let title = row.group, i == 0 || rows[i - 1].group != title {
+        LazyVStack(alignment: .leading, spacing: 2, pinnedViews: [.sectionHeaders]) {
+          ForEach(search.resultGroups, id: \.lowerBound) { group in
+            Section {
+              ForEach(group, id: \.self) { i in
+                let row = rows[i]
+                Button {
+                  search.select(i)
+                } label: {
+                  HStack { label(row) }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(6).contentShape(Rectangle())
+                }.background(
+                  i == search.selectedIndex ? theme.result : .clear,
+                  in: RoundedRectangle(cornerRadius: 9)
+                )
+                .accessibilityAddTraits(i == search.selectedIndex ? .isSelected : [])
+                .help(row.hint)
+                .id(i)
+              }
+            } header: {
+              if let title = rows[group.lowerBound].group {
                 HStack {
                   FileIcon(name: (title as NSString).lastPathComponent)
                   Text(title).foregroundStyle(theme.accent).lineLimit(1).truncationMode(.middle)
-                }.padding(.top, 6)
+                  Spacer()
+                  if search.mode == .references {
+                    Text(String(group.count)).monospacedDigit().foregroundStyle(theme.muted)
+                  }
+                }.padding(.horizontal, 6).padding(.vertical, 5)
+                  .background(theme.background).help(title)
               }
-              Button {
-                search.select(i)
-              } label: {
-                HStack { label(row) }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                  .padding(6).contentShape(Rectangle())
-              }.background(
-                i == search.selectedIndex ? theme.result : .clear,
-                in: RoundedRectangle(cornerRadius: 9)
-              )
-              .accessibilityAddTraits(i == search.selectedIndex ? .isSelected : [])
-              .help(row.hint)
-            }.id(i)
+            }
           }
         }
       }.frame(
@@ -146,7 +158,11 @@ struct SearchResults: View {
           CGFloat(rows.count) * 32 + CGFloat(Set(rows.prefix(11).compactMap(\.group)).count) * 25)
       )
       .onAppear { proxy.scrollTo(search.selectedIndex) }
-      .onChange(of: search.selectedIndex) { proxy.scrollTo(search.selectedIndex) }
+      .onChange(of: search.selectedIndex) { old, index in
+        // Leave room above the selected row for the pinned file header.
+        let grouped = rows.indices.contains(index) && rows[index].group != nil
+        proxy.scrollTo(grouped && index < old ? max(0, index - 1) : index)
+      }
     }
   }
 }
@@ -154,7 +170,8 @@ struct SearchResults: View {
 extension SearchResult {
   var hint: String {
     switch self {
-    case .reference(let row): "\(row.path):\(row.label)"
+    case .reference(let row):
+      (["\(row.path):\(row.label)", row.fullLine].compactMap { $0 }).joined(separator: "\n")
     case .symbol(let symbol): symbol.url.path
     case .hit(let hit):
       hit.snippet == nil ? hit.item.path : "\(hit.item.path):\(hit.line):\(hit.column)"

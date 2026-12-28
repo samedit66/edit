@@ -1,13 +1,16 @@
 import AppKit
 
 @MainActor
-final class ProjectToolbar: NSObject, NSMenuItemValidation, NSToolbarDelegate {
+final class ProjectToolbar: NSObject, NSToolbarDelegate {
   private let model: Workspace
+  lazy var settings = SettingsWindow(model: model)
+  private let preferences = NSToolbarItem.Identifier("settings")
+  private let back = NSToolbarItem.Identifier("back")
+  private let forward = NSToolbarItem.Identifier("forward")
   private let open = NSToolbarItem.Identifier("open")
   private let create = NSToolbarItem.Identifier("create")
   private let search = NSToolbarItem.Identifier("search")
   private let sidebar = NSToolbarItem.Identifier("sidebar")
-  private let more = NSToolbarItem.Identifier("more")
   private let toolbar = NSToolbar(identifier: "project")
   private let searchField = NSSearchField()
   private let caseButton = NSPopUpButton(frame: .zero, pullsDown: true)
@@ -95,7 +98,9 @@ final class ProjectToolbar: NSObject, NSMenuItemValidation, NSToolbarDelegate {
   }
 
   func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-    [open, create, .flexibleSpace, search, .flexibleSpace, sidebar, more]
+    [
+      open, create, back, forward, .flexibleSpace, search, .flexibleSpace, sidebar, preferences,
+    ]
   }
   func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
     toolbarDefaultItemIdentifiers(toolbar)
@@ -118,22 +123,6 @@ final class ProjectToolbar: NSObject, NSMenuItemValidation, NSToolbarDelegate {
       if #available(macOS 26, *) { item.isBordered = true }
       return item
     }
-    if id == more {
-      let item = NSMenuToolbarItem(itemIdentifier: id)
-      item.label = "More"
-      item.toolTip = "More Actions"
-      item.image = NSImage(systemSymbolName: "ellipsis", accessibilityDescription: item.label)
-      item.showsIndicator = false
-      // The first item supplies the title of the pull-down button.
-      item.menu.addItem(withTitle: "More", action: nil, keyEquivalent: "")
-      item.menu.addItem(withTitle: "Save", action: #selector(save), keyEquivalent: "").target = self
-      item.menu.addItem(withTitle: "Refresh Files", action: #selector(refresh), keyEquivalent: "")
-        .target = self
-      item.menu.addItem(
-        withTitle: "Move Sidebar to Other Side", action: #selector(moveSidebar), keyEquivalent: ""
-      ).target = self
-      return item
-    }
     let item = id == sidebar ? sidebarItem : NSToolbarItem(itemIdentifier: id)
     item.target = self
     switch id {
@@ -148,6 +137,19 @@ final class ProjectToolbar: NSObject, NSMenuItemValidation, NSToolbarDelegate {
         systemSymbolName: "square.and.pencil", accessibilityDescription: item.label)
       item.action = #selector(newFile)
       item.toolTip = "New File (⌘N)"
+    case back, forward:
+      item.label = id == back ? "Go Back" : "Go Forward"
+      item.image = NSImage(
+        systemSymbolName: id == back ? "chevron.left" : "chevron.right",
+        accessibilityDescription: item.label)
+      item.target = model
+      item.action = id == back ? #selector(Workspace.goBack) : #selector(Workspace.goForward)
+      item.toolTip = id == back ? "Go Back (⌃−)" : "Go Forward (⌃⇧−)"
+    case preferences:
+      item.label = "Settings"
+      item.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: item.label)
+      item.action = #selector(showSettings)
+      item.toolTip = "Settings (⌘,)"
     case sidebar:
       item.label = "Sidebar"
       item.action = #selector(toggle)
@@ -155,6 +157,8 @@ final class ProjectToolbar: NSObject, NSMenuItemValidation, NSToolbarDelegate {
     }
     return item
   }
+
+  @objc private func showSettings() { settings.show() }
 
   func find() {
     scope.selectedSegment = 0
@@ -191,16 +195,6 @@ final class ProjectToolbar: NSObject, NSMenuItemValidation, NSToolbarDelegate {
   @objc private func openProject() { model.chooseProject() }
   @objc private func newFile() { model.create() }
   @objc private func toggle() { model.sidebar.toggle() }
-  func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-    menuItem.action != #selector(save) || model.canSave
-  }
-  @objc private func save() { model.saveExplicitly() }
-  @objc private func refresh() { model.refresh() }
-  @objc private func moveSidebar() {
-    Preferences.shared.set(!left, forKey: "sidebarLeft")
-    model.sidebar = true
-    updateSidebar()
-  }
 }
 
 extension ProjectToolbar: NSSearchFieldDelegate {

@@ -48,6 +48,9 @@ extension TextEditor {
       object: clip)
   }
   @objc func viewportChanged() {
+    inlays.resize(self)
+    completions.fitViewport()
+    diagnosticTip?.fitViewport()
     workspace?.languageService.viewportChanged()
   }
 }

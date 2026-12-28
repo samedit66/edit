@@ -183,6 +183,46 @@ extension ProjectTests {
     #expect(tip.bounds.contains(button.frame))
     let point = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: editor)
     #expect(tip.hitTest(point) === button)
+    #expect(!tip.scroll.frame.intersects(button.frame))
+    let original = tip.stringValue
+    let frame = tip.frame
+    let diagnostics = editor.diagnostics
+    editor.diagnostics = diagnostics
+    #expect(editor.diagnosticTip === tip)
+    editor.presentHover(
+      issue: diagnostics.first,
+      contents: [.markdown(String(repeating: "Long **description**\n", count: 100))],
+      point: editor.anchor(at: 0), pinned: false)
+    #expect(editor.diagnosticTip === tip)
+    #expect(tip.stringValue == original)
+    #expect(tip.frame == frame)
+    #expect(tip.canToggleDocumentation)
+    tip.toggleDocumentation()
+    #expect(tip.pinned)
+    #expect(tip.stringValue.hasPrefix("Long description"))
+    tip.page(up: false)
+    #expect(tip.scroll.contentView.bounds.minY > 0)
+    #expect(tip.scroll.contentView.bounds.minY < tip.scroll.contentSize.height)
+    tip.page(up: true)
+    #expect(tip.scroll.contentView.bounds.minY == 0)
+    tip.body.scrollRangeToVisible(NSRange(location: tip.body.string.utf16.count, length: 0))
+    #expect(tip.scroll.contentView.bounds.minY > 0)
+    #expect(!tip.scroll.frame.intersects(button.frame))
+    #expect(tip.bounds.contains(button.frame))
+    editor.trackSymbol(at: .zero, modifiers: [])
+    #expect(editor.diagnosticTip === tip)
+    tip.toggleDocumentation()
+    #expect(tip.stringValue == original)
+    editor.hideDiagnostic()
+    editor.showHover(at: 0)
+    for _ in 0..<100 where editor.diagnosticTip == nil {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    let pinned = try #require(editor.diagnosticTip)
+    #expect(pinned.pinned)
+    #expect(pinned.subviews.contains { ($0 as? NSButton)?.title == "Quick Fix…" })
+    editor.diagnostics = []
+    #expect(editor.diagnosticTip == nil)
     await model.languageService.shutdown()
   }
 }

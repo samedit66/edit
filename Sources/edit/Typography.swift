@@ -13,6 +13,7 @@ enum Preferences {
         store.set(previous[key], forKey: key)
       }
     }
+    store.register(defaults: ["showHover": true, "hoverDelay": 400, "showQuickFix": true])
     return store
   }()
 }

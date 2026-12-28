@@ -5,14 +5,16 @@ package struct Problem: Sendable {
     package let location: DefinitionTarget
     package let message: String
   }
-  package let range: LSPRange
+  package var id = UUID()
+  package fileprivate(set) var range: LSPRange
   package let severity: Int
   package let message: String
   package let source: String?
   package let code: String?
   package let tags: [Int]
   package let related: [Related]
-  let raw: Data
+  fileprivate var raw: Data?
+  package var provisional: Bool { raw == nil }
 
   init?(_ value: [String: Any]) {
     struct Payload: Decodable {
@@ -29,7 +31,8 @@ package struct Problem: Sendable {
     raw = data
     range = payload.range
     message = payload.message
-    severity = value["severity"] as? Int ?? 1
+    let level = value["severity"] as? Int ?? 1
+    severity = (1...4).contains(level) ? level : 1
     source = value["source"] as? String
     code = value["code"] as? String ?? (value["code"] as? Int).map(String.init)
     tags = value["tags"] as? [Int] ?? []
@@ -43,7 +46,7 @@ package struct Problem: Sendable {
     return Diagnostic(
       range: span, severity: severity,
       message: ([message, details] + links).filter { !$0.isEmpty }.joined(separator: "\n"),
-      tags: tags, original: raw)
+      problem: self)
   }
 }
 
@@ -51,8 +54,17 @@ public struct Diagnostic: Sendable {
   public let range: NSRange
   public let severity: Int
   public let message: String
-  package let tags: [Int]
-  let original: Data?
+  package let problem: Problem
+  package var tags: [Int] { problem.tags }
+  var original: Data? { problem.raw }
+
+  // Positions may move locally, but server-owned code action data cannot be rebased.
+  package func provisional(at span: NSRange, range: LSPRange) -> Self {
+    var copy = problem
+    copy.range = range
+    copy.raw = nil
+    return Self(range: span, severity: severity, message: message, problem: copy)
+  }
 }
 
 public struct DiagnosticReport: Sendable {

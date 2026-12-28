@@ -21,6 +21,10 @@ extension ProjectTests {
     #expect(model.editor.diagnostics.first?.severity == 1)
     #expect(service.problems.count(root).errors == 1 && service.problems.totals.total == 2)
     #expect(model.filteredProblems.count == 2)
+    model.problemLevels.remove(4)
+    #expect(model.filteredProblems.count == 1)
+    #expect(model.matchingProblems.count == 2)
+    model.problemLevels.insert(4)
     model.problemFilter = "other.py"
     #expect(model.filteredProblems.count == 1)
     model.onlyCurrentProblems = true
@@ -271,5 +275,23 @@ extension ProjectTests {
       #expect(editor.string == text)
     }
     await model.languageService.shutdown()
+  }
+}
+
+@Test @MainActor func diagnosticTextAndMarkdown() {
+  _ = NSApplication.shared
+  for theme in Theme.allCases {
+    let text = DocumentationRenderer.message(
+      "Expected `int | float`, found `bool`\n*literal* `", theme: theme)
+    #expect(text.string == "Expected int | float, found bool\n*literal* `")
+    #expect(
+      (text.attribute(.font, at: 9, effectiveRange: nil) as? NSFont)?.fontName
+        == Typography.font(13).fontName)
+    let docs = DocumentationRenderer.render(
+      message: nil,
+      contents: [
+        .markdown("**Summary**\n---\n*text*\n```\n---\n```")
+      ], theme: theme)
+    #expect(docs.string == "Summary\ntext\n\n---")
   }
 }

@@ -9,13 +9,16 @@ final class CompletionPanel: NSObject, NSTableViewDataSource, NSTableViewDelegat
   private let list = NSScrollView()
   private let table = NSTableView()
   private let help = NSScrollView()
-  private let documentation = NSTextView()
+  private let documentation = CompletionDocumentation()
   private var theme = Theme.icy
   private var size = 14
   private var rows: [CompletionItem] = []
   private var prefix = ""
   private var selected = 0
-  private var caret = NSRect.zero
+  private weak var editor: TextEditor?
+  private var lastText: NSAttributedString?
+  private var viewportSize = NSSize.zero
+  private let divider = NSBox()
   var accept: ((Int) -> Void)?
 
   override init() {
@@ -41,11 +44,6 @@ final class CompletionPanel: NSObject, NSTableViewDataSource, NSTableViewDelegat
     table.target = self
     table.action = #selector(click)
     list.documentView = table
-    documentation.isEditable = false
-    documentation.isSelectable = false
-    documentation.textContainerInset = NSSize(width: 8, height: 8)
-    documentation.isVerticallyResizable = true
-    documentation.autoresizingMask = .width
     help.documentView = documentation
     for view in [list, help] {
       view.hasVerticalScroller = true
@@ -53,6 +51,9 @@ final class CompletionPanel: NSObject, NSTableViewDataSource, NSTableViewDelegat
       view.autohidesScrollers = true
       content.addSubview(view)
     }
+    divider.boxType = .custom
+    divider.borderWidth = 0
+    content.addSubview(divider)
   }
 
   @objc private func click() {
@@ -67,7 +68,7 @@ final class CompletionPanel: NSObject, NSTableViewDataSource, NSTableViewDelegat
 
   func pageHelp(up: Bool) -> Bool {
     guard !help.isHidden, panel.parent != nil else { return false }
-    if up { documentation.pageUp(nil) } else { documentation.pageDown(nil) }
+    help.pageDocumentation(up: up)
     return true
   }
 
@@ -95,9 +96,12 @@ final class CompletionPanel: NSObject, NSTableViewDataSource, NSTableViewDelegat
     }
     cell.name.attributedStringValue = name
     cell.info.font = .systemFont(ofSize: CGFloat(size - 2))
-    cell.info.textColor = NSColor(theme.muted)
-    cell.info.stringValue =
-      item.labelDetails?.description ?? item.labelDetails?.detail ?? item.detail ?? ""
+    cell.info.textColor = NSColor(row == selected ? theme.text : theme.muted)
+    cell.info.stringValue = item.compactDetail
+    cell.toolTip = [
+      item.label, item.detail ?? item.labelDetails?.detail ?? item.labelDetails?.description,
+    ].compactMap { $0 }
+      .joined(separator: "\n")
     cell.needsLayout = true
     return cell
   }
@@ -107,14 +111,13 @@ final class CompletionPanel: NSObject, NSTableViewDataSource, NSTableViewDelegat
     panel.parent?.removeChildWindow(panel)
     panel.orderOut(nil)
     rows = []
+    lastText = nil
     table.reloadData()
   }
 
   func show(_ items: [CompletionItem], prefix: String, selected: Int, editor: TextEditor) {
     guard let window = editor.window else { return }
-    let offset = editor.selectedRange().location
-    caret = editor.firstRect(
-      forCharacterRange: NSRange(location: offset, length: 0), actualRange: nil)
+    self.editor = editor
     theme = editor.diagnosticTheme
     size = min(22, max(12, Int(editor.font?.pointSize ?? 16) - 1))
     table.isEnabled = true
@@ -124,13 +127,12 @@ final class CompletionPanel: NSObject, NSTableViewDataSource, NSTableViewDelegat
     self.selected = selected
     table.rowHeight = CGFloat(size + 10)
     table.backgroundColor = NSColor(theme.background)
+    divider.fillColor = NSColor(theme.muted).withAlphaComponent(0.45)
     documentation.backgroundColor = NSColor(theme.background)
     panel.contentView?.layer?.backgroundColor = NSColor(theme.background).cgColor
     panel.contentView?.layer?.borderColor = NSColor(theme.muted).withAlphaComponent(0.55).cgColor
     if panel.parent !== window { window.addChildWindow(panel, ordered: .above) }
     table.reloadData()
-    display(nil)
-    if !rows.isEmpty { table.scrollRowToVisible(selected) }
   }
 
   func select(_ row: Int) {
@@ -140,52 +142,122 @@ final class CompletionPanel: NSObject, NSTableViewDataSource, NSTableViewDelegat
     table.scrollRowToVisible(row)
   }
 
+  func fitViewport() {
+    guard let editor, panel.isVisible, editor.visibleRect.size != viewportSize else { return }
+    let offset = help.contentView.bounds.origin
+    display(lastText)
+    help.contentView.scroll(to: offset)
+    help.reflectScrolledClipView(help.contentView)
+  }
+
   func display(_ text: NSAttributedString?) {
-    guard let parent = panel.parent,
-      let display = NSScreen.screens.first(where: { $0.frame.contains(caret.origin) })
-        ?? parent.screen
-    else { return }
-    let screen = display.visibleFrame.insetBy(dx: 6, dy: 6)
+    guard let parent = panel.parent, let editor, let display = parent.screen else { return }
+    viewportSize = editor.visibleRect.size
+    lastText = text
+    let viewport = parent.convertToScreen(editor.convert(editor.visibleRect, to: nil))
+      .intersection(display.visibleFrame).insetBy(dx: 6, dy: 6)
+    let caret = editor.firstRect(
+      forCharacterRange: NSRange(location: editor.selectedRange().location, length: 0),
+      actualRange: nil)
     let hasText = (text?.length ?? 0) > 0
     guard !rows.isEmpty || hasText else { return }
-    let width: CGFloat = rows.isEmpty ? 0 : min(screen.width, CGFloat(size) * 26)
-    let docWidth: CGFloat = hasText ? min(screen.width, rows.isEmpty ? 520 : 370) : 0
-    let x = max(screen.minX, min(caret.minX - 24, screen.maxX - width))
-    let left = x + width + docWidth > screen.maxX && x - docWidth >= screen.minX
-    let stacked = !rows.isEmpty && !left && x + width + docWidth > screen.maxX
-    let below = caret.minY - screen.minY - 4
-    let above = screen.maxY - caret.maxY - 4
-    let available = max(60, max(below, above))
-    let listH = min(available, CGFloat(min(10, rows.count)) * table.rowHeight)
-    let bounds = text?.boundingRect(
-      with: NSSize(width: docWidth - 26, height: 10000),
-      options: [.usesLineFragmentOrigin, .usesFontLeading])
-    let docH: CGFloat =
-      hasText
-      ? min(300, max(0, available - (stacked ? listH : 0)), ceil(bounds?.height ?? 0) + 22) : 0
-    let height = stacked ? listH + docH : max(listH, docH)
-    let total = stacked ? max(width, docWidth) : width + docWidth
-    let origin = max(screen.minX, min(screen.maxX - total, left ? x - docWidth : x))
-    let y = below >= height || below >= above ? caret.minY - 4 - height : caret.maxY + 4
-    panel.setFrame(
-      NSRect(
-        x: origin, y: max(screen.minY, min(y, screen.maxY - height)), width: total, height: height),
-      display: false)
+    guard
+      let layout = CompletionLayout(
+        viewport: viewport, caret: caret,
+        listWidth: rows.isEmpty ? 0 : CGFloat(size) * 26,
+        listHeight: CGFloat(min(10, rows.count)) * table.rowHeight, text: text)
+    else {
+      editor.completions.dismiss()
+      return
+    }
+
+    panel.setFrame(layout.frame, display: false)
     list.isHidden = rows.isEmpty
-    list.frame = NSRect(
-      x: left ? docWidth : 0, y: stacked ? docH : 0, width: width, height: stacked ? listH : height)
-    table.tableColumns[0].width = width
-    table.sizeLastColumnToFit()
+    if !rows.isEmpty {
+      list.frame = layout.list
+      table.tableColumns[0].width = layout.list.width
+      table.sizeLastColumnToFit()
+      table.scrollRowToVisible(selected)
+    }
+    divider.isHidden = !hasText || rows.isEmpty
+    divider.frame = layout.divider
     help.isHidden = !hasText
     if let text, hasText {
-      help.frame = NSRect(
-        x: left || stacked ? 0 : width, y: 0, width: docWidth, height: stacked ? docH : height)
-      documentation.frame = help.contentView.bounds
-      documentation.textStorage?.setAttributedString(text)
-      documentation.sizeToFit()
-      documentation.scrollToBeginningOfDocument(nil)
+      help.frame = layout.help
+      documentation.display(text, size: help.contentSize)
+      help.contentView.scroll(to: .zero)
+      help.reflectScrolledClipView(help.contentView)
     }
     panel.orderFront(nil)
+  }
+}
+
+final class CompletionDocumentation: NSTextView {
+  func display(_ text: NSAttributedString, size: NSSize) {
+    isEditable = false
+    isSelectable = false
+    isVerticallyResizable = true
+    isHorizontallyResizable = false
+    autoresizingMask = .width
+    textContainerInset = NSSize(width: 8, height: 8)
+    textContainer?.widthTracksTextView = true
+    textContainer?.containerSize = NSSize(
+      width: max(1, size.width - 16), height: CGFloat.greatestFiniteMagnitude)
+    setFrameSize(size)
+    textStorage?.setAttributedString(text)
+    if let textContainer { layoutManager?.ensureLayout(for: textContainer) }
+    sizeToFit()
+  }
+}
+
+struct CompletionLayout {
+  let frame: NSRect
+  let list: NSRect
+  let help: NSRect
+  let divider: NSRect
+
+  init?(
+    viewport: NSRect, caret: NSRect, listWidth: CGFloat, listHeight: CGFloat,
+    text: NSAttributedString?
+  ) {
+    let below = caret.minY - viewport.minY - 4
+    let above = viewport.maxY - caret.maxY - 4
+    let available = max(below, above)
+    guard viewport.width >= 100, available >= 36, caret.midY >= viewport.minY,
+      caret.midY <= viewport.maxY
+    else { return nil }
+    let docs = (text?.length ?? 0) > 0
+    let both = docs && listWidth > 0
+    let stacked = both && viewport.width < 540
+    let width = min(listWidth, both && !stacked ? floor(viewport.width * 0.48) : viewport.width)
+    let docWidth: CGFloat =
+      !docs
+      ? 0
+      : stacked
+        ? min(viewport.width, max(width, 370))
+        : min(viewport.width - width, both ? 370 : 520)
+    let measured =
+      text?.boundingRect(
+        with: NSSize(width: max(1, docWidth - 28), height: 10000),
+        options: [.usesLineFragmentOrigin, .usesFontLeading]
+      ).height ?? 0
+    let docHeight =
+      docs ? min(300, ceil(measured) + 22, stacked ? floor(available * 0.48) : available) : 0
+    let listH = min(listHeight, stacked ? available - docHeight : available)
+    let height = stacked ? listH + docHeight : max(listH, docHeight)
+    let total = stacked ? docWidth : width + docWidth
+    let x = max(viewport.minX, min(caret.minX - 24, viewport.maxX - total))
+    let y = below >= above ? caret.minY - 4 - height : caret.maxY + 4
+    frame = NSRect(x: x, y: y, width: total, height: height)
+    let listY = stacked && below >= above ? docHeight : 0
+    list = NSRect(x: 0, y: listY, width: stacked ? total : width, height: stacked ? listH : height)
+    help = NSRect(
+      x: stacked ? 0 : width, y: stacked && below < above ? listH : 0,
+      width: docWidth, height: stacked ? docHeight : height)
+    divider =
+      stacked
+      ? NSRect(x: 0, y: max(list.minY, help.minY), width: total, height: 1)
+      : NSRect(x: width, y: 0, width: 1, height: height)
   }
 }
 
@@ -208,9 +280,12 @@ private final class CompletionCell: NSView {
     super.layout()
     symbol.frame = NSRect(x: 7, y: bounds.midY - 7, width: 14, height: 14)
     let width = max(0, bounds.width - 38)
-    let suffix = min(
-      width * 0.42, info.intrinsicContentSize.width,
+    let available = min(
+      width * 0.42,
       max(0, width - name.intrinsicContentSize.width - 8))
+    let needed = ceil(info.intrinsicContentSize.width) + 6
+    let suffix = available >= needed ? needed : 0
+    info.isHidden = suffix == 0
     name.frame = NSRect(
       x: 27, y: floor(bounds.midY - name.intrinsicContentSize.height / 2), width: width - suffix,
       height: name.intrinsicContentSize.height)

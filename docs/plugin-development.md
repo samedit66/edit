@@ -29,7 +29,7 @@
 | `files.names` | Вместо `files.extensions` можно задать непустой список уникальных имён без расширения по шаблону `[a-zA-Z0-9_][a-zA-Z0-9_-]*`. Регистр важен. Такие форматы не добавляются в меню ⌘N. Пример — [Git](../Sources/edit/Plugins/Git/manifest.json) |
 | `editor` | Идентификатор редактора. Встроенный `core.text` работает с UTF-8 без нулевых байтов |
 | `preview` | Необязательный обработчик предпросмотра для редактора. Доступны `markdown.preview` и `html.preview` |
-| `syntax` | Необязательная подсветка исходника. Доступны `markdown.syntax`, `python.syntax`, `elixir.syntax`, `json.syntax`, `toml.syntax`, `html.syntax`, `shell.syntax`, `git.message` и `git.rebase` |
+| `syntax` | Необязательная подсветка исходника. Доступны `markdown.syntax`, `python.syntax`, `elixir.syntax`, `json.syntax`, `toml.syntax`, `html.syntax`, `swift.syntax`, `eiffel.syntax`, `xml.syntax`, `yaml.syntax`, `javascript.syntax`, `typescript.syntax`, `css.syntax`, `sql.syntax`, `diff.syntax`, `shell.syntax`, `git.message` и `git.rebase` |
 | `embeddedSyntax` | Необязательный словарь дополнительных меток блоков и идентификаторов обработчиков. Требует поле `syntax` |
 | `languageServer` | Необязательный объект для editor. Поле `languageId` задаёт идентификатор LSP, поле `default` может ссылаться на встроенный сервер для этого языка |
 | `session` | Необязательная панель действий при запуске с файлом. Требует `editor` |
@@ -87,6 +87,8 @@
 Для дополнительных меток используйте `"embeddedSyntax": {"console": "shell.session"}`, как в [плагине Shell](../Sources/edit/Plugins/Shell/manifest.json). Метки указываются в нижнем регистре и не добавляют расширений файлов. Реестр отклоняет весь манифест, если имя обработчика неизвестно или метка уже занята другим обработчиком либо повторяет основную метку плагина.
 
 Команда View → Toggle Preview (⇧⌘V) использует существующее поле `preview`. Она доступна только для документа с обработчиком предпросмотра.
+
+Через `PluginContext` предпросмотр получает цвета темы, URL файла и корня проекта, начальный якорь `fragment` и настройку `remoteImages`. Для подсветки блока вызовите `highlight(language, code)` с меткой языка в нижнем регистре. Для перехода по локальной ссылке проверьте, что файл находится внутри проекта с учётом символических ссылок, затем вызовите `openFile?(url, fragment)` на главном потоке.
 
 ## Языковые серверы
 

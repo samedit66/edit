@@ -38,7 +38,7 @@ extension TextEditor {
   }
 
   func trackSymbol(at point: NSPoint, modifiers: NSEvent.ModifierFlags) {
-    guard pinnedHover == nil else { return }
+    guard diagnosticTip?.pinned != true, diagnosticTip?.contains(point) != true else { return }
     if modifiers.contains(.command), hintAt(point) != nil {
       clearLink()
       NSCursor.pointingHand.set()
@@ -72,15 +72,19 @@ extension TextEditor {
     diagnosticDelay?.cancel()
     diagnosticDelay = nil
     hoverRange = nil
+    hoverOffset = nil
+    if let tip = diagnosticTip, let focus = window?.firstResponder as? NSView,
+      focus.isDescendant(of: tip)
+    {
+      window?.makeFirstResponder(self)
+    }
     diagnosticTip?.removeFromSuperview()
     diagnosticTip = nil
-    let popover = pinnedHover
-    pinnedHover = nil
-    popover?.close()
   }
 
   func scheduleDiagnostic(at point: NSPoint) {
-    if let tip = diagnosticTip, tip.contains(point) { return }
+    guard Preferences.shared.bool(forKey: "showHover") else { return }
+    if let tip = diagnosticTip, tip.pinned || tip.contains(point) { return }
     guard !completions.active else { return }
     if let (piece, rect) = hintAt(point) {
       hoverHint(piece, rect: rect)
@@ -103,96 +107,63 @@ extension TextEditor {
     completions.dismiss()
     guard offset >= 0, offset <= string.utf16.count else { return }
     let index = symbolOffset(at: offset)
+    if let tip = diagnosticTip, tip.pinned, hoverOffset == index, tip.canToggleDocumentation {
+      tip.toggleDocumentation()
+      return
+    }
     scheduleHover(at: index, point: anchor(at: index), pinned: true)
   }
 
   private func scheduleHover(at offset: Int, point: NSPoint, pinned: Bool) {
     hideDiagnostic()
     guard offset < string.utf16.count, !hasMarkedText() else { return }
-    let message =
-      layoutManager?.temporaryAttribute(.toolTip, atCharacterIndex: offset, effectiveRange: nil)
-      as? String
+    let issue = diagnostic(at: offset)
     let symbol = word(at: offset)
     let query = workspace?.languageService.canHover == true && (symbol != nil || pinned)
-    guard message != nil || query else { return }
+    guard issue != nil || query else { return }
+    hoverOffset = offset
     hoverRange = symbol ?? NSRange(location: offset, length: 1)
     diagnosticDelay = Task { [weak self] in
       if !pinned {
-        do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
+        do {
+          try await Task.sleep(
+            for: .milliseconds(Preferences.shared.integer(forKey: "hoverDelay")))
+        } catch { return }
       }
-      guard let self, self.visibleRect.contains(point), !self.hasMarkedText() else { return }
-      if let message {
-        self.presentHover(message: message, contents: [], point: point, pinned: pinned)
+      guard !Task.isCancelled, let self, self.visibleRect.contains(point), !self.hasMarkedText()
+      else { return }
+      if let issue {
+        self.presentHover(issue: issue, contents: [], point: point, pinned: pinned)
       }
       guard query, let result = try? await self.workspace?.languageService.hover(at: offset),
         !Task.isCancelled, self.visibleRect.contains(point), !self.hasMarkedText()
       else { return }
       if let range = result.range, NSLocationInRange(offset, range) { self.hoverRange = range }
-      self.presentHover(message: message, contents: result.contents, point: point, pinned: pinned)
+      self.presentHover(issue: issue, contents: result.contents, point: point, pinned: pinned)
     }
   }
 
   func presentHover(
-    message: String?, contents: [HoverContent], point: NSPoint, pinned: Bool
+    issue: Diagnostic?, contents: [HoverContent], point: NSPoint, pinned: Bool
   ) {
-    let text = DocumentationRenderer.render(
-      message: message, contents: contents, theme: diagnosticTheme)
-    guard text.length > 0 else { return }
-    let visible = visibleRect.insetBy(dx: 6, dy: 6)
-    let fix =
-      message != nil && !pinned && workspace?.languageService.capabilities.codeAction == true
-    let width = min(
-      520, visible.width, max(fix ? 168 : 0, ceil(text.size().width) + (pinned ? 56 : 34)))
-    guard width > 32 else { return }
-    let height =
-      ceil(
-        text.boundingRect(
-          with: NSSize(width: width - 32, height: 100000),
-          options: [.usesLineFragmentOrigin, .usesFontLeading]
-        ).height) + 22
-    if pinned {
-      if let scroll = pinnedHover?.contentViewController?.view as? NSScrollView,
-        let view = scroll.documentView as? NSTextView
-      {
-        view.textStorage?.setAttributedString(text)
-        pinnedHover?.contentSize = NSSize(width: width, height: min(height, visible.height * 0.7))
-        return
-      }
-      let popover = NSPopover()
-      let controller = NSViewController()
-      let scroll = NSTextView.scrollableTextView()
-      guard let view = scroll.documentView as? NSTextView, window != nil else { return }
-      view.isEditable = false
-      view.textContainerInset = NSSize(width: 8, height: 8)
-      view.backgroundColor = NSColor(diagnosticTheme.result)
-      view.textStorage?.setAttributedString(text)
-      controller.view = scroll
-      popover.contentViewController = controller
-      popover.contentSize = NSSize(width: width, height: min(height, visible.height * 0.7))
-      popover.behavior = .transient
-      popover.animates = false
-      popover.delegate = self
-      pinnedHover = popover
-      popover.show(
-        relativeTo: NSRect(x: point.x, y: point.y - 10, width: 1, height: 20), of: self,
-        preferredEdge: .maxY)
+    let docs = DocumentationRenderer.render(
+      message: nil, contents: contents, theme: diagnosticTheme)
+    if let tip = diagnosticTip {
+      tip.setDocumentation(docs)
       return
     }
-    diagnosticTip?.removeFromSuperview()
+    guard issue != nil || docs.length > 0 else { return }
+    let fix =
+      issue != nil && Preferences.shared.bool(forKey: "showQuickFix")
+      && workspace?.languageService.capabilities.codeAction == true
     let tip = DiagnosticTip()
-    tip.wantsLayer = true
-    tip.layer?.backgroundColor = NSColor(diagnosticTheme.result).cgColor
-    tip.layer?.cornerRadius = 7
-    tip.layer?.borderWidth = 1
-    tip.layer?.borderColor = NSColor(diagnosticTheme.muted).withAlphaComponent(0.5).cgColor
-    let below = visible.maxY - point.y - 22
-    let above = point.y - visible.minY - 22
-    let h = min(height + (fix ? 30 : 0), visible.height * 0.55, max(below, above))
-    guard h > 16 else { return }
-    let x = max(visible.minX, min(point.x - 10, visible.maxX - width))
-    let y = below >= h ? point.y + 22 : point.y - 22 - h
-    tip.frame = NSRect(x: x, y: y, width: width, height: h)
-    tip.configure(text, anchor: point, color: NSColor(diagnosticTheme.result))
+    tip.configure(
+      editor: self, issue: issue, documentation: docs, anchor: point,
+      fixAt: fix ? hoverOffset : nil, pinned: pinned)
+    if let hoverOffset {
+      tip.setQuickFixEnabled(diagnostic(at: hoverOffset)?.problem.provisional == false)
+    }
+    guard !tip.frame.isEmpty else { return }
     if let offset = character(at: point), let word = word(at: offset), let layout = layoutManager,
       let container = textContainer
     {
@@ -200,61 +171,7 @@ extension TextEditor {
       let rect = layout.boundingRect(forGlyphRange: glyphs, in: container)
       tip.sourceRect = rect.offsetBy(dx: textContainerOrigin.x, dy: textContainerOrigin.y)
     }
-    if fix, let index = character(at: point) {
-      let button = NSButton(title: "Quick Fix…", target: self, action: #selector(quickFix(_:)))
-      button.tag = index
-      button.frame = NSRect(x: 6, y: 0, width: 105, height: 28)
-      tip.contentInsets = NSEdgeInsets(top: 0, left: 0, bottom: 30, right: 0)
-      tip.addSubview(button)
-      if tip.isFlipped { button.frame.origin.y = h - 29 }
-    }
     addSubview(tip)
     diagnosticTip = tip
-  }
-}
-
-extension TextEditor: NSPopoverDelegate {
-  func popoverDidClose(_ notification: Notification) {
-    guard notification.object as? NSPopover === pinnedHover else { return }
-    pinnedHover = nil
-    hideDiagnostic()
-  }
-}
-
-final class DiagnosticTip: NSScrollView {
-  var sourceRect = NSRect.zero
-  private var anchor = NSPoint.zero
-  var stringValue: String { (documentView as? NSTextView)?.string ?? "" }
-
-  func contains(_ point: NSPoint) -> Bool {
-    if frame.contains(point) || sourceRect.contains(point) { return true }
-    // Bridge the full width of the word to the near edge of the popup.
-    let edge = anchor.y < frame.minY ? frame.minY : frame.maxY
-    let fraction = (point.y - anchor.y) / (edge - anchor.y)
-    let left = sourceRect.isEmpty ? anchor.x : sourceRect.minX
-    let right = sourceRect.isEmpty ? anchor.x : sourceRect.maxX
-    return (0...1).contains(fraction)
-      && point.x >= left + (frame.minX - left) * fraction - 4
-      && point.x <= right + (frame.maxX - right) * fraction + 4
-  }
-
-  func configure(_ text: NSAttributedString, anchor: NSPoint, color: NSColor) {
-    self.anchor = anchor
-    hasVerticalScroller = true
-    autohidesScrollers = true
-    backgroundColor = color
-    let body = NSTextView(frame: NSRect(origin: .zero, size: contentSize))
-    body.isEditable = false
-    body.isSelectable = true
-    body.isVerticallyResizable = true
-    body.autoresizingMask = [.width]
-    body.textContainer?.widthTracksTextView = true
-    body.textContainerInset = NSSize(width: 8, height: 7)
-    body.backgroundColor = color
-    documentView = body
-    body.textStorage?.setAttributedString(text)
-    if let container = body.textContainer { body.layoutManager?.ensureLayout(for: container) }
-    body.sizeToFit()
-    contentView.scroll(to: .zero)
   }
 }

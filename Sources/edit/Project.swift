@@ -6,7 +6,9 @@ struct Target {
   var file: URL?
   var point: Position?
 
-  init(_ argument: String) throws {
+  var isNew = false
+
+  init(_ argument: String, allowNew: Bool = false) throws {
     let fs = FileManager.default
     var path = (argument as NSString).expandingTildeInPath
     if !fs.fileExists(atPath: path),
@@ -16,16 +18,23 @@ struct Target {
       point = Position(line: Int(match.2) ?? 1, column: match.3.flatMap { Int($0) } ?? 1)
     }
     let url = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath()
-    let info = try url.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey])
-    if info.isDirectory == true {
-      root = url
-      return
-    }
-    guard info.isRegularFile == true else {
-      throw EditError.format
+    let parent = url.deletingLastPathComponent()
+    if allowNew && !path.hasSuffix("/") && !fs.fileExists(atPath: url.path) {
+      guard try parent.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true else {
+        throw CocoaError(.fileNoSuchFile)
+      }
+      isNew = true
+    } else {
+      let info = try url.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey])
+      if info.isDirectory == true {
+        root = url
+        return
+      }
+      guard info.isRegularFile == true else {
+        throw EditError.format
+      }
     }
     file = url
-    let parent = url.deletingLastPathComponent()
     var folder = parent
     while folder.path != "/" && !fs.fileExists(atPath: folder.appendingPathComponent(".git").path) {
       folder = folder.deletingLastPathComponent()
@@ -50,6 +59,18 @@ struct Document {
   let format: FileFormat?
   private let editor: any EditorProvider
   let url: URL
+  private(set) var isNew = false
+  init(new url: URL, registry: ExtensionRegistry) throws {
+    let format = registry.resolve(url)
+    guard format?.editable != false else { throw EditError.format }
+    self.url = url
+    self.format = format
+    editor = format?.editor ?? UTF8Editor.fallback
+    original = Data()
+    text = ""
+    isNew = true
+  }
+
   private(set) var modified: Date?
   private(set) var original: Data
   private(set) var text: String
@@ -97,6 +118,13 @@ struct Document {
   }
   mutating func save(_ value: String) throws {
     let bytes = try editor.encode(value)
+    if isNew {
+      try bytes.write(to: url, options: .withoutOverwriting)
+      isNew = false
+      original = bytes
+      text = value
+      return
+    }
     guard bytes != original else { return }
     let current = try Document(url, format: format)
     guard current.original == original || current.original == bytes else {

@@ -1,105 +1,58 @@
 import PluginAPI
 import SwiftUI
 
-struct ServerMenu: View {
+struct ServerSettings: View {
   @ObservedObject var model: Workspace
-  var service: LanguageService { model.languageService }
-  @Binding var draft: LanguageServerProvider?
-
-  @Binding var managing: Bool
-
-  var body: some View {
-    if let language = service.language {
-      let servers = service.servers
-      Toggle(
-        "Semantic Highlighting",
-        isOn: Binding(
-          get: { service.semanticEnabled && service.capabilities.semanticTokens != nil },
-          set: { service.semanticEnabled = $0 })
-      )
-      .disabled(service.capabilities.semanticTokens == nil)
-      .help(
-        service.capabilities.semanticTokens == nil
-          ? "Server does not provide semantic tokens" : "Color symbols by type")
-      Menu("Inlay Hints") {
-        ForEach(HintSetting.allCases, id: \.self) { setting in
-          Toggle(
-            setting.rawValue,
-            isOn: Binding(
-              get: { service.enabled(setting) }, set: { service.setHint(setting, enabled: $0) })
-          )
-          .disabled(setting != .enabled && !service.enabled(.enabled))
-        }
-      }.disabled(!service.capabilities.inlayHints).help(
-        service.capabilities.inlayHints
-          ? "Show types and parameters" : "Server does not provide hints")
-      Divider()
-      Picker(
-        "Language Server",
-        selection: Binding(
-          get: { service.selected?.id },
-          set: { id in
-            if service.selected?.id != id { service.select(id) }
-          }
-        )
-      ) {
-        ForEach(servers) { server in
-          Text(server.name).tag(Optional(server.id))
-        }
-        Text("None").tag(nil as String?)
-      }.pickerStyle(.inline)
-      if service.selected != nil {
-        Text(service.status)
-        Button("Restart Server", action: service.restart)
-      }
-      Button("Add Server…") {
-        draft = LanguageServerProvider(
-          id: UUID().uuidString, name: "", languageID: language, executable: "", arguments: [])
-      }
-      if servers.contains(where: { !service.registry.builtins.contains($0) }) {
-        Button("Manage Servers…") { managing = true }
-      }
-      Divider()
-    }
-  }
-}
-
-struct ServerManager: View {
-  @ObservedObject var model: Workspace
-  @Environment(\.dismiss) private var dismiss
+  let language: String
+  let fallback: String?
   @State private var draft: LanguageServerProvider?
 
   var body: some View {
     let service = model.languageService
-    let custom = service.servers.filter { !service.registry.builtins.contains($0) }
-    VStack(alignment: .leading, spacing: 16) {
-      Text("Manage Servers").font(.headline)
-      ScrollView {
-        VStack(spacing: 12) {
-          ForEach(custom) { server in
-            HStack {
-              VStack(alignment: .leading) {
-                Text(server.name)
-                Text(server.executable).font(.caption).foregroundStyle(.secondary)
-                  .lineLimit(1).truncationMode(.middle).help(server.executable)
-              }
-              Spacer()
-              Button("Edit…") { draft = server }
-              Button("Remove", role: .destructive) {
-                service.registry.remove(server)
-                if service.selected == server { service.restart() } else { service.refresh() }
-                if custom.count == 1 { dismiss() }
-              }
-            }
+    let registry = service.registry
+    let servers = registry.servers(language)
+    let selected = registry.selected(language, fallback: fallback)
+    Section {
+      Picker(
+        "Language Server",
+        selection: Binding(
+          get: { selected?.id },
+          set: { if selected?.id != $0 { service.select($0, for: language) } }
+        )
+      ) {
+        ForEach(servers) { server in Text(server.name).tag(Optional(server.id)) }
+        Text("None").tag(nil as String?)
+      }
+      if language == service.language, selected != nil {
+        HStack {
+          Text(service.status)
+          Spacer()
+          Button("Restart Server", action: service.restart)
+        }
+      }
+    }
+    Section("Custom Servers") {
+      Button("Add Server…", systemImage: "plus") {
+        draft = LanguageServerProvider(
+          id: UUID().uuidString, name: "", languageID: language, executable: "", arguments: [])
+      }.buttonStyle(.borderedProminent)
+      ForEach(servers.filter { !registry.builtins.contains($0) }) { server in
+        HStack {
+          VStack(alignment: .leading) {
+            Text(server.name)
+            Text(server.executable).font(.caption).foregroundStyle(.secondary)
+              .lineLimit(1).truncationMode(.middle).help(server.executable)
+          }
+          Spacer()
+          Button("Edit…") { draft = server }
+          Button("Remove", role: .destructive) {
+            registry.remove(server)
+            if selected == server { service.restart(language) } else { service.refresh() }
           }
         }
-      }.frame(height: min(260, CGFloat(custom.count) * 50))
-      HStack {
-        Spacer()
-        Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
       }
-    }.padding(24).frame(width: 480)
-      .sheet(item: $draft) { ServerForm(service: service, server: $0) }
+    }
+    .sheet(item: $draft) { ServerForm(service: service, server: $0) }
   }
 }
 
@@ -123,7 +76,9 @@ struct ServerForm: View {
     if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
       return "Enter a server name."
     }
-    if service.servers.contains(where: { $0.id != server.id && $0.name == name }) {
+    if service.registry.servers(server.languageID).contains(where: {
+      $0.id != server.id && $0.name == name
+    }) {
       return "That name is already in use."
     }
     if !path.hasPrefix("/") || LanguageServerRegistry.executable(path) == nil {
@@ -156,14 +111,16 @@ struct ServerForm: View {
             executable: path,
             arguments: arguments.split(whereSeparator: \.isNewline).map(String.init))
           service.registry.store(provider)
-          if server.name.isEmpty || service.selected?.id == server.id {
-            service.select(server.id)
+          if server.name.isEmpty
+            || service.registry.selected(server.languageID, fallback: nil)?.id == server.id
+          {
+            service.select(server.id, for: server.languageID)
           } else {
             service.refresh()
           }
           dismiss()
         }.keyboardShortcut(.defaultAction).disabled(
-          validation != nil || service.language != server.languageID)
+          validation != nil)
       }
     }.padding(24).frame(width: 460)
   }

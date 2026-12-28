@@ -3,7 +3,8 @@ import LanguageServer
 
 extension TextEditor {
   func hintAt(_ point: NSPoint) -> (InlayHints.Piece, NSRect)? {
-    inlays.boxes(self).first { $0.1.contains(point) }
+    guard inlays.window != nil else { return nil }
+    return inlays.boxes(self).first { $0.1.contains(point) }
   }
   func hoverHint(_ piece: InlayHints.Piece, rect: NSRect) {
     hideDiagnostic()
@@ -15,9 +16,10 @@ extension TextEditor {
         self.visibleRect.intersects(rect)
       else { return }
       let part = hint.parts[piece.part]
-      let content = part.tooltip ?? hint.tooltip ?? .code(hint.parts.map(\.value).joined())
+      let full = HoverContent.code(hint.parts.map(\.value).joined())
+      let content = piece.abbreviated ? full : part.tooltip ?? hint.tooltip ?? full
       self.presentHover(
-        message: nil, contents: [content], point: NSPoint(x: rect.midX, y: rect.midY), pinned: false
+        issue: nil, contents: [content], point: NSPoint(x: rect.midX, y: rect.midY), pinned: false
       )
       self.diagnosticTip?.sourceRect = rect
     }

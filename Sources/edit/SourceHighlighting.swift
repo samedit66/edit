@@ -103,7 +103,8 @@ final class SourceHighlighting {
         style[.underlineStyle] = NSUnderlineStyle.single.rawValue
       case .number, .code: style[.foregroundColor] = NSColor(theme.warning)
       case .comment: style[.foregroundColor] = NSColor(theme.muted)
-      case .string: style[.foregroundColor] = NSColor(theme.stringLiteral)
+      case .deletion: style[.foregroundColor] = NSColor(theme.error)
+      case .addition, .string: style[.foregroundColor] = NSColor(theme.stringLiteral)
       case .embedded: continue
       }
       storage.addAttributes(style, range: span.range)

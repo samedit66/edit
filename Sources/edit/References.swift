@@ -6,6 +6,7 @@ struct ReferenceRow: Sendable {
   let target: DefinitionTarget
   let path: String
   var preview: String?
+  var fullLine: String?
   var emphasis: Range<String.Index>?
   var point: LSPPosition { target.selectionRange.start }
   var label: String { "\(point.line+1):\(point.character+1)" }
@@ -21,6 +22,12 @@ struct ReferenceRow: Sendable {
     let value = text.substring(with: NSRange(location: start, length: end - start))
       .trimmingCharacters(in: .newlines)
     preview = value
+    // Bound storage for generated files with thousands of matches on a single line.
+    if line.length <= 2048 {
+      fullLine = text.substring(with: line).trimmingCharacters(in: .newlines)
+    } else {
+      fullLine = (start > line.location ? "…" : "") + value + (end < NSMaxRange(line) ? "…" : "")
+    }
     let relative = NSRange(
       location: span.location - start, length: min(span.length, end - span.location))
     guard let range = Range(relative, in: value) else { return }

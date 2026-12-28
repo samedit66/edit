@@ -1,7 +1,7 @@
 import Foundation
 
 package struct SemanticToken: Sendable {
-  package let range: NSRange
+  package var range: NSRange
   package let type: String
   package let readonly: Bool
   package let deprecated: Bool
