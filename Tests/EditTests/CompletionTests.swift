@@ -390,6 +390,25 @@ extension ProjectTests {
 }
 
 extension ProjectTests {
+  @MainActor @Test func previewWhileFlushingChanges() async throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture("complete")
+    let service = model.languageService
+    service.update()
+    // The next edit arrives while the first didChange is queued on the main actor.
+    let edit = Task { @MainActor in
+      model.editor.insertText(" ", replacementRange: NSRange(location: 5, length: 0))
+      service.save()
+    }
+    let preview = try? await service.complete(at: 5, trigger: nil, incomplete: false)
+    await edit.value
+    #expect(preview?.items.first?.label == "alpha")
+    await service.shutdown()
+  }
+
   @MainActor @Test func continuousCompletionAndSignature() async throws {
     defer {
       cleanup()
@@ -413,14 +432,23 @@ extension ProjectTests {
         isARepeat: false, keyCode: 125))
     #expect(controller.handle(down))
     #expect(controller.overload == 1)
-    var appeared = false
-    for ch in "alphabe" {
+    type("a")
+    type("l")
+    // The peer holds the first response until it sees the next change.
+    let events = root.appendingPathComponent("events")
+    func requested() throws -> Bool {
+      try String(contentsOf: events, encoding: .utf8).contains("textDocument/completion")
+    }
+    for _ in 0..<150 {
+      if try requested() { break }
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    try #require(try requested())
+    #expect(controller.rows.isEmpty)
+    for ch in "phabe" {
       type(String(ch))
       #expect(controller.signatureHelp != nil)
-      try await Task.sleep(for: .milliseconds(40))
-      appeared = appeared || !controller.rows.isEmpty
     }
-    #expect(appeared)
     #expect(controller.overload == 1)
     for _ in 0..<150 where controller.rows.isEmpty {
       try await Task.sleep(for: .milliseconds(10))

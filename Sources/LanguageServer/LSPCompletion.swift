@@ -96,7 +96,9 @@ package struct SignatureHelp: Decodable, Sendable {
 }
 
 extension LSPClient {
-  package func completion(offset: Int, version: Int, trigger: String?, incomplete: Bool)
+  package func completion(
+    offset: Int, version: Int, trigger: String?, incomplete: Bool, onSent: @Sendable () -> Void
+  )
     async throws -> CompletionList
   {
     guard let options = support.completion else { throw CancellationError() }
@@ -104,7 +106,7 @@ extension LSPClient {
     if let trigger { context = ["triggerKind": 2, "triggerCharacter": trigger] }
     let data = try await query(
       "textDocument/completion", offset: offset, version: version, timeout: .seconds(3),
-      context: context)
+      context: context, onSent: onSent)
     return try CompletionList.decode(data, preserveItems: options.resolveProvider == true)
   }
 

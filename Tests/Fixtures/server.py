@@ -72,6 +72,9 @@ while line := stream.readline():
             send(id=name, method=f"workspace/{name}/refresh")
     elif method in ("textDocument/didOpen", "textDocument/didChange"):
         doc = params["textDocument"]
+        if mode == "typing" and pending_replies:
+            request, result = pending_replies.popitem()
+            send(id=request, result=result)
         start = dict(line=0, character=0)
         end = dict(line=0, character=1)
         item = dict(message=mode, severity=1, code=42, range=dict(start=start, end=end))
@@ -205,12 +208,15 @@ while line := stream.readline():
     elif method == "textDocument/documentHighlight":
         send(id=packet["id"], result=[dict(range=dict(start=start, end=end), kind=3)])
     elif method == "textDocument/completion" and mode == "typing":
-        time.sleep(0.10)
         end = params["position"]
         start = dict(line=end["line"], character=6)
         items = [dict(label=name, textEdit=dict(range=dict(start=start, end=end), newText=name))
                  for name in ("alphabetical", "alpine", "atom")]
-        send(id=packet["id"], result=dict(items=items, isIncomplete=True))
+        result = dict(items=items, isIncomplete=True)
+        if end["character"] in (8, 13):  # Wait for the next edit to "al" or "alphabe".
+            pending_replies[packet["id"]] = result
+        else:
+            send(id=packet["id"], result=result)
     elif method == "textDocument/completion":
         item = dict(label="alpha", kind=3, data={"opaque": [None, 42]}, extension=True)
         if mode == "lifecycle" and params["context"]["triggerKind"] != 1:

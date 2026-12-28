@@ -177,8 +177,10 @@ public actor LSPClient {
   private func notify(_ method: String, _ params: [String: Any]) {
     write(["jsonrpc": "2.0", "method": method, "params": params])
   }
-  func request(_ method: String, _ params: [String: Any]?, _ timeout: Duration) async throws -> Data
-  {
+  func request(
+    _ method: String, _ params: [String: Any]?, _ timeout: Duration,
+    onSent: @Sendable () -> Void = {}
+  ) async throws -> Data {
     nextID += 1
     let id = nextID
     let timer = Task {
@@ -193,6 +195,7 @@ public actor LSPClient {
         var message: [String: Any] = ["jsonrpc": "2.0", "id": id, "method": method]
         message["params"] = params
         write(message)
+        onSent()
       }
     } onCancel: {
       Task { await self.cancel(id, error: CancellationError()) }
@@ -214,7 +217,7 @@ public actor LSPClient {
 
   func query(
     _ method: String, offset: Int? = nil, version: Int, timeout: Duration,
-    context: [String: Any]? = nil, extra: [String: Any] = [:]
+    context: [String: Any]? = nil, extra: [String: Any] = [:], onSent: @Sendable () -> Void = {}
   ) async throws
     -> Data
   {
@@ -227,7 +230,7 @@ public actor LSPClient {
     }
     params["context"] = context
     for (key, value) in extra { params[key] = value }
-    let data = try await request(method, params, timeout)
+    let data = try await request(method, params, timeout, onSent: onSent)
     try Task.checkCancellation()
     // Only completion can use a late result as a filtered, non-committable preview.
     guard document?.uri == doc.uri, !stopping,

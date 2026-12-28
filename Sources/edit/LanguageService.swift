@@ -162,9 +162,25 @@ final class LanguageService {
   var revision: Int { version }
 
   func complete(at offset: Int, trigger: String?, incomplete: Bool) async throws -> CompletionList {
-    try await query(allowCompletionPreview: true) {
-      try await $0.completion(offset: offset, version: $1, trigger: trigger, incomplete: incomplete)
-    }
+    guard let session = current, session.ready else { throw CancellationError() }
+    let revision = version
+    flush()
+    // Reserve this snapshot until the request reaches the writer. Waiting for the
+    // response here would block subsequent changes and signature help.
+    let previous = operations
+    let sent = AsyncStream<Void>.makeStream()
+    enqueue { for await _ in sent.stream {} }
+    defer { sent.continuation.finish() }
+    await previous?.value
+    try Task.checkCancellation()
+    guard session === current else { throw CancellationError() }
+    let result = try await session.client.completion(
+      offset: offset, version: revision, trigger: trigger, incomplete: incomplete,
+      onSent: { sent.continuation.finish() })
+    try Task.checkCancellation()
+    // The controller can preview an older list but must refresh before inserting.
+    guard session === current else { throw CancellationError() }
+    return result
   }
 
   func resolve(_ item: CompletionItem) async throws -> CompletionItem {
@@ -251,7 +267,7 @@ final class LanguageService {
 
   // Wait for didOpen/didChange, but never put a round trip on the notification queue.
   private func query<T: Sendable>(
-    allowCompletionPreview: Bool = false, _ request: (LSPClient, Int) async throws -> T
+    _ request: (LSPClient, Int) async throws -> T
   ) async throws -> T {
     guard let session = current, session.ready else { throw CancellationError() }
     let revision = version
@@ -261,7 +277,7 @@ final class LanguageService {
     guard session === current, revision == version else { throw CancellationError() }
     let result = try await request(session.client, revision)
     try Task.checkCancellation()
-    guard session === current, revision == version || allowCompletionPreview else {
+    guard session === current, revision == version else {
       throw CancellationError()
     }
     return result
