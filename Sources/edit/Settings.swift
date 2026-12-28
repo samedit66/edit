@@ -146,7 +146,8 @@ private struct SettingsView: View {
       }
       Stepper(
         "Font Size · \(model.fontSize) pt",
-        value: Binding(get: { model.fontSize }, set: model.resizeFont(to:)), in: Typography.range)
+        value: Binding(get: { model.fontSize }, set: { model.resizeFont(to: $0) }),
+        in: Typography.range)
       Section("Text Editor") {
         Picker("Auto Save", selection: $model.autoSave) {
           ForEach(AutoSave.allCases, id: \.self) { Text($0.title).tag($0) }
