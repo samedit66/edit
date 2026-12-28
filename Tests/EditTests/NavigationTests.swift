@@ -139,7 +139,8 @@ extension ProjectTests {
     model.trustProject()
     service.registry.select("nav", language: "python")
     let py = root.appendingPathComponent("test.py")
-    try Data("alpha = 2".utf8).write(to: py)
+    let source = mode == "formatOutside" ? "alpha = 2\nbeta = 3" : "alpha = 2"
+    try Data(source.utf8).write(to: py)
     model.open(py)
     for _ in 0..<200 where !service.ready && service.state != .stopped {
       try await Task.sleep(for: .milliseconds(15))

@@ -249,8 +249,8 @@ extension ProjectTests {
     let file = try #require(model.document?.url)
     if mode == "format" { try Data("external".utf8).write(to: file) }
     if mode == "formatOutside" {
-      model.editor.string = "alpha = 2\nbeta = 3"
-      model.editor.didChangeText()
+      // Start from a saved fixture so autosave cannot race the disk assertion.
+      try #require(!model.dirty && model.editor.string == "alpha = 2\nbeta = 3")
       model.editor.setSelectedRange(NSRange(location: 10, length: 4))
     }
     let source = model.editor.string
