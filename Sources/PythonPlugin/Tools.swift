@@ -35,7 +35,7 @@ extension ToolContext {
     let system = installed(
       "python3", bins: bins, request: version("python", files: [".python-version"]),
       aliases: ["python"])
-    select("python", from: local + system, pin: pin)
+    choosePython(local + system, pin: pin)
     guard let path = paths["python"], !Executable.candidates(path).isEmpty else { return }
     let bin = URL(fileURLWithPath: path).deletingLastPathComponent()
     let prefix = bin.deletingLastPathComponent()
@@ -72,31 +72,31 @@ package let pythonTools = ToolProfile(
   "python", markers: ["pyproject.toml", "setup.py", "setup.cfg"],
   hints: [".venv/pyvenv.cfg", "requirements.txt", ".python-version"],
   watched: [".venv/bin", "venv/bin", ".env/bin", "env/bin", "ty.toml", "uv.lock"],
-  server: pythonServer,
+  implementationSources: ["py", "pyw"], server: pythonServer,
   formatters: CLIFormatter.python, automatic: ["ruff"],
   weak: { dir, marker in
     guard marker == "pyproject.toml", let config = dir.smallText(marker) else { return false }
     return config.contains("[tool.")
       && !["[project]", "[build-system]", "[tool.poetry", "[tool.uv.workspace]"].contains(
         where: config.contains)
-  }, environmentFolder: "python", interpreter: ToolContext.interpreter
-) { context in
-  let shared = context.group(file: "pyproject.toml", section: "tool.uv.workspace")
-  for name in ["ty", "ruff", "black", "python", "uv"] {
-    context.versionArguments[name] = ["--version"]
-  }
-  context.python(pin: context.pins["python"], shared: shared)
-  if let shared { context.root = shared }
-  context.discover("uv", pin: context.pins["uv"])
-  var options: [String: Any] = ["diagnosticMode": "workspace"]
-  if context.pins["python"] == nil
-    && (context.root.smallText("ty.toml") != nil
-      || context.root.smallText("pyproject.toml")?.contains("[tool.ty") == true)
-  {
-    context.notes.append("Environment managed by ty")
-  } else if let path = context.paths["python"] {
-    if Executable.candidates(path).isEmpty { context.blocked = "Missing Python · " + path }
-    options["configuration"] = ["environment": ["python": path]]
-  }
-  context.options = try? JSONSerialization.data(withJSONObject: options, options: .sortedKeys)
-}
+  }, environmentFolder: "python", interpreter: ToolContext.interpreter,
+  configure: { context in
+    let shared = context.group(file: "pyproject.toml", section: "tool.uv.workspace")
+    for name in ["ty", "ruff", "black", "python", "uv"] {
+      context.versionArguments[name] = ["--version"]
+    }
+    context.python(pin: context.pins["python"], shared: shared)
+    if let shared { context.root = shared }
+    context.discover("uv", pin: context.pins["uv"])
+    var options: [String: Any] = ["diagnosticMode": "workspace"]
+    if context.pins["python"] == nil
+      && (context.root.smallText("ty.toml") != nil
+        || context.root.smallText("pyproject.toml")?.contains("[tool.ty") == true)
+    {
+      context.notes.append("Environment managed by ty")
+    } else if let path = context.paths["python"] {
+      if Executable.candidates(path).isEmpty { context.blocked = "Missing Python · " + path }
+      options["configuration"] = ["environment": ["python": path]]
+    }
+    context.options = try? JSONSerialization.data(withJSONObject: options, options: .sortedKeys)
+  })

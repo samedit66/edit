@@ -242,7 +242,9 @@ final class LanguageService {
 
   var canHover: Bool { ready && current?.support.hover == true }
   var canImplement: Bool {
-    ready && (current?.support.implementation == true || (language == "python" && canDefine))
+    ready
+      && (current?.support.implementation == true
+        || (!ToolProfile.builtin(language ?? "").implementationSources.isEmpty && canDefine))
   }
   var canDefine: Bool { ready && current?.support.definition == true }
 
@@ -273,13 +275,13 @@ final class LanguageService {
   }
 
   func implementation(at offset: Int) async throws -> [DefinitionTarget] {
-    let python = language == "python"
+    let sources = ToolProfile.builtin(language ?? "").implementationSources
     return try await query { client, version in
       let targets = try await client.implementation(offset: offset, version: version)
-      guard python else { return targets }
-      // Python servers can return a source definition alongside the type stub.
+      guard !sources.isEmpty else { return targets }
+      // Servers can return a source definition alongside the type stub.
       func source(_ target: DefinitionTarget) -> Bool {
-        target.url.isFileURL && ["py", "pyw"].contains(target.url.pathExtension.lowercased())
+        target.url.isFileURL && sources.contains(target.url.pathExtension.lowercased())
       }
       let implementations = targets.filter(source)
       guard implementations.isEmpty else { return implementations }

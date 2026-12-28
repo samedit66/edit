@@ -205,3 +205,19 @@ extension ProjectTests {
     #expect(model.tools?.choices["node"] != nil)
   }
 }
+extension ProjectTests {
+  @Test func skipIncompatiblePython() throws {
+    defer { cleanup() }
+    _ = try fixture("pyproject.toml", "[project]\nrequires-python = '>=3.12,<3.14'")
+    _ = try fixture(".venv/pyvenv.cfg", "version = 3.11.2")
+    let old = try fakeTool(".venv/bin/python")
+    let python = try fakeTool("versions/3.13.4/bin/python3")
+    var context = ToolContext(
+      root: root,
+      environment: ["PYENV_ROOT": root.path, "PATH": python.deletingLastPathComponent().path])
+    context.python(pin: nil)
+    #expect(context.paths["python"] == python.path)
+    #expect(context.choices["python"]?.contains(old.path) == true)
+    #expect(context.notes.contains { $0.contains("Skipped incompatible") })
+  }
+}

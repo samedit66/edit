@@ -141,7 +141,7 @@ public actor LSPClient {
       support.semanticTokens = info.capabilities.semanticTokensProvider
       support.inlayHints = info.capabilities.inlayHintProvider?.enabled == true
       support.resolveInlayHint = info.capabilities.inlayHintProvider?.resolve == true
-      support.completion = info.capabilities.completionProvider
+      support.completion = info.capabilities.completion
       support.signature = info.capabilities.signatureHelpProvider
       support.formatting = info.capabilities.documentFormattingProvider?.enabled == true
       support.rangeFormatting = info.capabilities.documentRangeFormattingProvider?.enabled == true

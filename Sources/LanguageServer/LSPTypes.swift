@@ -31,7 +31,22 @@ struct InitializeResult: Decodable {
     let diagnosticProvider: DiagnosticOptions?
     let semanticTokensProvider: SemanticOptions?
     let inlayHintProvider: ProviderSupport?
-    let completionProvider: CompletionOptions?
+    private let completionProvider: CompletionCapability?
+    var completion: CompletionOptions? { completionProvider?.options }
+    private struct CompletionCapability: Decodable {
+      let options: CompletionOptions?
+      init(from decoder: Decoder) throws {
+        // Some servers advertise completion as a boolean, like other optional capabilities.
+        if let enabled = try? decoder.singleValueContainer().decode(Bool.self) {
+          options =
+            enabled
+            ? CompletionOptions(
+              triggerCharacters: nil, resolveProvider: nil, retriggerCharacters: nil) : nil
+        } else {
+          options = try CompletionOptions(from: decoder)
+        }
+      }
+    }
     let signatureHelpProvider: CompletionOptions?
     let documentFormattingProvider: ProviderSupport?
     let documentRangeFormattingProvider: ProviderSupport?

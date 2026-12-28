@@ -65,6 +65,7 @@ package struct ToolProfile: Sendable {
   package var watched: [String]
   package var hints: [String]
   package var documentIDs: [String: String]
+  package var implementationSources: Set<String>
   package var server: LanguageServerProvider?
   package var formatters: [CLIFormatter]
   package var automatic: [String]
@@ -75,7 +76,8 @@ package struct ToolProfile: Sendable {
   package init(
     _ language: String, markers: [String] = [], suffixes: [String] = [], hints: [String] = [],
     watched: [String] = [],
-    documentIDs: [String: String] = [:], server: LanguageServerProvider? = nil,
+    documentIDs: [String: String] = [:], implementationSources: Set<String> = [],
+    server: LanguageServerProvider? = nil,
     formatters: [CLIFormatter] = [], automatic: [String] = [],
     weak: @escaping @Sendable (URL, String) -> Bool = { _, _ in false },
     environmentFolder: String? = nil, interpreter: (@Sendable (URL) -> String?)? = nil,
@@ -87,6 +89,7 @@ package struct ToolProfile: Sendable {
     self.watched = watched
     self.hints = hints
     self.documentIDs = documentIDs
+    self.implementationSources = implementationSources
     self.server = server
     self.formatters = formatters
     self.automatic = automatic

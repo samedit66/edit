@@ -83,6 +83,9 @@ extension Workspace {
       let (context, snapshot) = await Task.detached(priority: .userInitiated) { [input] in
         var context = input
         profile.configure(&context)
+        if let pin = input.pins["root"], choice == nil {
+          context.blocked = "Root unavailable · " + pin
+        }
         for name in names where !name.contains("/") && context.choices[name] == nil {
           context.discover(name, pin: context.pins[name])
         }

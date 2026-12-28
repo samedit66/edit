@@ -32,7 +32,9 @@ extension Workspace {
   }
 
   @discardableResult func formatDocument(selection: Bool = false) async throws -> Bool {
-    if tools == nil { await toolTask?.value }
+    let origin = document?.url
+    await toolTask?.value
+    guard origin == document?.url, let context = tools else { throw CancellationError() }
     refreshEditorConfig()
     guard let permit = toolPermit, canFormat(selection: selection), let provider = formatter,
       let file = document
@@ -84,7 +86,7 @@ extension Workspace {
     let plan = await Task.detached { TextEditPlan.replacement(from: request.source, to: result) }
       .value
     try Task.checkCancellation()
-    guard permit === toolPermit, formattingID == id, provider == formatter,
+    guard context == tools, permit === toolPermit, formattingID == id, provider == formatter,
       indentation.options == request.options,
       let current = document, current.url == request.file,
       request.source.utf8.elementsEqual(editor.string.utf8), revision == languageService.revision,

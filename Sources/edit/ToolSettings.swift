@@ -6,7 +6,9 @@ struct ToolSettings {
   let workspace: URL
   let language: String
   var folder: URL
-  private func key(_ url: URL) -> String { "tools.1.\(language).\(url.standardizedFileURL.path)" }
+  fileprivate func key(_ url: URL) -> String {
+    "tools.1.\(language).\(url.standardizedFileURL.path)"
+  }
   func stored(_ url: URL) -> [String: String] {
     defaults.dictionary(forKey: key(url)) as? [String: String] ?? [:]
   }
@@ -44,7 +46,6 @@ extension Workspace {
   func updateTools() {
     refreshTools()
     formatterChanged()
-
     objectWillChange.send()
   }
 }
@@ -148,6 +149,10 @@ struct ToolMenu: View {
         }
       }
       ForEach(tools?.notes ?? [], id: \.self) { Text($0) }
+      Button("Reset Project Tools") {
+        settings.defaults.removeObject(forKey: settings.key(settings.folder))
+        model.updateTools()
+      }
       Button("Use Global Formatter") {
         settings["formatter"] = nil
         model.updateTools()

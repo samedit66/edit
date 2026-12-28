@@ -209,3 +209,8 @@ func diagnosticIncludingLineEnding(_ newline: String) {
   #expect(log.contains(#""sample": true"#))
   #expect(log.contains(#"["test.ecf", null, null]"#))
 }
+@Test(arguments: [true, false]) func booleanCompletion(_ enabled: Bool) throws {
+  let packet = Data("{\"capabilities\":{\"completionProvider\":\(enabled)}}".utf8)
+  let result = try JSONDecoder().decode(InitializeResult.self, from: packet)
+  #expect((result.capabilities.completion != nil) == enabled)
+}

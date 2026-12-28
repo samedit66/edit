@@ -31,16 +31,6 @@ extension ToolContext {
   package mutating func prioritize(_ directories: [String]) {
     environment = Executable.environment(environment, extra: directories)
   }
-}
-extension ToolContext {
-  package mutating func runtime(_ name: String) {
-    discover(name, pin: pins[name])
-    if let path = paths[name], !Executable.candidates(path).isEmpty {
-      prioritize([(path as NSString).deletingLastPathComponent])
-    } else if pins[name] != nil {
-      blocked = "Missing · " + name
-    }
-  }
   package mutating func fileChoice(_ key: String, candidates: [String], automatic: Bool = true) {
     files.insert(key)
     choices[key] = candidates
