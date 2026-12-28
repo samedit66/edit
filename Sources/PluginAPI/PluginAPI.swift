@@ -13,7 +13,7 @@ public struct FormatManifest: Decodable, Sendable {
         names = try files.decode([String].self, forKey: .names)
         extensions = []
         guard !names.isEmpty, Set(names).count == names.count,
-          names.allSatisfy({ $0.wholeMatch(of: #/[a-zA-Z0-9_][a-zA-Z0-9_-]*/#) != nil })
+          names.allSatisfy({ $0.wholeMatch(of: #/\.?[a-zA-Z0-9_][a-zA-Z0-9_-]*/#) != nil })
         else { throw InvalidManifest("Expected unique filenames without extensions") }
       } else {
         extensions = try files.decode([String].self, forKey: .extensions)

@@ -1,4 +1,16 @@
 extension TokenSyntax {
+  public static let editorConfig = TokenSyntax(
+    "editorconfig",
+    [
+      (.comment, #"^\h*[#;][^\r\n]*"#),
+      (.heading, #"^\h*\[[^\r\n]*\]\h*$"#),
+      (.identifier, #"^\h*[^=\s][^=\r\n]*?(?=\h*=)"#),
+      (.marker, #"="#),
+      (.keyword, #"(?i)\b(?:true|false|unset|tab|space|lf|crlf|cr|utf-8-bom|utf-8)\b(?=\h*$)"#),
+      (.number, #"\d+(?=\h*$)"#),
+      (.string, #"[^\s=][^\r\n]*"#),
+    ])
+
   public static let yaml = TokenSyntax(
     "yaml",
     [

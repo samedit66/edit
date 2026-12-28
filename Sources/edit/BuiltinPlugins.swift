@@ -48,7 +48,7 @@ extension ExtensionRegistry {
       syntaxes: [
         TokenSyntax.rust, TokenSyntax.swift, TokenSyntax.eiffel, XMLSyntax(), TokenSyntax.yaml,
         TokenSyntax.javascript, TokenSyntax.typescript, TokenSyntax.css, TokenSyntax.sql,
-        TokenSyntax.diff,
+        TokenSyntax.diff, TokenSyntax.editorConfig,
         JSONSyntax(), TOMLSyntax(), HTMLSyntax(),
         GitMessageSyntax(), GitRebaseSyntax(), MarkdownSyntax(), PythonSyntax(), ElixirSyntax(),
         ShellSyntax(), ShellSessionSyntax(),

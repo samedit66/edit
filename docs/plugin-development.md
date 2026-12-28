@@ -26,7 +26,7 @@
 | `id` | Уникальное имя по шаблону `[a-z][a-z0-9._-]*` |
 | `name` | Непустая подпись в интерфейсе |
 | `files.extensions` | Непустой список уникальных суффиксов без точки по шаблону `[a-z0-9][a-z0-9_+-]*`. Первое расширение используется при выборе формата в диалоге создания |
-| `files.names` | Вместо `files.extensions` можно задать непустой список уникальных имён без расширения по шаблону `[a-zA-Z0-9_][a-zA-Z0-9_-]*`. Регистр важен. Такие форматы не добавляются в меню ⌘N. Пример — [Git](../Sources/edit/Plugins/Git/manifest.json) |
+| `files.names` | Вместо `files.extensions` можно задать непустой список уникальных имён без расширения по шаблону `\.?[a-zA-Z0-9_][a-zA-Z0-9_-]*`. Регистр важен. Такие форматы не добавляются в меню ⌘N. Пример — [Git](../Sources/edit/Plugins/Git/manifest.json) |
 | `editor` | Идентификатор редактора. Встроенный `core.text` работает с UTF-8 без нулевых байтов |
 | `preview` | Необязательный обработчик предпросмотра для редактора. Доступны `markdown.preview` и `html.preview` |
 | `syntax` | Необязательная подсветка исходника. Доступны `markdown.syntax`, `python.syntax`, `elixir.syntax`, `json.syntax`, `toml.syntax`, `html.syntax`, `swift.syntax`, `eiffel.syntax`, `xml.syntax`, `yaml.syntax`, `javascript.syntax`, `typescript.syntax`, `css.syntax`, `sql.syntax`, `diff.syntax`, `shell.syntax`, `git.message` и `git.rebase` |
