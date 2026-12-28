@@ -13,6 +13,7 @@ def send(**fields):
 
 mode = sys.argv[1]
 stream = sys.stdin.buffer
+pending_replies = {}
 while line := stream.readline():
     size = int(line.split(b":")[1])
     assert stream.readline() == b"\r\n"
@@ -50,15 +51,15 @@ while line := stream.readline():
         if mode.startswith("format"):
             capabilities.update(documentFormattingProvider=True, documentRangeFormattingProvider={},
                                 documentOnTypeFormattingProvider={"firstTriggerCharacter":"}"})
-        if mode == "actions":
+        if mode.startswith("actions"):
             capabilities.update(codeActionProvider=dict(resolveProvider=True))
         if mode == "rename":
             capabilities.update(renameProvider=dict(prepareProvider=True))
         if mode == "symbols":
             capabilities.update(referencesProvider=True, typeDefinitionProvider=True, documentHighlightProvider=True, documentSymbolProvider=True,
                                 workspaceSymbolProvider=dict(resolveProvider=True))
-        if mode in ("complete", "typing"):
-            capabilities.update(completionProvider=dict(resolveProvider=mode == "complete", triggerCharacters=["."]),
+        if mode in ("complete", "lifecycle", "typing"):
+            capabilities.update(completionProvider=dict(resolveProvider=mode != "typing", triggerCharacters=["."]),
                                 signatureHelpProvider=dict(triggerCharacters=["(", ","]))
         if mode in ("native", "fallback", "stub"):
             capabilities["definitionProvider"] = True
@@ -76,7 +77,7 @@ while line := stream.readline():
             continue
         if mode == "project":
             send(method="textDocument/publishDiagnostics",params=dict(uri=doc["uri"].rsplit("/",1)[0]+"/other.py", diagnostics=[dict(item, severity=4, tags=[1])]))
-        if mode == "actions":
+        if mode.startswith("actions"):
             item["data"] = {"opaque": 88}
         for delta in (0, -1):
             send(method="textDocument/publishDiagnostics",
@@ -140,6 +141,27 @@ while line := stream.readline():
             continue
         diagnostic = params["context"]["diagnostics"][0]
         assert diagnostic["data"]["opaque"] == 88 and diagnostic["code"] == 42
+        if mode == "actionsEmpty":
+            send(id=packet["id"], result=[])
+            continue
+        if mode == "actionsDelayed":
+            pending_replies[packet["id"]] = [dict(title="Late fix", kind="quickfix", data=91)]
+            continue
+        if mode in ("actionsDisabled", "actionsIgnore", "actionsMixed"):
+            actions = [
+                dict(title="Unavailable", kind="quickfix", disabled=dict(reason="Disabled")),
+                dict(title="Extract", kind="refactor.extract"),
+            ]
+            if mode != "actionsDisabled":
+                actions.extend(dict(title=title, kind="quickfix", data=91) for title in (
+                    "Ignore 'invalid-argument-type' for this line",
+                    "Add `# pyright: ignore[reportArgumentType]`",
+                    "Ruff (F401): Disable for this line",
+                ))
+            if mode == "actionsMixed":
+                actions.append(dict(title="Add import", kind="quickfix.import", data=91))
+            send(id=packet["id"], result=actions)
+            continue
         send(id=packet["id"], result=[dict(title="Command", command="unsupported"),
              dict(title="Fix", kind="quickfix", isPreferred=True, data=91)])
     elif method == "codeAction/resolve":
@@ -186,6 +208,8 @@ while line := stream.readline():
         send(id=packet["id"], result=dict(items=items, isIncomplete=True))
     elif method == "textDocument/completion":
         item = dict(label="alpha", kind=3, data={"opaque": [None, 42]}, extension=True)
+        if mode == "lifecycle" and params["context"]["triggerKind"] != 1:
+            item["waitForCancel"] = True
         if params["context"]["triggerKind"] == 2:
             assert params["context"]["triggerCharacter"] == "."
             send(id=packet["id"], result=dict(items=[item], isIncomplete=True))
@@ -193,10 +217,17 @@ while line := stream.readline():
             send(id=packet["id"], result=[item])
     elif method == "completionItem/resolve":
         assert params["data"] == {"opaque": [None, 42]} and params["extension"]
-        time.sleep(0.12)
         point = dict(line=0, character=0)
         edit = dict(range=dict(start=point, end=point), newText="import example\n")
-        send(id=packet["id"], result=dict(documentation="Example", additionalTextEdits=[edit]))
+        result = dict(documentation="Example", additionalTextEdits=[edit])
+        if params.get("waitForCancel"):
+            pending_replies[packet["id"]] = result
+        else:
+            if mode == "complete":
+                time.sleep(0.12)
+            send(id=packet["id"], result=result)
+    elif method == "$/cancelRequest" and params["id"] in pending_replies:
+        send(id=params["id"], result=pending_replies.pop(params["id"]))
     elif method == "textDocument/signatureHelp" and mode == "typing":
         send(id=packet["id"], result=dict(signatures=[dict(label="alpha(one)"),
              dict(label="alpha(one, two)")], activeParameter=0))

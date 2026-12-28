@@ -254,7 +254,7 @@ extension ProjectTests {
     service.registry.store(
       LanguageServerProvider(
         id: "test", name: "complete", languageID: "python", executable: "/usr/bin/python3",
-        arguments: [path, "complete"]))
+        arguments: [path, "lifecycle"]))
     service.registry.select("test", language: "python")
     let py = root.appendingPathComponent("main.py")
     try Data("obj".utf8).write(to: py)
@@ -268,12 +268,26 @@ extension ProjectTests {
       }
       try #require(controller.rows.first?.label == "alpha")
     }
+    let events = root.appendingPathComponent("events")
+    // A provisional row is visible before the server has even received the new prefix.
+    func receivedResolve(after marker: String) async throws -> Bool {
+      for _ in 0..<200 {
+        let log = try String(contentsOf: events, encoding: .utf8)
+        if let match = log.range(of: marker),
+          log[match.upperBound...].contains("completionItem/resolve")
+        {
+          return true
+        }
+        try await Task.sleep(for: .milliseconds(10))
+      }
+      return false
+    }
     type(".")
     try await waitForList()
     type("a")
     try await waitForList()
     controller.accept(0)
-    try await Task.sleep(for: .milliseconds(35))
+    try #require(try await receivedResolve(after: #""triggerKind": 3"#))
     type("l")
     try await waitForList()
     #expect(editor.string == "obj.al")
@@ -291,19 +305,18 @@ extension ProjectTests {
     type(".")
     try await waitForList()
     controller.accept(0)
-    try await Task.sleep(for: .milliseconds(30))
+    try #require(try await receivedResolve(after: "obj.alpha(."))
     service.select(nil)
-    try await Task.sleep(for: .milliseconds(200))
     #expect(!controller.active)
+    await service.shutdown()
     #expect(editor.string == "import example\nobj.alpha(.")
-    let log = try String(contentsOf: root.appendingPathComponent("events"), encoding: .utf8)
+    let log = try String(contentsOf: events, encoding: .utf8)
     #expect(log.contains(#""triggerKind": 3"#))
     #expect(log.contains("$/cancelRequest"))
     #expect(
       try #require(log.range(of: "textDocument/didChange")).lowerBound
         < #require(log.range(of: "textDocument/completion")).lowerBound)
     model.closeFile()
-    await service.shutdown()
   }
 }
 

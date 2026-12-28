@@ -214,7 +214,11 @@ final class TextEditor: NSTextView {
     super.mouseExited(with: event)
     if event.trackingArea === diagnosticTracking {
       clearLink()
-      if diagnosticTip?.pinned != true { hideDiagnostic() }
+      let point = convert(event.locationInWindow, from: nil)
+      // AppKit can send mouseExited when the pointer enters the tip’s scroll view.
+      if diagnosticTip?.pinned != true, diagnosticTip?.frame.contains(point) != true {
+        hideDiagnostic()
+      }
     }
   }
 
@@ -295,8 +299,10 @@ final class TextEditor: NSTextView {
           || previous?.severity != current?.severity
         {
           hideDiagnostic()
-        } else {
-          diagnosticTip?.setQuickFixEnabled(current?.problem.provisional == false)
+        } else if previous?.problem.provisional != current?.problem.provisional
+          || previous?.problem.id != current?.problem.id
+        {
+          diagnosticTip?.updateQuickFixes(current)
         }
       }
     }

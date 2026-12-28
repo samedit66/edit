@@ -1,6 +1,16 @@
 import AppKit
 import LanguageServer
 
+extension CodeAction {
+  // These servers report suppressions as ordinary quickfix actions.
+  var suppressesDiagnostic: Bool {
+    let name = title.lowercased()
+    return (name.hasPrefix("ignore ") && name.hasSuffix(" for this line"))
+      || name.hasPrefix("add `# pyright: ignore")
+      || (name.hasPrefix("ruff (") && name.hasSuffix("): disable for this line"))
+  }
+}
+
 extension TextEditor {
   @objc func organizeImports() {
     requestActions(NSRange(location: 0, length: string.utf16.count), only: "source.organizeImports")
@@ -11,20 +21,16 @@ extension TextEditor {
     requestActions(
       NSLocationInRange(item.tag, range) ? range : NSRange(location: item.tag, length: 0))
   }
-  @objc func quickFix(_ button: NSButton) {
-    let range =
-      diagnostic(at: button.tag)?.range
-      ?? NSRange(location: button.tag, length: 0)
-    window?.makeFirstResponder(self)
-    requestActions(range, only: "quickfix")
-  }
-  func requestActions(_ range: NSRange, only: String? = nil) {
+  func requestActions(_ range: NSRange, only: String? = nil, available: [CodeAction]? = nil) {
+    guard let revision = workspace?.languageService.revision else { return }
     refactor.run { model in
       let service = model.languageService
-      let revision = service.revision
-      let actions = try await service.codeActions(range, only: only).filter {
-        guard let only else { return true }
-        return $0.kind == only || $0.kind?.hasPrefix(only + ".") == true
+      guard service.revision == revision else { return }
+      let actions: [CodeAction]
+      if let available {
+        actions = available
+      } else {
+        actions = try await service.codeActions(range, only: only)
       }
       guard !actions.isEmpty else { throw RefactorError("No code actions here") }
       if only == "source.organizeImports", actions.count == 1, let action = actions.first,

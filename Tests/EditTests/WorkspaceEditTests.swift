@@ -1,5 +1,6 @@
 import AppKit
 import LanguageServer
+import SwiftUI
 import Testing
 
 @testable import edit
@@ -169,20 +170,28 @@ extension ProjectTests {
     for _ in 0..<100 where editor.diagnostics.isEmpty {
       try await Task.sleep(for: .milliseconds(10))
     }
-    editor.setFrameSize(NSSize(width: 600, height: 350))
+    let window = NSWindow(
+      contentRect: NSMakeRect(0, 0, 600, 350), styleMask: .titled, backing: .buffered, defer: false)
+    let host = NSHostingView(
+      rootView: Editor(editor: editor, wrapLines: false, whitespace: .never))
+    window.contentView = host
+    defer { withExtendedLifetime(window) {} }
+    host.layoutSubtreeIfNeeded()
+    let scroll = try #require(editor.enclosingScrollView)
     editor.layoutManager?.ensureLayout(for: try #require(editor.textContainer))
     editor.scheduleDiagnostic(at: editor.anchor(at: 0))
     for _ in 0..<100 where editor.diagnosticTip == nil {
       try await Task.sleep(for: .milliseconds(10))
     }
     let tip = try #require(editor.diagnosticTip)
+    await tip.fixRequest?.value
     let button = try #require(tip.subviews.compactMap { $0 as? NSButton }.first)
     tip.layoutSubtreeIfNeeded()
     #expect(button.title == "Quick Fix…")
     #expect(button.tag == 0)
     #expect(tip.bounds.contains(button.frame))
-    let point = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: editor)
-    #expect(tip.hitTest(point) === button)
+    let point = button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: scroll)
+    #expect(scroll.contentView.hitTest(point) === button)
     #expect(!tip.scroll.frame.intersects(button.frame))
     let original = tip.stringValue
     let frame = tip.frame
@@ -197,7 +206,13 @@ extension ProjectTests {
     #expect(tip.stringValue == original)
     #expect(tip.frame == frame)
     #expect(tip.canToggleDocumentation)
-    tip.toggleDocumentation()
+    let docs = try #require(
+      tip.subviews.compactMap { $0 as? NSButton }.first { $0.title == "Documentation" })
+    for control in tip.subviews.compactMap({ $0 as? NSButton }) {
+      let center = NSPoint(x: control.bounds.midX, y: control.bounds.midY)
+      #expect(scroll.contentView.hitTest(control.convert(center, to: scroll)) === control)
+    }
+    docs.performClick(nil)
     #expect(tip.pinned)
     #expect(tip.stringValue.hasPrefix("Long description"))
     tip.page(up: false)
@@ -219,9 +234,74 @@ extension ProjectTests {
       try await Task.sleep(for: .milliseconds(10))
     }
     let pinned = try #require(editor.diagnosticTip)
+    await pinned.fixRequest?.value
     #expect(pinned.pinned)
     #expect(pinned.subviews.contains { ($0 as? NSButton)?.title == "Quick Fix…" })
     editor.diagnostics = []
+    #expect(editor.diagnosticTip == nil)
+    await model.languageService.shutdown()
+  }
+
+  @MainActor
+  @Test(
+    arguments: [
+      ("actionsEmpty", nil), ("actionsDisabled", nil), ("actionsIgnore", "Ignore…"),
+      ("actionsMixed", "Quick Fix…"),
+    ] as [(String, String?)])
+  func hoverActionAvailability(_ mode: String, _ expected: String?) async throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture(mode)
+    let editor = model.editor
+    editor.setFrameSize(NSSize(width: 720, height: 340))
+    for _ in 0..<200 where editor.diagnostics.isEmpty {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    editor.showHover(at: 0)
+    await editor.diagnosticDelay?.value
+    let tip = try #require(editor.diagnosticTip)
+    let request = try #require(tip.fixRequest)
+    await request.value
+    let buttons = tip.subviews.compactMap { $0 as? NSButton }.filter {
+      !$0.isHidden && $0.isBordered
+    }
+    #expect(buttons.map(\.title) == (expected.map { [$0] } ?? []))
+    #expect(!model.dirty)
+    await model.languageService.shutdown()
+  }
+
+  @MainActor @Test func cancelHoverActions() async throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture("actionsDelayed")
+    let editor = model.editor
+    editor.setFrameSize(NSSize(width: 720, height: 340))
+    for _ in 0..<200 where editor.diagnostics.isEmpty {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    editor.showHover(at: 0)
+    await editor.diagnosticDelay?.value
+    let tip = try #require(editor.diagnosticTip)
+    let request = try #require(tip.fixRequest)
+    let events = root.appendingPathComponent("events")
+    for _ in 0..<200 {
+      if try String(contentsOf: events, encoding: .utf8).contains("textDocument/codeAction") {
+        break
+      }
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    try #require(
+      try String(contentsOf: events, encoding: .utf8).contains("textDocument/codeAction"))
+    let button = try #require(tip.subviews.compactMap { $0 as? NSButton }.first)
+    #expect(button.isHidden)
+    editor.hideDiagnostic()
+    await request.value
+    #expect(request.isCancelled)
+    #expect(button.isHidden)
     #expect(editor.diagnosticTip == nil)
     await model.languageService.shutdown()
   }

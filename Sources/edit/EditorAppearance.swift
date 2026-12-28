@@ -17,12 +17,12 @@ extension TextEditor {
       width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
     container.widthTracksTextView = wrap
     let width = scroll.contentSize.width
-    minSize.width = wrap ? 0 : width
+    minSize = NSSize(width: wrap ? 0 : width, height: scroll.contentSize.height)
     container.containerSize = NSSize(
       width: wrap ? max(0, width - 2 * textContainerInset.width) : CGFloat.greatestFiniteMagnitude,
       height: CGFloat.greatestFiniteMagnitude)
     if wrap {
-      setFrameSize(NSSize(width: width, height: frame.height))
+      setFrameSize(NSSize(width: width, height: max(frame.height, minSize.height)))
       viewport.scroll(to: NSPoint(x: 0, y: viewport.bounds.minY))
     } else {
       sizeToFit()
@@ -32,13 +32,19 @@ extension TextEditor {
     needsDisplay = true
   }
 
-  func fitViewportWidth() {
-    guard isHorizontallyResizable, let scroll = enclosingScrollView else { return }
-    let width = scroll.contentSize.width
-    guard width != minSize.width else { return }
-    let wasAtMinimum = frame.width <= minSize.width
-    minSize.width = width
-    if wasAtMinimum || frame.width < width { sizeToFit() }
+  func fitViewport() {
+    guard let scroll = enclosingScrollView else { return }
+    // AppKit ignores clicks on subviews beyond the editor's frame in short documents.
+    let size = scroll.contentSize
+    let minimum = NSSize(width: isHorizontallyResizable ? size.width : 0, height: size.height)
+    let old = minSize
+    guard minimum != old else { return }
+    minSize = minimum
+    if (minimum.width != old.width && frame.width <= max(old.width, minimum.width))
+      || (minimum.height != old.height && frame.height <= max(old.height, minimum.height))
+    {
+      sizeToFit()
+    }
   }
 
   // Draw over TextKit's glyphs. No substitutions or attributes enter the buffer.

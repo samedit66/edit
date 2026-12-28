@@ -186,6 +186,9 @@ final class LanguageService {
     }
     return try await query {
       try await $0.codeActions(range: range, diagnostics: diagnostics, only: only, version: $1)
+    }.filter { action in
+      guard let only else { return true }
+      return action.kind == only || action.kind?.hasPrefix(only + ".") == true
     }
   }
   func actionEdit(_ action: CodeAction) async throws -> WorkspaceEdit {
@@ -495,7 +498,7 @@ final class LanguageService {
 
   private func sendOpen(_ session: Session) {
     guard let doc = document else { return }
-    version += 1
+    // bind and restart already advanced the revision. Server startup can overlap a CLI format.
     refreshDiagnostics()
     updateTokens()
     updateHints()

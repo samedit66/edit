@@ -34,7 +34,9 @@ extension ProjectTests {
     let py = root.appendingPathComponent("a.py")
     try Data("a = 1".utf8).write(to: py)
     model.open(py)
+    let openingRevision = service.revision
     try await waitFor { model.editor.diagnostics.first?.message == "first\n42" }
+    #expect(service.revision == openingRevision)
     let editor = model.editor
     editor.setFrameSize(NSSize(width: 520, height: 260))
     let container = try #require(editor.textContainer)
@@ -217,5 +219,35 @@ extension ProjectTests {
     editor.trackSymbol(at: .zero, modifiers: [])
     #expect(editor.diagnosticTip == nil)
     await model.languageService.shutdown()
+  }
+}
+
+@Test(arguments: [0, 17])
+@MainActor func hoverFromOppositeEndOfWord(line: Int) throws {
+  _ = NSApplication.shared
+  let editor = TextEditor(frame: NSRect(x: 0, y: 0, width: 800, height: 400))
+  let scroll = NSScrollView(frame: editor.frame)
+  scroll.documentView = editor
+  defer { withExtendedLifetime(scroll) {} }
+  editor.resizeText(to: 14)
+  editor.string =
+    String(repeating: "\n", count: line) + "validators.not_(validators.instance_of(bool))"
+  editor.layoutManager?.ensureLayout(for: try #require(editor.textContainer))
+  editor.presentHover(
+    issue: nil, contents: [.markdown("Documentation")], point: editor.anchor(at: line + 25),
+    pinned: false)
+  let tip = try #require(editor.diagnosticTip)
+  let below = line == 0
+  try #require((tip.frame.minY > tip.sourceRect.maxY) == below)
+  let start = NSPoint(
+    x: editor.anchor(at: line + 16).x,
+    y: below ? tip.sourceRect.maxY - 1 : tip.sourceRect.minY + 1)
+  let target = NSPoint(x: tip.frame.minX + 10, y: below ? tip.frame.minY : tip.frame.maxY)
+  for step in 0...40 {
+    let fraction = CGFloat(step) / 40
+    let point = NSPoint(
+      x: start.x + (target.x - start.x) * fraction,
+      y: start.y + (target.y - start.y) * fraction)
+    try #require(tip.contains(point))
   }
 }

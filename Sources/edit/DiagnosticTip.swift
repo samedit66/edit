@@ -11,6 +11,8 @@ final class DiagnosticTip: NSView {
   private let pinButton = NSButton()
   private let docsButton = NSButton()
   private var fixButton: NSButton?
+  private(set) var fixRequest: Task<Void, Never>?
+  private var fixes: [CodeAction] = []
   private var message: NSAttributedString?
   private var documentation = NSAttributedString()
   private var savedOffset = NSPoint.zero
@@ -24,13 +26,21 @@ final class DiagnosticTip: NSView {
 
   func contains(_ point: NSPoint) -> Bool {
     if frame.contains(point) || sourceRect.contains(point) { return true }
-    let edge = anchor.y < frame.minY ? frame.minY : frame.maxY
-    let fraction = (point.y - anchor.y) / (edge - anchor.y)
+    let below = anchor.y < frame.minY
+    let edge = below ? frame.minY : frame.maxY
     let left = sourceRect.isEmpty ? anchor.x : sourceRect.minX
     let right = sourceRect.isEmpty ? anchor.x : sourceRect.maxX
-    return (0...1).contains(fraction)
-      && point.x >= left + (frame.minX - left) * fraction - 4
-      && point.x <= right + (frame.maxX - right) * fraction + 4
+    func bridges(from y: CGFloat) -> Bool {
+      guard y != edge else { return false }
+      let fraction = (point.y - y) / (edge - y)
+      return (0...1).contains(fraction)
+        && point.x >= left + (frame.minX - left) * fraction - 4
+        && point.x <= right + (frame.maxX - right) * fraction + 4
+    }
+    if bridges(from: anchor.y) { return true }
+    // The pointer can leave either end of the word after the popup has opened.
+    let exit = below ? sourceRect.maxY : sourceRect.minY
+    return !sourceRect.isEmpty && (below ? exit < edge : exit > edge) && bridges(from: exit)
   }
 
   func configure(
@@ -65,8 +75,8 @@ final class DiagnosticTip: NSView {
     divider.boxType = .separator
     addSubview(divider)
     if let offset {
-      let button = NSButton(
-        title: "Quick Fix…", target: editor, action: #selector(TextEditor.quickFix(_:)))
+      let button = NSButton(title: "", target: self, action: #selector(quickFix(_:)))
+      button.isHidden = true
       button.tag = offset
       button.bezelStyle = .rounded
       button.bezelColor = NSColor(theme.facet)
@@ -91,9 +101,32 @@ final class DiagnosticTip: NSView {
     display(message ?? documentation, offset: .zero)
   }
 
-  func setQuickFixEnabled(_ enabled: Bool) {
-    fixButton?.isEnabled = enabled
-    fixButton?.toolTip = enabled ? nil : "Waiting for updated diagnostics"
+  func updateQuickFixes(_ issue: Diagnostic?) {
+    guard let button = fixButton else { return }
+    fixRequest?.cancel()
+    fixes = []
+    button.isHidden = true
+    guard let issue, !issue.problem.provisional, let model = editor?.workspace, model.canRefactor
+    else { return }
+    let service = model.languageService
+    fixRequest = Task { [weak self] in
+      guard !Task.isCancelled,
+        let actions = try? await service.codeActions(issue.range, only: "quickfix"),
+        !Task.isCancelled, let self, self.editor?.diagnosticTip === self
+      else { return }
+      self.fixes = actions.filter { $0.disabled == nil }
+      guard !self.fixes.isEmpty else { return }
+      button.title = self.fixes.allSatisfy(\.suppressesDiagnostic) ? "Ignore…" : "Quick Fix…"
+      button.isHidden = false
+    }
+  }
+
+  @objc private func quickFix(_ button: NSButton) {
+    guard let editor, editor.diagnosticTip === self, !fixes.isEmpty,
+      let issue = editor.diagnostic(at: button.tag), !issue.problem.provisional
+    else { return }
+    window?.makeFirstResponder(editor)
+    editor.requestActions(issue.range, only: "quickfix", available: fixes)
   }
 
   func setDocumentation(_ value: NSAttributedString) {

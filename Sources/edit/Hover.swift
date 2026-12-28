@@ -71,6 +71,7 @@ extension TextEditor {
   func hideDiagnostic() {
     diagnosticDelay?.cancel()
     diagnosticDelay = nil
+    diagnosticTip?.fixRequest?.cancel()
     hoverRange = nil
     hoverOffset = nil
     if let tip = diagnosticTip, let focus = window?.firstResponder as? NSView,
@@ -160,9 +161,6 @@ extension TextEditor {
     tip.configure(
       editor: self, issue: issue, documentation: docs, anchor: point,
       fixAt: fix ? hoverOffset : nil, pinned: pinned)
-    if let hoverOffset {
-      tip.setQuickFixEnabled(diagnostic(at: hoverOffset)?.problem.provisional == false)
-    }
     guard !tip.frame.isEmpty else { return }
     if let offset = character(at: point), let word = word(at: offset), let layout = layoutManager,
       let container = textContainer
@@ -173,5 +171,6 @@ extension TextEditor {
     }
     addSubview(tip)
     diagnosticTip = tip
+    if let hoverOffset { tip.updateQuickFixes(diagnostic(at: hoverOffset)) }
   }
 }

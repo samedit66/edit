@@ -60,6 +60,7 @@ extension ProjectTests {
     layout.ensureLayout(for: container)
     scroll.layoutSubtreeIfNeeded()
     #expect(editor.frame.width >= scroll.contentSize.width)
+    #expect(editor.frame.height == scroll.contentSize.height)
     #expect(editor.frame.width <= scroll.contentSize.width + 1)
   }
 
