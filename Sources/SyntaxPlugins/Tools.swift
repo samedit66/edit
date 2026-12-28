@@ -132,6 +132,10 @@ private let rustTools = ToolProfile(
       context.versionArguments[name] = ["--version"]
     }
     context.rustInstallation()
+    if context.detected?.marker == "Workspace" {
+      context.detachedFiles = DetachedFiles(
+        section: "rust-analyzer", reload: "rust-analyzer/reloadWorkspace")
+    }
     var source = context.root.smallText("Cargo.toml")
     if let workspace = context.group(file: "Cargo.toml", section: "workspace") {
       context.root = workspace

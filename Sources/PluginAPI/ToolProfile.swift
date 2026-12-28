@@ -19,8 +19,21 @@ package struct CLIFormatter: Codable, Identifiable, Equatable, Sendable {
     self.selectionArguments = selectionArguments
   }
 }
+package struct DetachedFiles: Equatable, Sendable {
+  package let section: String
+  package let reload: String
+  package init(section: String, reload: String) {
+    self.section = section
+    self.reload = reload
+  }
+  package func options(_ paths: [String]) throws -> Data {
+    try JSONEncoder().encode(["detachedFiles": paths])
+  }
+}
+
 package struct ToolContext: Equatable, Sendable {
   package var root: URL
+  package var detachedFiles: DetachedFiles?
   package var detected: ToolRoot? = nil
   package var environment: [String: String]
   package var paths: [String: String] = [:]

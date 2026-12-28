@@ -20,6 +20,7 @@ extension ToolContext {
   }
   func matches(_ other: Self, server: String) -> Bool {
     root == other.root && environment == other.environment && options == other.options
+      && detachedFiles == other.detachedFiles
       && configuration == other.configuration && blocked == other.blocked
       && command(server) == other.command(server) && serverStamp == other.serverStamp
   }

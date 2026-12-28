@@ -15,7 +15,9 @@ public actor LSPClient {
   public nonisolated let events: AsyncStream<Event>
   private let sink: AsyncStream<Event>.Continuation
   var diagnosticProgress = [String: @Sendable ([DiagnosticReport]) -> Void]()
-  private var configuration: [String: String]?
+  private var configuration: [String: Any]?
+  private var configurationRead: (section: String, reply: AsyncStream<Void>.Continuation)?
+  package var processIdentifier: Int32? { transport?.process.processIdentifier }
   private var scope: URL?
   private var transport: LSPTransport?
   private var nextID = 0
@@ -40,6 +42,7 @@ public actor LSPClient {
   public func start(
     executable: URL, arguments: [String], root: URL, environment: [String: String]? = nil,
     permit: ProcessPermit? = nil, options: Data? = nil, configuration: [String: String]? = nil,
+    configurationSection: String? = nil,
     timeout: Duration = .seconds(10)
   ) async throws -> String? {
     guard transport == nil, !stopping else { throw LSPError("Client already used") }
@@ -61,7 +64,7 @@ public actor LSPClient {
       "capabilities": [
         "general": ["positionEncodings": ["utf-16"]],
         "workspace": [
-          "configuration": configuration != nil,
+          "configuration": configuration != nil || configurationSection != nil,
           "diagnostics": ["refreshSupport": true],
           "semanticTokens": ["refreshSupport": true],
           "inlayHint": ["refreshSupport": true],
@@ -128,7 +131,11 @@ public actor LSPClient {
       ],
     ]
     if let options {
-      params["initializationOptions"] = try JSONSerialization.jsonObject(with: options)
+      let value = try JSONSerialization.jsonObject(with: options)
+      params["initializationOptions"] = value
+      if let configurationSection {
+        self.configuration = [configurationSection: value]
+      }
     }
     do {
       let result = try await request("initialize", params, timeout)
@@ -176,6 +183,30 @@ public actor LSPClient {
   }
   private func notify(_ method: String, _ params: [String: Any]) {
     write(["jsonrpc": "2.0", "method": method, "params": params])
+  }
+
+  package func updateConfiguration(section: String, options: Data, reload: String) async throws {
+    guard initialized, !stopping, configurationRead == nil, configuration?[section] != nil
+    else { throw CancellationError() }
+    configuration?[section] = try JSONSerialization.jsonObject(with: options)
+    // The server pulls settings. Queue the reload only after writing its configuration response.
+    let (reads, reply) = AsyncStream<Void>.makeStream()
+    configurationRead = (section, reply)
+    let timer = Task {
+      try await Task.sleep(for: .seconds(3))
+      reply.finish()
+    }
+    defer {
+      timer.cancel()
+      configurationRead = nil
+    }
+    notify("workspace/didChangeConfiguration", ["settings": [:]])
+    var iterator = reads.makeAsyncIterator()
+    guard await iterator.next() != nil else {
+      throw LSPError("Server did not request updated settings", kind: .timeout)
+    }
+    guard !stopping else { throw CancellationError() }
+    _ = try await request(reload, nil, .seconds(5))
   }
   func request(
     _ method: String, _ params: [String: Any]?, _ timeout: Duration,
@@ -274,6 +305,7 @@ public actor LSPClient {
           let params = packet["params"] as? [String: Any],
           let items = params["items"] as? [[String: Any]]
         {
+          var requestedUpdate = false
           let values: [Any] = items.map { item -> Any in
             if let uri = item["scopeUri"] as? String {
               guard let url = URL(string: uri), url.isFileURL, let scope,
@@ -284,9 +316,11 @@ public actor LSPClient {
             guard let key = item["section"] as? String, let value = configuration[key] else {
               return NSNull()
             }
+            if key == configurationRead?.section { requestedUpdate = true }
             return value
           }
           write(["jsonrpc": "2.0", "id": id, "result": values])
+          if requestedUpdate { configurationRead?.reply.yield() }
           return
         }
         if let kind = Refresh(rawValue: method) {
@@ -329,6 +363,7 @@ public actor LSPClient {
   }
 
   private func fail(_ error: Error) {
+    configurationRead?.reply.finish()
     for reply in pending.values { reply.resume(throwing: error) }
     pending.removeAll()
     if !stopping {

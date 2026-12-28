@@ -13,6 +13,54 @@ extension ProjectTests {
     #expect(condition())
   }
 
+  @Test @MainActor func detachedRustConfiguration() async throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    _ = NSApplication.shared
+    let model = Workspace(root: root, preferences: UserDefaults(suiteName: root.lastPathComponent)!)
+    let script = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+      .deletingLastPathComponent().appendingPathComponent("Fixtures/server.py")
+    let server = try fakeTool("rust-analyzer")
+    try Data("#!/bin/sh\nexec /usr/bin/python3 \"\(script.path)\" detached\n".utf8).write(
+      to: server)
+    let settings = ToolSettings(
+      defaults: model.languageService.registry.preferences,
+      workspace: root, language: "rust", folder: root)
+    settings.pin("rust-analyzer", server.path)
+    let first = try fixture("first.rs", "fn first() {}")
+    let second = try fixture("second.rs", "fn second() {}")
+    model.trustProject()
+    let service = model.languageService
+    do {
+      for file in [first, second, first] {
+        model.open(file)
+        await model.toolTask?.value
+        try await waitFor { service.ready }
+        try await waitFor { model.editor.diagnostics.first?.message == "detached\n42" }
+      }
+    } catch {
+      await service.shutdown()
+      throw error
+    }
+    await service.shutdown()
+    let log = try String(contentsOf: root.appendingPathComponent("events"), encoding: .utf8)
+    let methods = log.split(separator: "\n").compactMap { line -> String? in
+      guard !line.hasPrefix("response ") else { return nil }
+      let method = String(line.split(separator: " ")[2])
+      return [
+        "initialize", "textDocument/didOpen", "workspace/didChangeConfiguration",
+        "rust-analyzer/reloadWorkspace",
+      ].contains(method) ? method : nil
+    }
+    #expect(
+      methods == [
+        "initialize", "textDocument/didOpen", "workspace/didChangeConfiguration",
+        "rust-analyzer/reloadWorkspace", "textDocument/didOpen", "textDocument/didOpen",
+      ])
+  }
+
   @Test @MainActor func switchServers() async throws {
     defer { cleanup() }
     _ = NSApplication.shared

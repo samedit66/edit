@@ -7,6 +7,7 @@ final class LanguageService {
   @MainActor private final class Session {
     let client = LSPClient()
     var context: ToolContext?
+    var detachedPaths: [String] = []
     let provider: LanguageServerProvider
     var state = ServerState.starting
     var retryAfter: ContinuousClock.Instant?
@@ -371,6 +372,7 @@ final class LanguageService {
     return state.rawValue
   }
   var ready: Bool { current?.ready == true }
+  var processIdentifier: Int32? { get async { await current?.client.processIdentifier } }
   var servers: [LanguageServerProvider] { language.map(registry.servers) ?? [] }
 
   // Keep document notifications in UI order even when actor scheduling differs.
@@ -499,17 +501,20 @@ final class LanguageService {
       unavailable("Edit couldn’t find " + (provider.executable as NSString).lastPathComponent)
       return
     }
+    let detached = configured ? tools.detachedFiles : nil
+    if detached != nil { session.detachedPaths = [doc.url.path] }
     let client = session.client
     Task { [weak self, weak session, stopping] in
       await stopping?.value
       guard let session, self?.sessions[doc.language] === session else { return }
       do {
+        let options = try detached?.options(session.detachedPaths) ?? tools.options
         let version = try await client.start(
           executable: file, arguments: provider.arguments, root: tools.root,
           environment: tools.environment, permit: permit,
-          options: configured ? tools.options : nil,
+          options: configured ? options : nil,
           configuration: configured && tools.configuration.isEmpty == false
-            ? tools.configuration : nil)
+            ? tools.configuration : nil, configurationSection: detached?.section)
         let support = await client.support
         guard self?.sessions[doc.language] === session else { return }
         session.support = support
@@ -736,6 +741,22 @@ final class LanguageService {
 
   private func sendOpen(_ session: Session) {
     guard let doc = document else { return }
+    if !session.detachedPaths.isEmpty, let detached = session.context?.detachedFiles,
+      !session.detachedPaths.contains(doc.url.path)
+    {
+      session.detachedPaths.append(doc.url.path)
+      enqueue { @MainActor [weak self, weak session, paths = session.detachedPaths] in
+        guard let self, let session, self.sessions[doc.language] === session else { return }
+        do {
+          try await session.client.updateConfiguration(
+            section: detached.section, options: detached.options(paths), reload: detached.reload)
+        } catch {
+          // A server without dynamic configuration can still initialize with the active file.
+          guard self.sessions[doc.language] === session else { return }
+          self.restart(doc.language)
+        }
+      }
+    }
     // bind and restart already advanced the revision. Server startup can overlap a CLI format.
     refreshDiagnostics()
     updateTokens()

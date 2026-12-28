@@ -19,6 +19,8 @@ while line := stream.readline():
     assert stream.readline() == b"\r\n"
     packet = json.loads(stream.read(size))
     if "method" not in packet:
+        if mode == "detached" and packet["id"] == "files":
+            files = packet["result"][0]["detachedFiles"]
         with open("events", "a") as log:
             print("response", json.dumps(packet), file=log)
         continue
@@ -31,6 +33,9 @@ while line := stream.readline():
         print("bad\r\n\r\n", flush=True)
         continue
     if method == "initialize":
+        if mode == "detached":
+            assert params["capabilities"]["workspace"]["configuration"]
+            files = params["initializationOptions"]["detachedFiles"]
         if mode == "settings":
             send(id=42, method="workspace/configuration", params=dict(items=[dict(section="file"),dict(section="unknown"),dict(section="file",scopeUri="file:///outside")]))
         if mode == "hang":
@@ -71,6 +76,11 @@ while line := stream.readline():
             capabilities["definitionProvider"] = True
             capabilities["implementationProvider"] = {"workDoneProgress": True} if mode == "native" else True
         send(id=packet["id"], result=dict(capabilities=capabilities))
+    elif mode == "detached" and method == "workspace/didChangeConfiguration":
+        send(id="files", method="workspace/configuration", params=dict(items=[dict(section="rust-analyzer")]))
+    elif mode == "detached" and method == "rust-analyzer/reloadWorkspace":
+        assert [os.path.basename(path) for path in files] == ["first.rs", "second.rs"]
+        send(id=packet["id"], result=None)
     elif method == "initialized" and mode == "warning":
         send(method="window/showMessage", params=dict(type=2, message="private warning"))
     elif method == "initialized" and mode == "refresh":

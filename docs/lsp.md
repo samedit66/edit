@@ -47,6 +47,22 @@ CompletionEdits проверяет диапазоны UTF-16, совмещает
 EDIT_TEST_TY=1 EDIT_TEST_COMPLETION=1 EDIT_EXPERT="$PWD/.build/tools/expert" swift test
 ```
 
+### Одиночные файлы
+
+Тест `singleFileLSP` открывает каждый файл в отдельной папке без Git и файлов проекта. Он проверяет выбор рабочей папки и языка, затем разрешает запуск инструментов и запрашивает автодополнение и справку у сервера по умолчанию.
+
+Для запуска нужны ty, Expert и Elixir, Node.js с typescript-language-server и TypeScript, SourceKit-LSP, rust-analyzer и Gobo gelsp. Серверы должны быть доступны через PATH или автоматический поиск инструментов Edit.
+
+```sh
+PATH="$PWD/.build/tools:$PATH" EDIT_TEST_SINGLE_FILE=1 swift test --filter 'singleFileLSP|switchStandaloneRustFiles'
+```
+
+Проверяются `.py`, `.exs`, `.js`, `.jsx`, `.ts`, `.tsx`, `.swift`, `.rs` и `.e`.
+
+Если Edit не находит `Cargo.toml` или `rust-project.json` в пределах рабочей папки, он передаёт rust-analyzer путь первого файла в `initializationOptions.detachedFiles`. В рамках одной сессии Edit добавляет в список каждый новый одиночный Rust-файл. После уведомления `workspace/didChangeConfiguration` Edit отвечает на запрос `workspace/configuration` полным списком и вызывает `rust-analyzer/reloadWorkspace`. При возврате к уже подключённому файлу список не меняется и повторная загрузка не нужна. Если сервер не запрашивает настройки или перезагрузка завершается ошибкой, Edit запускает новый процесс с текущим файлом.
+
+Тест `switchStandaloneRustFiles` проверяет PID сервера, автодополнение и справку при переходе из первого файла во второй и обратно. Обычный `swift test` проверяет порядок сообщений и накопление путей с локальным тестовым сервером.
+
 ## Этап 5. Символы и использования
 
 `LanguageService` синхронизирует буфер перед запросами. Для `textDocument/documentHighlight` редактор рисует фон под текстом. Переходы по `textDocument/typeDefinition`, символам и использованиям проходят через `Workspace.followLocation` с проверкой цели и записью в историю.

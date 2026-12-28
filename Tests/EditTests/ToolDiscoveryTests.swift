@@ -107,6 +107,30 @@ extension ProjectTests {
     await model.toolTask?.value
     #expect(model.tools?.arguments["rustfmt"]?.last == "2021")
   }
+  @Test @MainActor func rustProjectDetection() async throws {
+    defer { cleanup() }
+    let model = Workspace(root: root)
+    var previous: ToolContext?
+    for name in ["first.rs", "second.rs"] {
+      let file = try fixture("single/" + name)
+      model.open(file)
+      await model.toolTask?.value
+      let tools = try #require(model.tools)
+      #expect(tools.detachedFiles?.section == "rust-analyzer")
+      if let previous { #expect(previous.matches(tools, server: "rust-analyzer")) }
+      previous = tools
+    }
+    for marker in ["Cargo.toml", "rust-project.json"] {
+      let folder = marker + "-project/"
+      _ = try fixture(folder + marker)
+      model.open(try fixture(folder + "src/main.rs"))
+      await model.toolTask?.value
+      let tools = try #require(model.tools)
+      #expect(tools.detected?.marker == marker)
+      #expect(tools.detachedFiles == nil)
+      #expect(previous?.matches(tools, server: "rust-analyzer") == false)
+    }
+  }
   @Test @MainActor func eiffelConfiguration() async throws {
     defer { cleanup() }
     let defaults = UserDefaults(suiteName: root.lastPathComponent)!
