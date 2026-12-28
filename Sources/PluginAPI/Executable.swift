@@ -1,7 +1,7 @@
 import Foundation
 
-struct Executable {
-  static func directories(_ path: String, extra: [String] = []) -> [String] {
+package struct Executable {
+  package static func directories(_ path: String, extra: [String] = []) -> [String] {
     let home = NSHomeDirectory()
     var seen = Set<String>()
     let fallback =
@@ -13,14 +13,14 @@ struct Executable {
       $0.hasPrefix("/") && !$0.contains(":") && seen.insert($0).inserted
     }
   }
-  static func environment(
+  package static func environment(
     _ base: [String: String] = ProcessInfo.processInfo.environment, extra: [String] = []
   ) -> [String: String] {
     var result = base
     result["PATH"] = directories(base["PATH"] ?? "", extra: extra).joined(separator: ":")
     return result
   }
-  static func candidates(
+  package static func candidates(
     _ name: String, path: String = ProcessInfo.processInfo.environment["PATH"] ?? ""
   ) -> [URL] {
     guard !name.isEmpty, !name.contains("/") || name.hasPrefix("/") else { return [] }
@@ -33,5 +33,12 @@ struct Executable {
       else { return nil }
       return url
     }
+  }
+}
+extension URL {
+  package func isInside(_ folder: URL) -> Bool {
+    standardizedFileURL.resolvingSymlinksInPath().pathComponents.starts(
+      with:
+        folder.standardizedFileURL.resolvingSymlinksInPath().pathComponents)
   }
 }

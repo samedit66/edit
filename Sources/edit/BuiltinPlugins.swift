@@ -43,7 +43,7 @@ extension ExtensionRegistry {
       Bundle.main.bundleIdentifier == "local.edit.texteditor" ? Bundle.main : Bundle.module
     return ExtensionRegistry(
       directories: [bundle.resourceURL!.appendingPathComponent("Plugins")],
-      servers: [pythonServer],
+      servers: ToolProfile.all.compactMap(\.server),
       previews: [MarkdownPreview(), HTMLPreview()],
       syntaxes: [
         TokenSyntax.rust, TokenSyntax.swift, TokenSyntax.eiffel, XMLSyntax(), TokenSyntax.yaml,
@@ -55,3 +55,12 @@ extension ExtensionRegistry {
       ])
   }()
 }
+
+extension ToolProfile {
+  static let all = [pythonTools, elixirTools] + syntaxTools
+  static func builtin(_ id: String) -> Self { all.first { $0.language == id } ?? Self(id) }
+}
+typealias ToolContext = PluginAPI.ToolContext
+typealias ToolRoot = PluginAPI.ToolRoot
+typealias CLIFormatter = PluginAPI.CLIFormatter
+typealias Executable = PluginAPI.Executable

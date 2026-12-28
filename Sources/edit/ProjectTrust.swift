@@ -23,14 +23,6 @@ struct ProjectIdentity: Equatable, Sendable {
   }
 }
 
-extension URL {
-  func isInside(_ folder: URL) -> Bool {
-    standardizedFileURL.resolvingSymlinksInPath().pathComponents.starts(
-      with:
-        folder.standardizedFileURL.resolvingSymlinksInPath().pathComponents)
-  }
-}
-
 @MainActor final class ProjectTrust {
   static let revoked = Notification.Name("Edit.projectRevoked")
   private let preferences: UserDefaults

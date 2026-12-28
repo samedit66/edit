@@ -1,0 +1,89 @@
+import Foundation
+
+package struct CLIFormatter: Codable, Identifiable, Equatable, Sendable {
+  package let id: String
+  package var name: String
+  package let language: String
+  package var executable: String
+  package var arguments: [String]
+  package var selectionArguments: [String]
+  package init(
+    id: String, name: String, language: String, executable: String, arguments: [String],
+    selectionArguments: [String] = []
+  ) {
+    self.id = id
+    self.name = name
+    self.language = language
+    self.executable = executable
+    self.arguments = arguments
+    self.selectionArguments = selectionArguments
+  }
+}
+package struct ToolContext: Equatable, Sendable {
+  package var root: URL
+  package var detected: ToolRoot? = nil
+  package var environment: [String: String]
+  package var paths: [String: String] = [:]
+  package var choices: [String: [String]] = [:]
+  package var notes: [String] = []
+  package init(root: URL, detected: ToolRoot? = nil, environment: [String: String]) {
+    self.root = root
+    self.detected = detected
+    self.environment = environment
+  }
+  package var pins: [String: String] = [:]
+  package var options: Data?
+  package var configuration: [String: String] = [:]
+  package var preferredFormatter: String?
+  package var blocked: String?
+  package var arguments: [String: [String]] = [:]
+  package func command(_ name: String) -> String { paths[name] ?? name }
+}
+
+package struct ToolRoot: Sendable, Equatable {
+  package let package: URL
+  package let ancestors: [URL]
+  package let marker: String
+  package init(package: URL, ancestors: [URL], marker: String) {
+    self.package = package
+    self.ancestors = ancestors
+    self.marker = marker
+  }
+}
+
+/// A compiled plugin describes tools. The host owns trust, settings and all process launches.
+package struct ToolProfile: Sendable {
+  package let language: String
+  package var markers: [String]
+  package var suffixes: [String]
+  package var hints: [String]
+  package var documentIDs: [String: String]
+  package var server: LanguageServerProvider?
+  package var formatters: [CLIFormatter]
+  package var automatic: [String]
+  package var weak: @Sendable (URL, String) -> Bool
+  package var environmentFolder: String?
+  package var interpreter: (@Sendable (URL) -> String?)?
+  package var configure: @Sendable (inout ToolContext) -> Void
+  package init(
+    _ language: String, markers: [String] = [], suffixes: [String] = [], hints: [String] = [],
+    documentIDs: [String: String] = [:], server: LanguageServerProvider? = nil,
+    formatters: [CLIFormatter] = [], automatic: [String] = [],
+    weak: @escaping @Sendable (URL, String) -> Bool = { _, _ in false },
+    environmentFolder: String? = nil, interpreter: (@Sendable (URL) -> String?)? = nil,
+    configure: @escaping @Sendable (inout ToolContext) -> Void = { _ in }
+  ) {
+    self.language = language
+    self.markers = markers
+    self.suffixes = suffixes
+    self.hints = hints
+    self.documentIDs = documentIDs
+    self.server = server
+    self.formatters = formatters
+    self.automatic = automatic
+    self.weak = weak
+    self.environmentFolder = environmentFolder
+    self.interpreter = interpreter
+    self.configure = configure
+  }
+}

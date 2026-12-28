@@ -1,5 +1,8 @@
 import Foundation
 import LanguageServer
+import PluginAPI
+
+extension CLIFormatter { var url: URL? { LanguageServerRegistry.executable(executable) } }
 
 struct FormattingRequest: Sendable {
   let source: String
@@ -45,34 +48,6 @@ struct FormattingRequest: Sendable {
   }
 }
 
-struct CLIFormatter: Codable, Identifiable, Equatable, Sendable {
-  let id: String
-  var name: String
-  let language: String
-  var executable: String
-  var arguments: [String]
-  var selectionArguments: [String]
-  var url: URL? { LanguageServerRegistry.executable(executable) }
-  static let python: [Self] = [
-    Self(
-      id: "ruff", name: "Ruff", language: "python", executable: "ruff",
-      arguments: ["format", "--stdin-filename", "{file}", "-"],
-      selectionArguments: [
-        "format", "--stdin-filename", "{file}", "--range",
-        "{startLine}:{startColumn}-{endLine}:{endColumn}", "-",
-      ]),
-    Self(
-      id: "black", name: "Black", language: "python", executable: "black",
-      arguments: ["--quiet", "--stdin-filename", "{file}", "-"],
-      selectionArguments: [
-        "--quiet", "--stdin-filename", "{file}", "--line-ranges={startLine}-{lastLine}", "-",
-      ]),
-    Self(
-      id: "blue", name: "Blue", language: "python", executable: "blue",
-      arguments: ["--quiet", "-"], selectionArguments: []),
-  ]
-}
-
 enum FormattingProvider: Equatable {
   case server(String, Bool, Bool)
   case cli(CLIFormatter)
@@ -106,8 +81,9 @@ struct FormatterRegistry {
     }
   }
   var tools: [CLIFormatter] {
-    (language == "python" ? CLIFormatter.python : []).map { tool in
+    ToolProfile.builtin(language).formatters.map { tool in
       var result = tool
+      result.arguments = context?.arguments[tool.id] ?? tool.arguments
       result.executable = context?.command(tool.executable) ?? tool.executable
       return result
     } + custom
@@ -144,8 +120,14 @@ struct FormatterRegistry {
     case "none": return nil
     case "server": return server
     case "auto":
+      if let preferred = context?.preferredFormatter,
+        let tool = tools.first(where: { $0.id == preferred && $0.url != nil })
+      {
+        return .cli(tool)
+      }
       if let server { return server }
-      return tools.first { $0.id == "ruff" && $0.url != nil }.map(FormattingProvider.cli)
+      let ids = ToolProfile.builtin(language).automatic
+      return tools.first { ids.contains($0.id) && $0.url != nil }.map(FormattingProvider.cli)
     default: return tools.first { $0.id == choice }.map(FormattingProvider.cli)
     }
   }

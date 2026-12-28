@@ -1,3 +1,4 @@
+import PluginAPI
 import SwiftUI
 
 struct ToolSettings {
@@ -33,16 +34,6 @@ struct ToolSettings {
   }
   var extra: [String] { defaults.stringArray(forKey: "toolDirectories") ?? [] }
 }
-struct ToolContext: Equatable, Sendable {
-  let root: URL
-  var detected: ToolRoot? = nil
-  var environment: [String: String]
-  var paths: [String: String] = [:]
-  var choices: [String: [String]] = [:]
-  var notes: [String] = []
-  func command(_ name: String) -> String { paths[name] ?? name }
-}
-
 extension Workspace {
   var toolSettings: ToolSettings? {
     guard let lang = languageService.language else { return nil }
@@ -66,13 +57,11 @@ extension Workspace {
     var context = ToolContext(
       root: choice ?? detected.package, detected: detected,
       environment: Executable.environment(extra: settings.extra))
-    if settings.language == "python" {
-      context.python(pin: local.path("python"))
-      context.discover("uv", pin: local.path("uv"))
-    }
-    let names =
-      languageService.servers.map(\.executable)
-      + (formatters?.tools.filter { !$0.executable.hasPrefix("/") }.map(\.id) ?? [])
+    let profile = ToolProfile.builtin(settings.language)
+    let keys = Set(local.stored(root).keys).union(local.stored(local.folder).keys)
+    for key in keys { context.pins[key] = local.path(key) }
+    profile.configure(&context)
+    let names = languageService.servers.map(\.executable) + profile.formatters.map(\.executable)
     for name in names where !name.contains("/") {
       context.discover(name, pin: local.path(name))
     }
@@ -131,17 +120,18 @@ struct ToolMenu: View {
               model.updateTools()
             }
           }
-          if name == "python" {
+          let profile = ToolProfile.builtin(settings.language)
+          if name == profile.environmentFolder {
             Button("Choose Environment Folder…") {
               let panel = NSOpenPanel()
               panel.canChooseDirectories = true
               panel.canChooseFiles = false
               if panel.runModal() == .OK, let url = panel.url {
-                if let path = ToolContext.interpreter(in: url) {
+                if let path = profile.interpreter?(url) {
                   settings.pin(name, path)
                   model.updateTools()
                 } else {
-                  model.notice("No Python virtual environment in this folder")
+                  model.notice("No valid environment in this folder")
                 }
               }
             }
