@@ -1,0 +1,62 @@
+import AppKit
+import LanguageServer
+import Testing
+
+@testable import edit
+
+extension ProjectTests {
+  @Test @MainActor func trustScope() throws {
+    defer { cleanup() }
+    let prefs = UserDefaults(suiteName: root.lastPathComponent)!
+    defer { prefs.removePersistentDomain(forName: root.lastPathComponent) }
+    let model = Workspace(root: root, preferences: prefs)
+    model.open(file)
+    #expect(model.toolPermit == nil)
+    model.trustProject()
+    let old = try #require(model.toolPermit)
+    let second = Workspace(root: root, preferences: prefs)
+    #expect(second.trust.permit == nil)
+    model.trustProject(remember: true)
+    second.trust.open(root)
+    #expect(second.trust.permit != nil)
+    second.trust.forget(try #require(second.trust.identity).path)
+    #expect(model.toolPermit == nil && second.trust.permit == nil)
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/true")
+    #expect(throws: CancellationError.self) { try old.run(process) }
+  }
+  @Test func scopedSearch() throws {
+    defer { cleanup() }
+    let dirs = Executable.directories(":/one:relative:/one:/two", extra: ["/first"])
+    #expect(Array(dirs.prefix(3)) == ["/first", "/one", "/two"])
+    #expect(Executable.candidates("../cat").isEmpty)
+    #expect(!root.deletingLastPathComponent().isInside(root))
+  }
+}
+extension ProjectTests {
+  @Test @MainActor func restrictedLaunchesNothing() async throws {
+    defer { cleanup() }
+    let prefs = UserDefaults(suiteName: root.lastPathComponent)!
+    defer { prefs.removePersistentDomain(forName: root.lastPathComponent) }
+    let model = Workspace(root: root, preferences: prefs)
+    let marker = root.appendingPathComponent("ran")
+    model.languageService.registry.store(
+      .init(
+        id: "probe", name: "probe", languageID: "python", executable: "/usr/bin/touch",
+        arguments: [marker.path]))
+    model.languageService.registry.select("probe", language: "python")
+    let py = root.appendingPathComponent("test.py")
+    try Data("x=1".utf8).write(to: py)
+    model.open(py)
+    model.formatters?.store(
+      .init(
+        id: "test", name: "Test", language: "python", executable: "/usr/bin/touch",
+        arguments: [marker.path], selectionArguments: []))
+    model.formatters?.onSave = true
+    model.saveExplicitly()
+    model.languageService.restart()
+    #expect(!model.canFormat())
+    #expect(!model.languageService.needsShutdown)
+    #expect(!FileManager.default.fileExists(atPath: marker.path))
+  }
+}

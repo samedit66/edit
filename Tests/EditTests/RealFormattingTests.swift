@@ -49,6 +49,7 @@ extension ProjectTests {
       LanguageServerProvider(
         id: name, name: name, languageID: language, executable: exe.path,
         arguments: ["ty", "ruff"].contains(name) ? ["server"] : name == "pylsp" ? [] : ["--stdio"]))
+    model.trustProject()
     service.registry.select(name, language: language)
     model.open(file)
     for _ in 0..<600 where !service.ready { try await Task.sleep(for: .milliseconds(20)) }

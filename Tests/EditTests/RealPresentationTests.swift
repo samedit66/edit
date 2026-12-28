@@ -73,6 +73,7 @@ extension ProjectTests {
       LanguageServerProvider(
         id: name, name: name, languageID: language, executable: exe.path,
         arguments: ["ty", "ruff"].contains(name) ? ["server"] : name == "pylsp" ? [] : ["--stdio"]))
+    model.trustProject()
     service.registry.select(name, language: language)
     let editor = model.editor
     let window = NSWindow(

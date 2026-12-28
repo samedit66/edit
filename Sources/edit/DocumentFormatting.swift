@@ -27,13 +27,14 @@ extension TextEditor {
 
 extension Workspace {
   func canFormat(selection: Bool = false) -> Bool {
-    canRefactor && (!selection || editor.selectedRange().length > 0)
+    toolPermit != nil && canRefactor && (!selection || editor.selectedRange().length > 0)
       && formatter?.supports(selection: selection) == true
   }
 
   @discardableResult func formatDocument(selection: Bool = false) async throws -> Bool {
     refreshEditorConfig()
-    guard canFormat(selection: selection), let provider = formatter, let file = document
+    guard let permit = toolPermit, canFormat(selection: selection), let provider = formatter,
+      let file = document
     else {
       throw RefactorError("Formatter unavailable")
     }
@@ -74,12 +75,13 @@ extension Workspace {
         }
         return plan.applying(to: request.source)
       }.value
-    case .cli(let tool): result = try await request.run(tool)
+    case .cli(let tool): result = try await request.run(tool, permit: permit)
     }
     let plan = await Task.detached { TextEditPlan.replacement(from: request.source, to: result) }
       .value
     try Task.checkCancellation()
-    guard formattingID == id, provider == formatter, indentation.options == request.options,
+    guard permit === toolPermit, formattingID == id, provider == formatter,
+      indentation.options == request.options,
       let current = document, current.url == request.file,
       request.source.utf8.elementsEqual(editor.string.utf8), revision == languageService.revision,
       canFormat(selection: selection), !selection || request.selection == editor.selectedRange()

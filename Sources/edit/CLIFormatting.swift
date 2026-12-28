@@ -1,14 +1,19 @@
 import Foundation
+import LanguageServer
 
 extension FormattingRequest {
-  func run(_ tool: CLIFormatter, timeout: Duration = .seconds(10)) async throws -> String {
+  func run(
+    _ tool: CLIFormatter, timeout: Duration = .seconds(10), permit: ProcessPermit? = nil,
+    environment: [String: String] = Executable.environment(), cwd: URL? = nil
+  ) async throws -> String {
     try Task.checkCancellation()
     guard let executable = tool.url else {
       throw RefactorError("Missing executable: \(tool.executable)")
     }
     let process = Process()
     process.executableURL = executable
-    process.currentDirectoryURL = project
+    process.currentDirectoryURL = cwd ?? project
+    process.environment = environment
     process.arguments = try arguments(for: tool)
     // Private spool files keep stdin, stdout and stderr independent even for
     // tools that fill their output before reading the entire input.
@@ -33,7 +38,7 @@ extension FormattingRequest {
     process.standardInput = input
     process.standardOutput = output
     process.standardError = errors
-    try process.run()
+    if let permit { try permit.run(process) } else { try process.run() }
     let deadline = ContinuousClock.now + timeout
     let limit = UInt64(max(8_388_608, source.utf8.count * 4))
     defer { if process.isRunning { kill(process.processIdentifier, SIGKILL) } }

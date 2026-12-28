@@ -223,7 +223,8 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     needsCleanup = false
   }
 
-  private func bindServer() {
+  let trust: ProjectTrust
+  func bindServer() {
     languageService.bind(url: isDraft ? nil : document?.url, format: language, root: root)
   }
   private let preferences: UserDefaults
@@ -259,6 +260,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     root: URL, preferences: UserDefaults = Preferences.shared,
     registry: ExtensionRegistry = .builtins, hasProject: Bool = true
   ) {
+    trust = ProjectTrust(preferences)
     self.hasProject = hasProject
     self.registry = registry
     languageService = LanguageService(
@@ -269,6 +271,9 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
       preferences.object(forKey: "fontSize") as? Int ?? Typography.standard)
     self.root = root
     super.init()
+    trust.open(root)
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(projectRevoked(_:)), name: ProjectTrust.revoked, object: nil)
     languageService.refresh = { [weak self] in self?.objectWillChange.send() }
     // Select TextKit 1 before the first layout pass for the line-number gutter.
     _ = editor.layoutManager
@@ -637,7 +642,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     refreshEditorConfig()
     needsCleanup = true
     if document?.isNew == true { dirty = true }
-    guard let settings = formatters, settings.onSave, settings.choice != "none",
+    guard toolPermit != nil, let settings = formatters, settings.onSave, settings.choice != "none",
       let url = document?.url
     else {
       _ = finish()
@@ -805,6 +810,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     hasProject = true
     focusedFolder = nil
     if root != folder {
+      trust.open(folder)
       search.reset()
       selectedProblem = nil
       problemFilter = ""

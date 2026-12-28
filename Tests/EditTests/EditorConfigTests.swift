@@ -149,6 +149,7 @@ extension ProjectTests {
     }
     let model = Workspace(
       root: root, preferences: try #require(UserDefaults(suiteName: root.lastPathComponent)))
+    model.trustProject()
     try Data("root=true\n[*]\nindent_style=space\nindent_size=5".utf8).write(
       to: root.appendingPathComponent(".editorconfig"))
     let py = root.appendingPathComponent("file.py")

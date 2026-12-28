@@ -47,7 +47,10 @@ final class LSPTransport: Sendable {
   let messages: AsyncThrowingStream<Data, Error>
   private let events: AsyncThrowingStream<Data, Error>.Continuation
 
-  init(executable: URL, arguments: [String], root: URL) throws {
+  init(
+    executable: URL, arguments: [String], root: URL, environment: [String: String]? = nil,
+    permit: ProcessPermit? = nil
+  ) throws {
     (messages, events) = AsyncThrowingStream.makeStream()
     let output = Pipe()
     let errors = Pipe()
@@ -58,7 +61,8 @@ final class LSPTransport: Sendable {
     process.standardOutput = output
     process.standardError = errors
     _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
-    try process.run()
+    process.environment = environment
+    if let permit { try permit.run(process) } else { try process.run() }
     DispatchQueue.global(qos: .utility).async {
       // Drain stderr independently. Never retain arbitrary server logs.
       while !errors.fileHandleForReading.availableData.isEmpty {}

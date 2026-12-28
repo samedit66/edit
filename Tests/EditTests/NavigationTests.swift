@@ -136,6 +136,7 @@ extension ProjectTests {
       LanguageServerProvider(
         id: "nav", name: "Navigation", languageID: "python", executable: "/usr/bin/python3",
         arguments: [path, mode]))
+    model.trustProject()
     service.registry.select("nav", language: "python")
     let py = root.appendingPathComponent("test.py")
     try Data("alpha = 2".utf8).write(to: py)

@@ -147,6 +147,7 @@ struct EditWindow: View {
     }
     return context
   }
+  @State private var askTrust = false
   @State var go = false
   @State var location = ""
   let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
@@ -217,6 +218,24 @@ struct EditWindow: View {
     .preferredColorScheme(.dark)
     .onChange(of: theme, initial: true) { model.editor.apply(theme) }
     .onReceive(tick) { _ in model.checkDisk() }
+    .onChange(of: model.activeURL, initial: true) {
+      askTrust =
+        !model.trust.asked && !model.isDraft
+        && model.language?.manifest.languageServer?.default != nil
+        && model.languageService.language != nil
+    }
+    .alert("Trust this project?", isPresented: $askTrust) {
+      Button("Stay Restricted", role: .cancel) { model.trust.asked = true }
+      Button("Trust Until Closed") { model.trustProject() }
+      if model.trust.identity?.remember == true {
+        Button("Always Trust This Project") { model.trustProject(remember: true) }
+      }
+    } message: {
+      Text(
+        model.root.path
+          + "\n\nLanguage servers, formatters and commands can run project code with your permissions, access files and use the network."
+      )
+    }
     .onChange(of: model.hasProject) { if model.hasProject { toolbar.showProject() } }
     .onChange(of: treeFocus) {
       model.focusedFolder = treeFocus.flatMap { url in
@@ -580,6 +599,13 @@ struct EditWindow: View {
             }
           }.pickerStyle(.inline)
           Divider()
+          if model.trust.permit == nil {
+            Button("Trust Project…") { askTrust = true }
+          } else {
+            Button("Revoke Project Trust") {
+              if let path = model.trust.identity?.path { model.trust.forget(path) }
+            }
+          }
           if let registry = model.formatters {
             FormatterPicker(model: model, registry: registry)
             if let server = model.languageService.selected {

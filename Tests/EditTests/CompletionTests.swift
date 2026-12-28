@@ -69,6 +69,7 @@ extension ProjectTests {
     service.registry.store(
       LanguageServerProvider(
         id: "test", name: server, languageID: lang, executable: exe.path, arguments: args))
+    model.trustProject()
     service.registry.select("test", language: lang)
     let entry = root.appendingPathComponent(elixir ? "lib/demo.ex" : "main.py")
     if elixir {
@@ -255,6 +256,7 @@ extension ProjectTests {
       LanguageServerProvider(
         id: "test", name: "complete", languageID: "python", executable: "/usr/bin/python3",
         arguments: [path, "lifecycle"]))
+    model.trustProject()
     service.registry.select("test", language: "python")
     let py = root.appendingPathComponent("main.py")
     try Data("obj".utf8).write(to: py)

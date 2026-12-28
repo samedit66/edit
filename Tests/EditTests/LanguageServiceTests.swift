@@ -20,6 +20,7 @@ extension ProjectTests {
     let prefs = UserDefaults(suiteName: suite)!
     defer { prefs.removePersistentDomain(forName: suite) }
     let model = Workspace(root: root, preferences: prefs)
+    model.trustProject()
     let service = model.languageService
     let registry = service.registry
     let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
@@ -105,6 +106,7 @@ extension ProjectTests {
     let prefs = UserDefaults(suiteName: suite)!
     defer { prefs.removePersistentDomain(forName: suite) }
     let model = Workspace(root: root, preferences: prefs)
+    model.trustProject()
     let py = root.appendingPathComponent("a.py")
     try Data("a: int = 1\r\n".utf8).write(to: py)
     model.open(py)
@@ -154,6 +156,7 @@ extension ProjectTests {
     let prefs = UserDefaults(suiteName: suite)!
     defer { prefs.removePersistentDomain(forName: suite) }
     let model = Workspace(root: root, preferences: prefs)
+    model.trustProject()
     let service = model.languageService
     let broken = LanguageServerProvider(
       id: "missing", name: "Missing", languageID: "python", executable: "/missing/ty", arguments: []
@@ -178,6 +181,7 @@ extension ProjectTests {
       UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
     }
     let model = Workspace(root: root, preferences: UserDefaults(suiteName: root.lastPathComponent)!)
+    model.trustProject()
     let py = root.appendingPathComponent("hover.py")
     let doc = (1...80).map { "Paragraph \($0) with documentation." }.joined(separator: "\n\n")
     try Data("class ExampleDocumentation:\n    \"\"\"\(doc)\"\"\"\n\nExampleDocumentation()\n".utf8)

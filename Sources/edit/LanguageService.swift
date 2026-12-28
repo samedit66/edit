@@ -339,7 +339,7 @@ final class LanguageService {
 
   private func activate() {
     defer { refresh() }
-    guard let doc = document,
+    guard let permit = editor.workspace?.toolPermit, let doc = document,
       let provider = registry.selected(doc.language, fallback: doc.fallback)
     else { return }
     if let session = sessions[doc.language] {
@@ -360,7 +360,8 @@ final class LanguageService {
       guard let session, self?.sessions[doc.language] === session else { return }
       do {
         let version = try await client.start(
-          executable: file, arguments: provider.arguments, root: doc.root)
+          executable: file, arguments: provider.arguments, root: doc.root,
+          environment: Executable.environment(), permit: permit)
         let support = await client.support
         guard self?.sessions[doc.language] === session else { return }
         session.support = support

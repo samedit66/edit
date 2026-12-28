@@ -42,20 +42,6 @@ struct LanguageServerRegistry {
   static func executable(
     _ name: String, path: String = ProcessInfo.processInfo.environment["PATH"] ?? ""
   ) -> URL? {
-    func valid(_ file: String) -> Bool {
-      var directory: ObjCBool = false
-      let fm = FileManager.default
-      return fm.fileExists(atPath: file, isDirectory: &directory) && !directory.boolValue
-        && fm.isExecutableFile(atPath: file)
-    }
-    if name.hasPrefix("/") { return valid(name) ? URL(fileURLWithPath: name) : nil }
-    guard !name.contains("/") else { return nil }
-    let home = FileManager.default.homeDirectoryForCurrentUser.path
-    let paths =
-      path.split(separator: ":").filter { $0.hasPrefix("/") }.map(String.init) + [
-        home + "/.local/bin", home + "/.local/share/mise/shims", "/opt/homebrew/bin",
-        "/usr/local/bin", "/usr/bin",
-      ]
-    return paths.map { $0 + "/" + name }.first(where: valid).map { URL(fileURLWithPath: $0) }
+    Executable.candidates(name, path: path).first
   }
 }

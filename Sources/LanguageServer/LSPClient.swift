@@ -35,10 +35,13 @@ public actor LSPClient {
   public init() { (events, sink) = AsyncStream.makeStream() }
 
   public func start(
-    executable: URL, arguments: [String], root: URL, timeout: Duration = .seconds(10)
+    executable: URL, arguments: [String], root: URL, environment: [String: String]? = nil,
+    permit: ProcessPermit? = nil, timeout: Duration = .seconds(10)
   ) async throws -> String? {
     guard transport == nil, !stopping else { throw LSPError("Client already used") }
-    let connection = try LSPTransport(executable: executable, arguments: arguments, root: root)
+    let connection = try LSPTransport(
+      executable: executable, arguments: arguments, root: root, environment: environment,
+      permit: permit)
     transport = connection
     reader = Task { [weak self] in
       do {
