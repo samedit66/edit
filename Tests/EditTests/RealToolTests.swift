@@ -20,7 +20,8 @@ extension ProjectTests {
     let service = model.languageService
     #expect(!service.needsShutdown)
     model.trustProject()
-    for _ in 0..<220 where !service.ready && !service.status.hasPrefix("Failed") {
+    for _ in 0..<220
+    where !service.ready && service.state != .stopped && service.state != .unavailable {
       try await Task.sleep(for: .milliseconds(50))
     }
     try await Task.sleep(for: .milliseconds(300))

@@ -27,8 +27,13 @@ struct ServerSettings: View {
         HStack {
           Text(service.status)
           Spacer()
-          Button("Restart Server", action: service.restart)
+          if service.state == .unavailable {
+            Button("Refresh Tools") { model.updateTools() }
+          } else {
+            Button("Restart Server", action: service.restart).disabled(service.state == .restarting)
+          }
         }
+        if let advice = service.guidance { Text(advice).foregroundStyle(.secondary) }
       }
     }
     Section("Custom Servers") {

@@ -74,7 +74,9 @@ extension Workspace {
       }
       result = try await Task.detached {
         guard let plan = TextEditPlan(edits, in: request.source) else {
-          throw RefactorError("Invalid formatting edits")
+          throw RefactorError(
+            "The server returned invalid formatting changes. Nothing was applied. Check the server version."
+          )
         }
         return plan.applying(to: request.source)
       }.value

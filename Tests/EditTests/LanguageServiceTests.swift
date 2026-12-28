@@ -166,7 +166,9 @@ extension ProjectTests {
     model.open(file)
     model.selectLanguage(model.registry.resolve(URL(fileURLWithPath: "a.py")))
     await model.toolTask?.value
-    #expect(service.status.hasPrefix("Unavailable"))
+    #expect(service.state == .unavailable)
+    #expect(service.guidance?.contains("Project Tools") == true)
+    #expect(service.serverMessage?.contains("couldn’t find") == true)
     #expect(model.canSave && model.warning == nil)
     model.resetLanguage()
     #expect(service.selected == nil)

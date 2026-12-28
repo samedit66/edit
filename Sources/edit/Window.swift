@@ -580,8 +580,14 @@ struct EditWindow: View {
           }
         }
         if model.languageService.selected != nil {
-          Circle().fill(model.languageService.ready ? theme.atom : theme.warning)
-            .frame(width: 7, height: 7).help(model.languageService.status)
+          Circle().fill(
+            model.languageService.ready
+              ? theme.atom
+              : [.starting, .restarting].contains(model.languageService.state)
+                ? theme.muted : theme.warning
+          )
+          .frame(width: 7, height: 7).help(
+            model.languageService.guidance ?? model.languageService.status)
         }
         Menu {
           Picker(
@@ -613,7 +619,14 @@ struct EditWindow: View {
             FormatterPicker(model: model, registry: registry)
             if let server = model.languageService.selected {
               Text(server.name + " · " + model.languageService.status)
-              Button("Restart Server", action: model.languageService.restart)
+              if let guidance = model.languageService.guidance {
+                Text(guidance)
+                Button("Server Details…") { toolbar.settings.show(.tools) }
+              }
+              if model.languageService.state != .unavailable {
+                Button("Restart Server", action: model.languageService.restart)
+                  .disabled(model.languageService.state == .restarting)
+              }
             }
             Button("Formatting Settings…") { toolbar.settings.show(.formatting) }
             Button("Language Server Settings…") { toolbar.settings.show(.servers) }

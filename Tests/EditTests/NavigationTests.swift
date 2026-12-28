@@ -141,7 +141,9 @@ extension ProjectTests {
     let py = root.appendingPathComponent("test.py")
     try Data("alpha = 2".utf8).write(to: py)
     model.open(py)
-    for _ in 0..<200 where !service.ready { try await Task.sleep(for: .milliseconds(15)) }
+    for _ in 0..<200 where !service.ready && service.state != .stopped {
+      try await Task.sleep(for: .milliseconds(15))
+    }
     return model
   }
 

@@ -187,7 +187,9 @@ private struct SettingsView: View {
             isOn: Binding(
               get: { service.semanticEnabled(for: language) },
               set: { service.setSemantic($0, for: language) }))
-          if language == service.language && service.capabilities.semanticTokens == nil {
+          if language == service.language && service.ready
+            && service.capabilities.semanticTokens == nil
+          {
             Text("No semantic tokens from the current server.").foregroundStyle(.secondary)
           }
         } else {
@@ -200,7 +202,7 @@ private struct SettingsView: View {
             )
             .disabled(setting != .enabled && !service.enabled(.enabled, for: language))
           }
-          if language == service.language && !service.capabilities.inlayHints {
+          if language == service.language && service.ready && !service.capabilities.inlayHints {
             Text("No inlay hints from the current server.").foregroundStyle(.secondary)
           }
         }

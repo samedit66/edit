@@ -30,6 +30,41 @@ struct ToolDetails: View {
   let tools: ToolContext
   @State private var versions: [String: String] = [:]
   var body: some View {
+    if let server = model.languageService.selected {
+      let service = model.languageService
+      Section("Language Server") {
+        LabeledContent(server.name, value: service.status)
+        if let advice = service.guidance { Text(advice).foregroundStyle(.secondary) }
+        if let message = service.serverMessage, service.ready {
+          Text("Server message · " + message).lineLimit(3).textSelection(.enabled)
+        }
+        HStack {
+          if service.state == .unavailable {
+            Button("Refresh Tools") { model.updateTools() }
+          } else {
+            Button("Restart Server", action: service.restart).disabled(service.state == .restarting)
+          }
+          if let file = LanguageServerRegistry.executable(tools.command(server.executable)) {
+            Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+          }
+          Spacer()
+          Button("Copy Diagnostics") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(service.diagnosticReport, forType: .string)
+          }.help("Copy recent server events without paths, arguments or document text.")
+        }
+        if let issue = service.issue {
+          DisclosureGroup("Last Issue · " + issue.date.formatted(date: .omitted, time: .standard)) {
+            if service.ready { Text(issue.advice) }
+            Text(issue.details).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+          }
+        }
+        DisclosureGroup("Recent Events") {
+          Text(service.events.reversed().joined(separator: "\n"))
+            .font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+        }
+      }
+    }
     Section(model.trust.permit == nil ? "Restricted" : "Trusted") {
       Text(tools.summary).textSelection(.enabled).font(.system(.caption, design: .monospaced))
       if let blocked = tools.blocked { Text(blocked).foregroundStyle(.secondary) }

@@ -48,7 +48,7 @@ while line := stream.readline():
             capabilities["diagnosticProvider"] = dict(interFileDependencies=False, workspaceDiagnostics=False)
         if mode == "pull":
             capabilities["diagnosticProvider"] = dict(identifier="test", interFileDependencies=True, workspaceDiagnostics=True)
-        if mode in ("navigation", "delay"):
+        if mode in ("navigation", "delay", "warning", "invalid-hover", "declined", "cancelled-hover"):
             capabilities.update(hoverProvider=True, definitionProvider={"workDoneProgress": True})
         if mode.startswith("format"):
             capabilities.update(documentFormattingProvider=True, documentRangeFormattingProvider={},
@@ -67,6 +67,8 @@ while line := stream.readline():
             capabilities["definitionProvider"] = True
             capabilities["implementationProvider"] = {"workDoneProgress": True} if mode == "native" else True
         send(id=packet["id"], result=dict(capabilities=capabilities))
+    elif method == "initialized" and mode == "warning":
+        send(method="window/showMessage", params=dict(type=2, message="private warning"))
     elif method == "initialized" and mode == "refresh":
         for name in ("diagnostic", "semanticTokens", "inlayHint", "invalid"):
             send(id=name, method=f"workspace/{name}/refresh")
@@ -245,6 +247,12 @@ while line := stream.readline():
     elif method == "textDocument/signatureHelp":
         send(id=packet["id"], result=dict(signatures=[dict(label="alpha(one, two)",
              parameters=[dict(label="one"), dict(label=[11, 14])])], activeParameter=1))
+    elif method == "textDocument/hover" and mode == "invalid-hover":
+        send(id=packet["id"], result=42)
+    elif method == "textDocument/hover" and mode == "cancelled-hover":
+        send(id=packet["id"], error=dict(code=-32801, message="Content modified"))
+    elif method == "textDocument/hover" and mode == "declined":
+        send(id=packet["id"], error=dict(code=-32603, message="private source"))
     elif method == "textDocument/hover":
         if mode == "delay":
             delayed = packet["id"]

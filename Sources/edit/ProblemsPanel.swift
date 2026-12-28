@@ -161,6 +161,12 @@ struct ProblemsPanel: View {
         Button(action: service.refreshProject) { Image(systemName: "arrow.clockwise") }.help(
           "Refresh Diagnostics")
       }.padding(.horizontal, 10).padding(.top, 4)
+      if let status = service.diagnosticStatus {
+        HStack {
+          Text(status).foregroundStyle(theme.muted)
+          if service.state == .stopped { Button("Restart Server", action: service.restart) }
+        }.padding(.horizontal, 10)
+      }
       if let error = service.projectError {
         Text(error).foregroundStyle(theme.warning).lineLimit(2).help(error)
       }
@@ -203,6 +209,7 @@ struct ProblemsPanel: View {
 
   private var emptyMessage: String {
     let service = model.languageService
+    if service.diagnosticStatus != nil || service.projectError != nil { return "" }
     if service.checkingProject { return "Checking project…" }
     if !model.problemFilter.isEmpty || model.problemLevels.count != 4 {
       return "No matching problems"
@@ -222,6 +229,7 @@ struct ProblemsPanel: View {
         } label: {
           HStack(spacing: 8) {
             Image(systemName: icons[problem.severity]).foregroundStyle(color(problem.severity))
+            if problem.provisional { Text("Pending").foregroundStyle(theme.muted) }
             if !selected {
               Text(problem.message).lineLimit(1).truncationMode(.tail)
               Spacer(minLength: 0)

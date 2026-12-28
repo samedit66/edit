@@ -8,11 +8,17 @@ final class LanguageService {
     let client = LSPClient()
     var context: ToolContext?
     let provider: LanguageServerProvider
-    var state = "Starting…"
+    var state = ServerState.starting
+    var serverVersion: String?
+    var history = ServerHistory()
+    var issue: ServerIssue? {
+      didSet { if let issue { history.record(issue.details) } }
+    }
+    var message: String?
+    var ready: Bool { state == .running }
     var projectTask: Task<Void, Never>?
     var projectError: String?
     var projectSequence = 0
-    var ready = false
     var support = ServerCapabilities()
     init(_ provider: LanguageServerProvider) { self.provider = provider }
   }
@@ -174,9 +180,18 @@ final class LanguageService {
     await previous?.value
     try Task.checkCancellation()
     guard session === current else { throw CancellationError() }
-    let result = try await session.client.completion(
-      offset: offset, version: revision, trigger: trigger, incomplete: incomplete,
-      onSent: { sent.continuation.finish() })
+    let result: CompletionList
+    do {
+      result = try await session.client.completion(
+        offset: offset, version: revision, trigger: trigger, incomplete: incomplete,
+        onSent: { sent.continuation.finish() })
+    } catch {
+      if !Task.isCancelled, !(error is CancellationError), session === current, session.ready {
+        session.issue = ServerIssue(error)
+        refresh()
+      }
+      throw error
+    }
     try Task.checkCancellation()
     // The controller can preview an older list but must refresh before inserting.
     guard session === current else { throw CancellationError() }
@@ -275,11 +290,22 @@ final class LanguageService {
     await operations?.value
     try Task.checkCancellation()
     guard session === current, revision == version else { throw CancellationError() }
-    let result = try await request(session.client, revision)
-    try Task.checkCancellation()
-    guard session === current, revision == version else {
-      throw CancellationError()
+    let result: T
+    do {
+      result = try await request(session.client, revision)
+    } catch {
+      guard !Task.isCancelled, !(error is CancellationError), session === current, session.ready
+      else {
+        throw CancellationError()
+      }
+      let issue = ServerIssue(error)
+      session.issue = issue
+      refresh()
+      if issue.canReconnect || error is DecodingError { throw RefactorError(issue.advice) }
+      throw error
     }
+    try Task.checkCancellation()
+    guard session === current, revision == version else { throw CancellationError() }
     return result
   }
 
@@ -310,7 +336,39 @@ final class LanguageService {
   var needsShutdown: Bool { !sessions.isEmpty || stopping != nil }
   var language: String? { document?.language }
   var selected: LanguageServerProvider? { current?.provider }
-  var status: String { current?.state ?? "Disabled" }
+  var state: ServerState {
+    if let current { return current.state }
+    if document != nil, editor.workspace?.toolPermit == nil { return .restricted }
+    return .disabled
+  }
+  var issue: ServerIssue? { current?.issue }
+  var guidance: String? {
+    switch state {
+    case .restricted: return "Trust this project to allow external tools to run."
+    case .unavailable:
+      return (serverMessage ?? "Server unavailable")
+        + ". Check Project Tools or choose another server."
+    case .stopped:
+      let reason =
+        issue?.kind == .operation
+        ? "The server couldn’t start. Check its executable and arguments."
+        : issue?.advice ?? "Check your server settings."
+      return reason + " You can still edit and save."
+    case .restarting: return "Restoring language features. You can keep editing."
+    default: return nil
+    }
+  }
+  var events: [String] { current?.history.events ?? [] }
+  var diagnosticReport: String {
+    let builtin = registry.builtins.first { $0 == selected }
+    return ([builtin?.name ?? "Custom language server", state.rawValue] + events).joined(
+      separator: "\n")
+  }
+  var serverMessage: String? { current?.message }
+  var status: String {
+    if ready, let version = current?.serverVersion { return "Running · " + version }
+    return state.rawValue
+  }
   var ready: Bool { current?.ready == true }
   var servers: [LanguageServerProvider] { language.map(registry.servers) ?? [] }
 
@@ -367,7 +425,7 @@ final class LanguageService {
         doc.language, fallback: doc.fallback, override: workspace.toolSettings?["server"])
       let executable = provider?.executable ?? ""
       if !previous.matches(tools, server: executable)
-        || current?.provider != provider || current?.ready == false
+        || current?.provider != provider || current?.state == .unavailable
       {
         restart()
       }
@@ -399,8 +457,16 @@ final class LanguageService {
     sessions[doc.language] = session
     current = session
     session.context = tools
+    session.history.record(session.state.rawValue)
+    func unavailable(_ reason: String) {
+      session.state = .unavailable
+      session.message = reason
+      session.history.record("Server unavailable")
+      problems.clear(doc.language)
+      clear()
+    }
     if tools.unavailable.contains(provider.executable) == true {
-      session.state = "Missing component · " + provider.executable
+      unavailable("Missing component · " + provider.executable)
       return
     }
     let builtin = ToolProfile.builtin(doc.language).server
@@ -409,14 +475,14 @@ final class LanguageService {
       || (builtin?.executable == (provider.executable as NSString).lastPathComponent
         && builtin?.arguments == provider.arguments)
     if configured, let message = tools.blocked {
-      session.state = message
+      unavailable(message)
       return
     }
     guard
       let file = LanguageServerRegistry.executable(
         tools.command(provider.executable))
     else {
-      session.state = "Unavailable · \(provider.executable) not found"
+      unavailable("Edit couldn’t find " + (provider.executable as NSString).lastPathComponent)
       return
     }
     let client = session.client
@@ -433,8 +499,9 @@ final class LanguageService {
         let support = await client.support
         guard self?.sessions[doc.language] === session else { return }
         session.support = support
-        session.ready = true
-        session.state = "Running" + (version.map { " · \($0)" } ?? "")
+        session.serverVersion = version
+        session.state = .running
+        session.history.record("Initialization completed")
         if self?.current === session {
           self?.sendOpen(session)
           self?.refresh()
@@ -442,7 +509,7 @@ final class LanguageService {
         self?.listen(session)
         self?.requestProject(session)
       } catch {
-        self?.failed(session, error.localizedDescription)
+        self?.failed(session, error)
       }
     }
   }
@@ -467,6 +534,15 @@ final class LanguageService {
       }
     }
     refresh()
+  }
+  var diagnosticStatus: String? {
+    switch state {
+    case .restarting: return "Reconnecting… Previous diagnostics may be out of date."
+    case .stopped, .unavailable: return "Diagnostics unavailable. " + (guidance ?? "")
+    case .restricted: return guidance
+    case .starting: return "Starting language server…"
+    default: return nil
+    }
   }
   var checkingProject: Bool { sessions.values.contains { $0.projectTask != nil } }
   var projectError: String? { sessions.values.compactMap(\.projectError).first }
@@ -507,7 +583,9 @@ final class LanguageService {
         try Task.checkCancellation()
         self.receive(reports, from: session, sequence: sequence)
       } catch {
-        if !Task.isCancelled { session?.projectError = error.localizedDescription }
+        if !Task.isCancelled {
+          session?.projectError = "Project diagnostics unavailable. Try Refresh Diagnostics."
+        }
       }
     }
     refresh()
@@ -546,10 +624,11 @@ final class LanguageService {
         case .diagnostics(let report):
           self.receive([report], from: session, sequence: self.problems.next())
         case .message(let text):
-          session.state = text
+          session.message = text
+          session.history.record("Server reported a warning or error")
           self.refresh()
         case .failed(let reason):
-          self.failed(session, reason.localizedDescription)
+          self.failed(session, reason)
           await client.stop(graceful: false)
           return
         }
@@ -557,11 +636,17 @@ final class LanguageService {
     }
   }
 
-  private func failed(_ session: Session, _ reason: String) {
+  private func failed(_ session: Session, _ error: Error) {
+    guard sessions[session.provider.languageID] === session else { return }
     session.projectTask?.cancel()
+    session.projectSequence = problems.next()
+    session.projectTask = nil
+    session.projectError = nil
+    let issue = ServerIssue(error)
+    session.issue = issue
     problems.clear(session.provider.languageID)
-    session.ready = false
-    session.state = "Failed · " + reason
+    session.state = .stopped
+    session.history.record("Server stopped")
     if current === session {
       clear()
       refresh()
