@@ -223,6 +223,12 @@ do {
   let application = NSApplication.shared
   let delegate = Delegate(target: target, registry: registry, wait: wait)
   application.setActivationPolicy(.regular)
+  if Bundle.main.bundleIdentifier != "local.edit.texteditor",
+    let url = Bundle.module.url(forResource: "Edit", withExtension: "icns"),
+    let icon = NSImage(contentsOf: url)
+  {
+    application.applicationIconImage = icon
+  }
   application.delegate = delegate
   withExtendedLifetime(delegate) { application.run() }
 } catch {

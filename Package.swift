@@ -30,7 +30,7 @@ let package = Package(
         "LanguageServer", "SyntaxPlugins", "JSONPlugin", "TOMLPlugin", "HTMLPlugin",
         "PluginAPI", "GitPlugin", "MarkdownPlugin", "PythonPlugin", "ElixirPlugin", "ShellPlugin",
       ],
-      resources: [.copy("Fonts"), .copy("Icons"), .copy("Plugins")]),
+      resources: [.copy("Edit.icns"), .copy("Fonts"), .copy("Icons"), .copy("Plugins")]),
     .testTarget(
       name: "EditTests",
       dependencies: [

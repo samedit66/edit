@@ -1,6 +1,6 @@
-# Edit
+# <img src="../design/edit-logos/caret.svg" width="40" alt=""> Edit
 
-Нативный редактор для macOS 14+. Один проект, один открытый файл, без вкладок и логотипа. Встроенные плагины для файлов UTF-8 поддерживают Text (`.txt`), Markdown (`.md`, `.markdown`), Python (`.py`, `.pyi`, `.pyw`), Elixir (`.ex`, `.exs`), Shell (`.sh`, `.bash`, `.zsh`), JSON (`.json`), TOML (`.toml`), HTML (`.html`, `.htm`), Git и Git Rebase. Также доступна подсветка Swift, Eiffel, XML, YAML, JavaScript, TypeScript, CSS, SQL и Diff. Остальной текст открывается как Unknown. Для двоичных файлов доступен просмотр Raw Bytes.
+Нативный редактор для macOS 14+. Один проект, один открытый файл, без вкладок. Встроенные плагины для файлов UTF-8 поддерживают Text (`.txt`), Markdown (`.md`, `.markdown`), Python (`.py`, `.pyi`, `.pyw`), Elixir (`.ex`, `.exs`), Shell (`.sh`, `.bash`, `.zsh`), JSON (`.json`), TOML (`.toml`), HTML (`.html`, `.htm`), Git и Git Rebase. Также доступна подсветка Swift, Eiffel, XML, YAML, JavaScript, TypeScript, CSS, SQL и Diff. Остальной текст открывается как Unknown. Для двоичных файлов доступен просмотр Raw Bytes.
 
 ## Запуск
 
