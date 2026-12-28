@@ -53,7 +53,7 @@ final class TextEditor: NSTextView {
 
   override func deleteBackward(_ sender: Any?) {
     completions.input = true
-    super.deleteBackward(sender)
+    if !deleteIndentation() { super.deleteBackward(sender) }
     completions.input = false
     completions.typed("", deleting: true)
   }

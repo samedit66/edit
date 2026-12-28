@@ -196,3 +196,54 @@ extension ProjectTests {
     #expect(!model.indentation.spaces && model.indentation.size == 8)
   }
 }
+
+extension ProjectTests {
+  @MainActor @Test func backspaceIndentation() throws {
+    defer { cleanup() }
+    let rules = root.appendingPathComponent(".editorconfig")
+    try Data("root=true\n[*]\nindent_size=2\ntab_width=4\nindent_style=space".utf8).write(to: rules)
+    let model = Workspace(root: root)
+    model.open(file)
+    let editor = model.editor
+    for (input, expected) in [
+      ("\t  ", "\t"), (" \t ", " \t"), ("a  ", "a "), ("🌊", ""),
+      ("    ", "  "), ("   ", "  "), ("  ", ""), ("a ", "a"), ("a\n", "a"), ("🌊\n    ", "🌊\n  "),
+    ] {
+      editor.string = input
+      editor.setSelectedRange(NSRange(location: input.utf16.count, length: 0))
+      editor.deleteBackward(nil)
+      #expect(editor.string == expected)
+    }
+    editor.string = "    a"
+    editor.setSelectedRange(NSRange(location: 1, length: 2))
+    editor.deleteBackward(nil)
+    #expect(editor.string == "  a")
+    try Data("root=true\n[*]\nindent_size=2\ntab_width=4\nindent_style=tab".utf8).write(
+      to: rules, options: .atomic)
+    model.checkDisk()
+    editor.string = "\tx"
+    editor.setSelectedRange(NSRange(location: 1, length: 0))
+    editor.deleteBackward(nil)
+    #expect(editor.string == "  x")
+  }
+
+  @MainActor @Test func backspaceUndo() throws {
+    defer { cleanup() }
+    try Data("root=true\n[*]\nindent_size=4".utf8).write(
+      to: root.appendingPathComponent(".editorconfig"))
+    try Data("    text".utf8).write(to: file)
+    let model = Workspace(root: root)
+    let window = NSWindow(
+      contentRect: NSMakeRect(0, 0, 500, 300), styleMask: .titled, backing: .buffered, defer: false)
+    window.contentView = model.editor
+    model.open(file)
+    let editor = model.editor
+    editor.setSelectedRange(NSRange(location: 4, length: 0))
+    editor.deleteBackward(nil)
+    #expect(editor.string == "text")
+    window.undoManager?.undo()
+    #expect(editor.string == "    text")
+    window.undoManager?.redo()
+    #expect(editor.string == "text")
+  }
+}

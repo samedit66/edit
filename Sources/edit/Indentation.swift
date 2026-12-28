@@ -81,6 +81,36 @@ struct Indentation: Equatable {
 }
 
 extension TextEditor {
+  func deleteIndentation() -> Bool {
+    let caret = selectedRange()
+    guard let workspace, isEditable, !hasMarkedText(), selectedRanges.count == 1,
+      caret.length == 0, caret.location > 0
+    else { return false }
+    let text = string as NSString
+    let previous = text.character(at: caret.location - 1)
+    guard previous == 32 || previous == 9 else { return false }
+    let start = text.lineRange(for: caret).location
+    guard start < caret.location else { return false }
+    let range = NSRange(location: start, length: caret.location - start)
+    let prefix = text.substring(with: range)
+    guard prefix.allSatisfy({ $0 == " " || $0 == "\t" }) else { return false }
+    let indent = workspace.indentation
+    let column = indent.columns(prefix[...])
+    let target = (column - 1) / indent.size * indent.size
+    // Keep existing mixed indentation up to the target, splitting only a crossing tab.
+    var kept = 0
+    var position = 0
+    for character in prefix {
+      let next = position + (character == "\t" ? indent.width - position % indent.width : 1)
+      if next > target { break }
+      kept += 1
+      position = next
+    }
+    let removed = NSRange(location: start + kept, length: range.length - kept)
+    super.insertText(String(repeating: " ", count: target - position), replacementRange: removed)
+    return true
+  }
+
   func updateTabStops() {
     guard let workspace else { return }
     let style = NSMutableParagraphStyle()
