@@ -3,6 +3,17 @@ import Testing
 
 @testable import edit
 
+@Test func toolSettingsSearch() {
+  for tab in ToolTab.allCases {
+    #expect(SettingsSection.tools.matches(tab.rawValue))
+    #expect(ToolTab.matching(tab.rawValue) == tab)
+  }
+  #expect(ToolTab.matching("  restart SERVER ") == .status)
+  #expect(ToolTab.matching("revoke project trust") == .trust)
+  #expect(ToolTab.matching("executable paths") == .project)
+  #expect(ToolTab.matching("") == nil)
+}
+
 @Test func settingsSearch() {
   for query in ["project tools", "project formatter", "environment", "restart server"] {
     #expect(SettingsSection.tools.matches(query))

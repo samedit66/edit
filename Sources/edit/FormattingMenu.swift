@@ -47,8 +47,12 @@ struct FormatterPicker: View {
         })
     ) {
       if let settings = registry.settings {
-        Text(settings.folder == settings.workspace ? "Use Global Setting" : "Inherit").tag(
-          nil as String?)
+        Text(
+          settings.inheritedLabel(
+            "formatter",
+            value: registry.choice == "none"
+              ? "None" : registry.resolve(server: server)?.name ?? "Unavailable")
+        ).tag(nil as String?)
       }
       Text(
         active && registry.choice == "auto"

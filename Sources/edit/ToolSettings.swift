@@ -6,6 +6,13 @@ struct ToolSettings {
   let workspace: URL
   let language: String
   var folder: URL
+  var isWorkspace: Bool { folder.standardizedFileURL.path == workspace.standardizedFileURL.path }
+
+  func inheritedLabel(_ key: String, value: @autoclosure () -> String) -> String {
+    if isWorkspace { return "Use Global Setting" }
+    return stored(folder)[key] == nil ? "Inherit · " + value() : "Inherit"
+  }
+
   fileprivate func key(_ url: URL) -> String {
     "tools.1.\(language).\(url.standardizedFileURL.path)"
   }
@@ -71,19 +78,37 @@ extension View {
 private struct ProjectTools: View {
   @ObservedObject var model: Workspace
   let settings: ToolSettings
+  @State private var confirmReset = false
+
+  private var profile: ToolProfile { ToolProfile.builtin(settings.language) }
+
   var body: some View {
-    Section("Project Tools · " + (model.language?.manifest.name ?? settings.language)) {
-      Text(settings.folder.path).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-      let tools = model.tools
-      Menu("Project Root · " + (tools?.root.lastPathComponent ?? model.root.lastPathComponent)) {
-        Button("Automatic · " + (tools?.detected?.marker ?? "Workspace")) {
-          settings.pin("root", nil)
-          model.updateTools()
-        }
-        ForEach(tools?.detected?.ancestors ?? [], id: \.self) { folder in
-          Button(folder.path) {
-            settings.pin("root", folder.path)
+    let tools = model.tools
+    let interpreter = profile.environmentFolder
+    let language = model.language?.manifest.name ?? settings.language
+    HStack {
+      Image(systemName: "folder").font(.title2).foregroundStyle(.tint)
+      VStack(alignment: .leading) {
+        Text(settings.folder.lastPathComponent).fontWeight(.semibold)
+        Text(settings.folder.path).font(.caption).foregroundStyle(.secondary).textSelection(
+          .enabled)
+      }
+      Spacer()
+      Label(language, systemImage: "chevron.left.forwardslash.chevron.right")
+    }
+    Section("Runtime") {
+      LabeledContent("Project Root") {
+        let folder = tools?.root.lastPathComponent ?? model.root.lastPathComponent
+        Menu(settings["root"] == nil ? "Automatic · " + folder : folder) {
+          Button("Automatic · " + (tools?.detected?.marker ?? "Workspace")) {
+            settings.pin("root", nil)
             model.updateTools()
+          }
+          ForEach(tools?.detected?.ancestors ?? [], id: \.self) { folder in
+            Button(folder.path) {
+              settings.pin("root", folder.path)
+              model.updateTools()
+            }
           }
         }
       }
@@ -97,36 +122,27 @@ private struct ProjectTools: View {
           }
         )
       ) {
-        if settings.folder != settings.workspace {
-          Text("Inherit").tag(nil as EnvironmentMode?)
+        if !settings.isWorkspace {
+          Text(
+            settings.inheritedLabel("environment", value: settings["environment"] ?? "Automatic")
+          ).tag(nil as EnvironmentMode?)
         } else {
           Text("Automatic").tag(nil as EnvironmentMode?)
         }
         ForEach(EnvironmentMode.allCases, id: \.self) { mode in
-          if mode != .automatic || settings.folder != settings.workspace {
+          if mode != .automatic || !settings.isWorkspace {
             Text(mode.rawValue).tag(Optional(mode))
           }
         }
       }
-      Picker(
-        "Language Server",
-        selection: Binding(
-          get: { settings.stored(settings.folder)["server"] },
-          set: {
-            settings["server"] = $0
-            model.updateTools()
-          }
-        )
-      ) {
-        Text(settings.folder == settings.workspace ? "Use Global Setting" : "Inherit").tag(
-          nil as String?)
-        ForEach(model.languageService.servers) { server in
-          Text(model.languageService.registry.displayName(server)).tag(Optional(server.id))
+
+      if let tools {
+        if let interpreter, tools.choices[interpreter] != nil {
+          pathMenu(interpreter, label: "Interpreter", tools: tools)
         }
-        Text("None").tag(Optional(""))
-      }
-      if let registry = model.formatters {
-        FormatterPicker(model: model, registry: registry)
+        ForEach(tools.files.sorted(), id: \.self) { name in
+          pathMenu(name, label: name, tools: tools)
+        }
       }
       ForEach((tools?.values.keys.sorted() ?? []), id: \.self) { key in
         Menu(key + " · " + (settings[key] ?? "Default")) {
@@ -142,89 +158,183 @@ private struct ProjectTools: View {
           }
         }
       }
-      ForEach((tools?.choices.keys.map { $0 } ?? []).sorted(), id: \.self) { name in
-        Menu(name + " · " + (tools?.source(name).rawValue ?? "Missing")) {
-          Button("Automatic") {
-            settings.pin(name, nil)
+    }
+    Section {
+      Picker(
+        "Language Server",
+        selection: Binding(
+          get: { settings.stored(settings.folder)["server"] },
+          set: {
+            settings["server"] = $0
             model.updateTools()
           }
-          ForEach(tools?.choices[name] ?? [], id: \.self) { path in
-            Button(path) {
-              settings.pin(name, path)
-              model.updateTools()
-            }
-          }
-          let profile = ToolProfile.builtin(settings.language)
-          if name == profile.environmentFolder {
-            Button("Choose Environment Folder…") {
-              let panel = NSOpenPanel()
-              panel.canChooseDirectories = true
-              panel.canChooseFiles = false
-              if panel.runModal() == .OK, let url = panel.url {
-                if let path = profile.interpreter?(url) {
-                  settings.pin(name, path)
-                  model.updateTools()
-                } else {
-                  model.notice("No valid environment in this folder")
-                }
-              }
-            }
-          }
-          Button("Choose…") {
-            let panel = NSOpenPanel()
-            if panel.runModal() == .OK, let url = panel.url,
-              tools?.files.contains(name) == true
-                || LanguageServerRegistry.executable(url.path) != nil
-            {
-              settings.pin(name, url.path)
-              model.updateTools()
-            }
-          }
-          if let path = tools?.paths[name] {
-            Button("Reveal in Finder") {
-              NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
-            }
-            Button("Copy Path") {
-              NSPasteboard.general.clearContents()
-              NSPasteboard.general.setString(path, forType: .string)
+        )
+      ) {
+        let service = model.languageService
+        Text(
+          settings.inheritedLabel(
+            "server", value: service.configuredServer.map(service.registry.displayName) ?? "None")
+        ).tag(nil as String?)
+        ForEach(model.languageService.servers) { server in
+          Text(model.languageService.registry.displayName(server)).tag(Optional(server.id))
+        }
+        Text("None").tag(Optional(""))
+      }
+      if let registry = model.formatters {
+        FormatterPicker(model: model, registry: registry)
+      }
+
+      if let tools {
+        let names = tools.choices.keys.filter { $0 != interpreter && !tools.files.contains($0) }
+          .sorted()
+        if !names.isEmpty {
+          DisclosureGroup("Executable Paths") {
+            ForEach(names, id: \.self) { name in
+              pathMenu(name, label: name, tools: tools)
             }
           }
         }
       }
-      Button("Reset Project Tools") {
-        settings.defaults.removeObject(forKey: settings.key(settings.folder))
-        model.updateTools()
+    } header: {
+      Text("Language Tools")
+    } footer: {
+      HStack {
+        if !settings.isWorkspace {
+          Text("Inherited values come from " + settings.workspace.lastPathComponent + ".")
+        }
+        Spacer()
+        Button("Reset Project Tools…") { confirmReset = true }
+          .alert("Reset project tools?", isPresented: $confirmReset) {
+            Button("Cancel", role: .cancel) {}
+            Button("Reset", role: .destructive) {
+              settings.defaults.removeObject(forKey: settings.key(settings.folder))
+              model.updateTools()
+            }
+          } message: {
+            Text("Clear all " + language + " overrides for " + settings.folder.path + "?")
+          }
       }
     }
   }
+
+  private func pathMenu(_ name: String, label: String, tools: ToolContext) -> some View {
+    LabeledContent(label) {
+      let source = tools.source(name).rawValue
+      let path = tools.paths[name]
+      let value = path.map { ($0 as NSString).abbreviatingWithTildeInPath }
+      Menu {
+        Button("Automatic") {
+          settings.pin(name, nil)
+          model.updateTools()
+        }
+        ForEach(tools.choices[name] ?? [], id: \.self) { path in
+          Button(path) {
+            settings.pin(name, path)
+            model.updateTools()
+          }
+        }
+        if name == profile.environmentFolder {
+          Button("Choose Environment Folder…") {
+            let panel = NSOpenPanel()
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            if panel.runModal() == .OK, let url = panel.url {
+              if let path = profile.interpreter?(url) {
+                settings.pin(name, path)
+                model.updateTools()
+              } else {
+                model.notice("No valid environment in this folder")
+              }
+            }
+          }
+        }
+        Button("Choose…") {
+          let panel = NSOpenPanel()
+          if panel.runModal() == .OK, let url = panel.url,
+            tools.files.contains(name)
+              || LanguageServerRegistry.executable(url.path) != nil
+          {
+            settings.pin(name, url.path)
+            model.updateTools()
+          }
+        }
+        if let path = tools.paths[name] {
+          Button("Reveal in Finder") {
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+          }
+          Button("Copy Path") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(path, forType: .string)
+          }
+        }
+      } label: {
+        Text(value.map { source + " · " + $0 } ?? source)
+          .lineLimit(1).truncationMode(.middle)
+      }.help(path ?? name)
+    }
+  }
 }
+
+enum ToolTab: String, CaseIterable {
+  case project = "Project Tools"
+  case paths = "Search Paths"
+  case trust = "Trust"
+  case status = "Status"
+
+  var searchTerms: String {
+    switch self {
+    case .project:
+      "project tools root runtime environment interpreter language server formatter executable paths reset"
+    case .paths: "search paths folders"
+    case .trust: "trust trusted projects revoke restricted forget"
+    case .status:
+      "status server restart refresh diagnostics versions report events issue environment details reload"
+    }
+  }
+
+  static func matching(_ query: String) -> ToolTab? {
+    let words = query.split(whereSeparator: \.isWhitespace)
+    guard !words.isEmpty else { return nil }
+    return allCases.first { tab in
+      words.allSatisfy { tab.searchTerms.localizedCaseInsensitiveContains(String($0)) }
+    }
+  }
+}
+
 struct ToolPreferences: View {
   @State private var askTrust = false
   @ObservedObject var model: Workspace
+  let tab: ToolTab
+
   var body: some View {
+    switch tab {
+    case .project:
+      if let settings = model.toolSettings {
+        ProjectTools(model: model, settings: settings).id(settings.folder)
+      } else {
+        Text("Open a file with language tools to configure this project.").foregroundStyle(
+          .secondary)
+      }
+    case .paths: searchPaths
+    case .trust: trust
+    case .status:
+      if let tools = model.tools {
+        ServerDetails(model: model, tools: tools)
+        ToolDetails(model: model, tools: tools).id(model.toolSnapshot)
+      } else {
+        Text(
+          model.checkingTools
+            ? "Checking tools…" : "Open a file with language tools to see its status."
+        )
+        .foregroundStyle(.secondary)
+      }
+    }
+  }
+
+  @ViewBuilder private var searchPaths: some View {
     let defaults = model.languageService.registry.preferences
     let paths = defaults.stringArray(forKey: "toolDirectories") ?? []
-    if let identity = model.trust.identity {
-      Section("Current Project") {
-        LabeledContent(
-          model.root.lastPathComponent, value: model.trust.permit == nil ? "Restricted" : "Trusted"
-        )
-        .help(identity.path)
-        if model.trust.permit == nil {
-          Button("Trust Project…") { askTrust = true }
-        } else {
-          Button("Revoke Project Trust") { model.trust.forget(identity.path) }
-        }
-      }.projectTrustAlert(model, presented: $askTrust)
-    }
-    if let tools = model.tools { ServerDetails(model: model, tools: tools) }
-    if let settings = model.toolSettings {
-      ProjectTools(model: model, settings: settings)
-    }
-    if let tools = model.tools {
-      ToolDetails(model: model, tools: tools).id(model.toolSnapshot)
-    }
-    Section("Additional Search Paths") {
+    Section {
       ForEach(paths, id: \.self) { path in
         HStack {
           Text(path)
@@ -244,6 +354,26 @@ struct ToolPreferences: View {
           model.updateTools()
         }
       }
+    } header: {
+      Text("Additional Search Paths")
+    } footer: {
+      Text("edit searches these folders for tools in all projects.")
+    }
+  }
+
+  @ViewBuilder private var trust: some View {
+    if let identity = model.trust.identity {
+      Section("Current Project") {
+        LabeledContent(
+          model.root.lastPathComponent, value: model.trust.permit == nil ? "Restricted" : "Trusted"
+        )
+        .help(identity.path)
+        if model.trust.permit == nil {
+          Button("Trust Project…") { askTrust = true }
+        } else {
+          Button("Revoke Project Trust") { model.trust.forget(identity.path) }
+        }
+      }.projectTrustAlert(model, presented: $askTrust)
     }
     Section("Trusted Projects") {
       if model.trust.records.isEmpty { Text("No saved projects").foregroundStyle(.secondary) }

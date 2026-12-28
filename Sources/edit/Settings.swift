@@ -23,7 +23,7 @@ enum SettingsSection: String, CaseIterable {
     let keywords =
       switch self {
       case .tools:
-        "trust project tools path root environment interpreter server restart formatter versions diagnostics"
+        ToolTab.allCases.map(\.searchTerms).joined(separator: " ")
       case .appearance:
         "theme font size sidebar location left right icy violet monochromator markdown remote images badges"
           + " text editor wrap lines show whitespace spaces tabs selection never always"
@@ -45,6 +45,7 @@ enum SettingsSection: String, CaseIterable {
 @MainActor
 final class SettingsWindow: NSObject, ObservableObject, NSWindowDelegate {
   @Published var section = SettingsSection.appearance
+  @Published var toolTab = ToolTab.project
   @Published var formatID = ""
   @Published var query = ""
   private let model: Workspace
@@ -52,7 +53,7 @@ final class SettingsWindow: NSObject, ObservableObject, NSWindowDelegate {
 
   init(model: Workspace) { self.model = model }
 
-  func show(_ destination: SettingsSection? = nil) {
+  func show(_ destination: SettingsSection? = nil, toolTab: ToolTab = .project) {
     if let window, window.attachedSheet != nil {
       window.makeKeyAndOrderFront(nil)
       return
@@ -61,6 +62,7 @@ final class SettingsWindow: NSObject, ObservableObject, NSWindowDelegate {
       query = ""
       formatID = model.language?.manifest.id ?? model.registry.languages.first?.manifest.id ?? ""
     }
+    if destination == .tools { self.toolTab = toolTab }
     if let destination { section = destination }
     if window == nil {
       let panel = NSWindow(
@@ -117,6 +119,17 @@ private struct SettingsView: View {
           HStack {
             Text(state.section.rawValue).font(.title.bold())
             Spacer()
+            if state.section == .tools, model.trust.identity != nil {
+              let trusted = model.trust.permit != nil
+              Button {
+                state.toolTab = .trust
+              } label: {
+                Label(
+                  trusted ? "Trusted" : "Restricted",
+                  systemImage: trusted ? "checkmark.shield" : "lock.shield")
+              }.buttonStyle(.plain).foregroundStyle(trusted ? theme.atom : theme.warning)
+                .help("Manage project trust")
+            }
             if [.servers, .formatting, .hints].contains(state.section) {
               Picker("Language", selection: $state.formatID) {
                 ForEach(model.registry.languages, id: \.manifest.id) { format in
@@ -125,12 +138,20 @@ private struct SettingsView: View {
               }.labelsHidden().frame(width: 165)
             }
           }.padding(.horizontal, 22).padding(.top, 22)
+          if state.section == .tools {
+            Picker("Tools & Trust", selection: $state.toolTab) {
+              ForEach(ToolTab.allCases, id: \.self) { tab in Text(tab.rawValue).tag(tab) }
+            }.pickerStyle(.segmented).labelsHidden().padding(.horizontal, 22).padding(.top, 14)
+          }
           Form { controls }.formStyle(.grouped).scrollContentBackground(.hidden).toggleStyle(
             .switch)
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
       }
     }.frame(minWidth: 740, minHeight: 450)
       .background(theme.background).tint(theme.accent).preferredColorScheme(.dark)
+      .onChange(of: state.query) {
+        if let tab = ToolTab.matching(state.query) { state.toolTab = tab }
+      }
       .onChange(of: sections) {
         if let first = sections.first, !sections.contains(state.section) { state.section = first }
       }
@@ -139,7 +160,7 @@ private struct SettingsView: View {
   @ViewBuilder private var controls: some View {
     let service = model.languageService
     switch state.section {
-    case .tools: ToolPreferences(model: model)
+    case .tools: ToolPreferences(model: model, tab: state.toolTab)
     case .appearance:
       Picker("Theme", selection: $theme) {
         ForEach(Theme.allCases, id: \.self) { Text($0.rawValue).tag($0) }

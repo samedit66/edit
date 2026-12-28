@@ -16,6 +16,22 @@ extension ProjectTests {
     try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
     return url
   }
+  @Test func toolSettingScope() throws {
+    defer { cleanup() }
+    let defaults = try #require(UserDefaults(suiteName: root.lastPathComponent))
+    defer { defaults.removePersistentDomain(forName: root.lastPathComponent) }
+    var settings = ToolSettings(
+      defaults: defaults, workspace: URL(fileURLWithPath: root.path, isDirectory: false),
+      language: "python", folder: URL(fileURLWithPath: root.path, isDirectory: true))
+    #expect(settings.isWorkspace)
+    #expect(settings.inheritedLabel("server", value: "ty") == "Use Global Setting")
+    settings.folder = root.appendingPathComponent("api")
+    #expect(!settings.isWorkspace)
+    #expect(settings.inheritedLabel("server", value: "ty") == "Inherit · ty")
+    settings["server"] = ""
+    #expect(settings.inheritedLabel("server", value: "None") == "Inherit")
+  }
+
   @Test func localPythonTools() throws {
     defer { cleanup() }
     _ = try fixture(".venv/pyvenv.cfg", "home = /usr/bin")

@@ -574,7 +574,7 @@ struct EditWindow: View {
       }
       if let warning = model.tools?.environmentWarning {
         Button {
-          toolbar.settings.show(.tools)
+          toolbar.settings.show(.tools, toolTab: .status)
         } label: {
           Label("mise", systemImage: "exclamationmark.triangle").fixedSize()
         }

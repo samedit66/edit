@@ -170,11 +170,11 @@ In **Formatting**, **Language Servers**, and **Inlay Hints**, the language picke
 
 When edit finds a server for a file, it asks whether to trust the folder. **Stay Restricted** keeps editing, search, highlighting, and saving available. It skips shell and mise environment loading, servers, external formatters, and version checks. **Trust Until Closed** lasts until closing or changing projects. **Always Trust This Project** also applies to future changes in that folder.
 
-Only trust familiar projects. Shell profiles, manager settings, tools, and child processes can run code, read files, and use the network with your permissions. **Settings → Tools & Trust → Revoke Project Trust** stops tools launched by edit. Earlier actions and detached processes can persist.
+Only trust familiar projects. Shell profiles, manager settings, tools, and child processes can run code, read files, and use the network with your permissions. **Settings → Tools & Trust → Trust → Revoke Project Trust** stops tools launched by edit. Earlier actions and detached processes can persist.
 
-See the [server and formatter list](../README.md#language-support). Install the tools separately. In **Settings → Tools & Trust → Project Tools**, choose a root, interpreter, server, formatter, or executable for the detected package. Package choices override window root settings, which override global language preferences. Explicit paths stay pinned if a tool disappears. Choose **Automatic** to resume discovery.
+See the [server and formatter list](../README.md#language-support). Install the tools separately. In **Settings → Tools & Trust → Project Tools**, choose a root, interpreter, server, formatter, or executable for the detected package. Expand **Executable Paths** under **Language Tools** to select a binary, reveal it in Finder, or copy its path. Package choices override window root settings, which override global language preferences. Explicit paths stay pinned if a tool disappears. Choose **Automatic** to resume discovery.
 
-The window root bounds trust and discovery. edit checks ancestors of the file up to that boundary or a nested Git repository. The tree and search retain the whole window scope. **Environment Details** shows selected paths and sources without variable values. **Installed Versions** shows version checks. **Reset Project Tools** clears package overrides. You can add executable directories in **Tools & Trust**.
+The window root bounds trust and discovery. edit checks ancestors of the file up to that boundary or a nested Git repository. The tree and search retain the whole window scope. Under **Status**, **Environment Details** shows selected paths and sources without variable values. **Installed Versions** shows version checks. Return to **Project Tools** to reset package overrides with **Reset Project Tools…**. Use **Search Paths** to add or remove executable directories for all projects. Select the trust indicator in the header to manage the current project and saved folders.
 
 ### Environment selection
 
@@ -210,7 +210,7 @@ Discovery handles simple literals and one wildcard per path segment. For complex
 
 ## Language servers
 
-Open the language picker in the status bar to see the current server and its status. **No LSP** means no server is selected. If the server is unavailable, choose **Tools & Trust → Refresh Tools**. The status shows when edit checks tools, starts the server, or reconnects. If the server remains unavailable, check the time of the last check and the reason shown below the server name.
+Open the language picker in the status bar to see the current server and its status. **No LSP** means no server is selected. If the server is unavailable, choose **Tools & Trust → Status → Refresh Tools**. The status shows when edit checks tools, starts the server, or reconnects. If the server remains unavailable, check the time of the last check and the reason shown below the server name.
 
 Choose a server or **None** under **Settings → Language Servers**. **Add Server…** activates a custom server. Pick an executable and enter one argument per line without shell quotes, for example `pyright-langserver` with `--stdio`. Paths containing spaces stay together. Edit or remove entries under **Custom Servers**. Confirm **Remove** to delete the configuration and keep the executable on disk. Removing the global selection restores the language default.
 
@@ -264,7 +264,7 @@ Only text edits within the project are supported. Actions requiring server comma
 
 On disconnect, malformed transport data, or startup timeout, edit retries once with the same trusted server and environment. Another failure within a minute requires a manual restart. Recovery resends current text and leaves prior diagnostics **Pending** with fixes disabled until refreshed. Formatting, rename, and code actions require a new request.
 
-Under **Tools & Trust**, choose **Restart Server** after dependency changes or inspect **Last Issue** and **Recent Events**. **Copy Diagnostics** includes status and up to 30 session events, excluding source, arguments, paths, and arbitrary server messages. The environment’s **Copy Report** includes local paths.
+Under **Tools & Trust → Status**, choose **Restart Server** after dependency changes or inspect **Last Issue** and **Recent Events**. **Copy Diagnostics** includes status and up to 30 session events, excluding source, arguments, paths, and arbitrary server messages. The environment’s **Copy Report** includes local paths.
 
 LSP header errors report the message number, header size, and first case-sensitive `Content-Length:` offset. A positive offset may indicate unexpected leading data. Invalid JSON-RPC reports body size. Neither includes response or document text.
 
