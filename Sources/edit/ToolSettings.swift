@@ -66,11 +66,15 @@ extension Workspace {
     var context = ToolContext(
       root: choice ?? detected.package, detected: detected,
       environment: Executable.environment(extra: settings.extra))
-    let names = languageService.servers.map(\.executable) + (formatters?.tools.map(\.id) ?? [])
+    if settings.language == "python" {
+      context.python(pin: local.path("python"))
+      context.discover("uv", pin: local.path("uv"))
+    }
+    let names =
+      languageService.servers.map(\.executable)
+      + (formatters?.tools.filter { !$0.executable.hasPrefix("/") }.map(\.id) ?? [])
     for name in names where !name.contains("/") {
-      let choices = Executable.candidates(name, path: context.environment["PATH"] ?? "").map(\.path)
-      context.choices[name] = choices
-      context.paths[name] = local.path(name) ?? choices.first
+      context.discover(name, pin: local.path(name))
     }
     tools = context
   }
@@ -125,6 +129,21 @@ struct ToolMenu: View {
             Button(path) {
               settings.pin(name, path)
               model.updateTools()
+            }
+          }
+          if name == "python" {
+            Button("Choose Environment Folder…") {
+              let panel = NSOpenPanel()
+              panel.canChooseDirectories = true
+              panel.canChooseFiles = false
+              if panel.runModal() == .OK, let url = panel.url {
+                if let path = ToolContext.interpreter(in: url) {
+                  settings.pin(name, path)
+                  model.updateTools()
+                } else {
+                  model.notice("No Python virtual environment in this folder")
+                }
+              }
             }
           }
           Button("Choose…") {

@@ -30,7 +30,15 @@ struct ToolRoot: Sendable, Equatable {
     var weak: (URL, String)?
     for dir in folders {
       if let marker = markers.first(where: { fm.fileExists(atPath: dir.path + "/" + $0) }) {
-        return Self(package: dir, ancestors: folders, marker: marker)
+        if marker == "pyproject.toml", let config = dir.smallText(marker),
+          config.contains("[tool."),
+          !["[project]", "[build-system]", "[tool.poetry", "[tool.uv.workspace]"].contains(
+            where: config.contains)
+        {
+          if weak == nil { weak = (dir, marker) }
+        } else {
+          return Self(package: dir, ancestors: folders, marker: marker)
+        }
       }
       if language == "eiffel" || language == "swift" {
         let extensions = language == "eiffel" ? ["ecf"] : ["xcworkspace", "xcodeproj"]
