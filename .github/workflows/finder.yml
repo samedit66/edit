@@ -1,0 +1,27 @@
+name: Finder
+on:
+  push:
+    branches: [finder-open, main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  associations:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [baseline, editors, explicit]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check Finder handlers and defaults
+        run: scripts/test-finder.sh ${{ matrix.scenario }}
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          HOMEBREW_NO_AUTO_UPDATE: '1'

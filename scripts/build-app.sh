@@ -25,5 +25,6 @@ cat > "$contents/Info.plist" <<PLIST
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 </dict></plist>
 PLIST
+swift scripts/finder-types.swift "$contents"
 codesign --force --sign - "$stage/edit.app"
 rsync -ac --delete "$stage/edit.app/" .build/edit.app/

@@ -5,6 +5,40 @@ import Testing
 @testable import edit
 
 extension ProjectTests {
+  @Test @MainActor func finderOpensOnlyInEmptyWelcomeWindow() throws {
+    defer { cleanup() }
+    let app = NSApplication.shared
+    let delegate = Delegate()
+    try FileManager.default.createDirectory(
+      at: root.appendingPathComponent(".git"), withIntermediateDirectories: false)
+    let other = root.appendingPathComponent("another file.txt")
+    try Data().write(to: other)
+    delegate.application(app, open: [file])
+    #expect(delegate.model.activeURL == file)
+    #expect(delegate.model.root == file.deletingLastPathComponent())
+    #expect(try !delegate.openInWelcomeWindow(other))
+    #expect(delegate.model.activeURL == file)
+  }
+
+  @Test @MainActor func finderPreservesDraftAndWaitingLaunch() throws {
+    defer { cleanup() }
+    _ = NSApplication.shared
+    let welcome = Delegate()
+    try welcome.model.newDraft()
+    defer { welcome.model.discardDraft() }
+    #expect(try !welcome.openInWelcomeWindow(file))
+    #expect(welcome.model.isDraft)
+
+    let message = root.appendingPathComponent("COMMIT_EDITMSG")
+    try Data().write(to: message)
+    let waiting = Delegate(target: try Target(message.path), wait: true)
+    #expect(try !waiting.openInWelcomeWindow(file))
+    #expect(waiting.model.waitedFile == message)
+    #expect(try waiting.model.launch(Target(message.path)))
+    #expect(try !waiting.openInWelcomeWindow(file))
+    #expect(waiting.model.atLaunchFile)
+  }
+
   @Test @MainActor func temporaryDraft() async throws {
     defer { cleanup() }
     _ = NSApplication.shared

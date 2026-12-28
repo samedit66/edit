@@ -18,6 +18,8 @@ Open `example.note` from the terminal or project tree. Look for **Notes** in the
 
 To bundle the plugin, put the same directory in `Sources/edit/Plugins/` and rebuild. See [Text](../Sources/edit/Plugins/Text/manifest.json) and [Markdown](../Sources/edit/Plugins/Markdown/manifest.json).
 
+When you run `scripts/build-app.sh`, the build reads `files.extensions` from bundled manifests and lists edit as an alternate editor or viewer in Finder. The build uses known type identifiers and imports a type for each unrecognized extension. If a format has a standard identifier, add its mapping in `scripts/finder-types.swift`. Exact filenames and plugins installed in Application Support do not add Finder types. macOS decides which app opens a file by default.
+
 ## Manifest rules
 
 Provide `apiVersion`, `id`, `name`, exactly one file selector, and exactly one of `editor` and `viewer`. Unknown keys and null values are invalid.
