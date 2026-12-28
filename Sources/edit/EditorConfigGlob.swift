@@ -5,20 +5,52 @@ import Foundation
 struct EditorConfigGlob {
   private let pattern: [Character]
   private let path: [Character]
+  private let starts: Set<Int>
 
   init(_ glob: String, path relative: String) {
-    var inClass = false
-    let anchored = glob.contains { c in
-      if c == "[" { inClass = true }
-      if c == "]" { inClass = false }
-      return c == "/" && !inClass
-    }
+    let anchored = glob.contains("/")
     pattern = Array(glob.dropFirst(glob.first == "/" ? 1 : 0))
-    path = Array(anchored ? relative : String(relative.split(separator: "/").last ?? ""))
+    let path =
+      !anchored && !glob.contains("**")
+      ? Array(relative.split(separator: "/").last ?? "") : Array(relative)
+    self.path = path
+    starts = anchored ? [0] : Set([0] + path.indices.compactMap { path[$0] == "/" ? $0 + 1 : nil })
   }
 
   var matches: Bool {
-    match(pattern.indices, [0]).contains(path.count)
+    match(pattern.indices, starts).contains(path.count)
+  }
+
+  private typealias Member = (value: Character, escaped: Bool)
+
+  // Follow editorconfig-core-test for ranges, escaped brackets and literal
+  // brackets spanning a path separator.
+  private func characterClass(_ range: Range<Int>) -> (end: Int, members: [Member])? {
+    var members = [Member]()
+    var i = range.lowerBound
+    while i < range.upperBound {
+      if pattern[i] == "]" { return (i, members) }
+      let escaped = pattern[i] == "\\" && i + 1 < range.upperBound
+      if escaped { i += 1 }
+      if pattern[i] == "/" { return nil }
+      members.append((pattern[i], escaped))
+      i += 1
+    }
+    return nil
+  }
+
+  private func contains(_ members: ArraySlice<Member>, _ c: Character) -> Bool {
+    var rest = members
+    while let first = rest.popFirst() {
+      if rest.count >= 2, let dash = rest.first, dash.value == "-", !dash.escaped {
+        rest.removeFirst()
+        let last = rest.removeFirst()
+        if first.value <= c && c <= last.value { return true }
+      } else if c == first.value {
+        return true
+      }
+    }
+    return false
   }
 
   private func match(_ range: Range<Int>, _ start: Set<Int>) -> Set<Int> {
@@ -47,14 +79,14 @@ struct EditorConfigGlob {
         if !directories { offsets = reachable }
       case "?": offsets = advance { $0 != "/" }
       case "[":
-        guard let close = pattern[i..<end].firstIndex(of: "]") else {
+        guard let group = characterClass(i..<end) else {
           offsets = advance { $0 == "[" }
           continue
         }
-        let negative = pattern[i] == "!"
-        let members = pattern[(negative ? i + 1 : i)..<close]
-        offsets = advance { $0 != "/" && members.contains($0) != negative }
-        i = close + 1
+        let negative = group.members.first.map { $0.value == "!" && !$0.escaped } ?? false
+        let members = group.members.dropFirst(negative ? 1 : 0)
+        offsets = advance { $0 != "/" && contains(members, $0) != negative }
+        i = group.end + 1
       case "{":
         guard let parts = alternatives(i..<end), let last = parts.last else {
           offsets = advance { $0 == "{" }
@@ -76,8 +108,9 @@ struct EditorConfigGlob {
             var j = path[p] == "-" ? p + 1 : p
             while j < path.count, path[j].isASCII, path[j].isNumber {
               j += 1
-              guard let n = Int(String(path[p..<j])) else { break }
-              if (low...high).contains(n) { numbers.insert(j) }
+              let digits = String(path[p..<j])
+              guard let n = Int(digits) else { break }
+              if String(n) == digits && (low...high).contains(n) { numbers.insert(j) }
             }
           }
           offsets = numbers
@@ -101,7 +134,7 @@ struct EditorConfigGlob {
       switch pattern[i] {
       case "\\": i += 1
       case "[":
-        if let close = pattern[i..<range.upperBound].firstIndex(of: "]") { i = close }
+        if let group = characterClass(i..<range.upperBound) { i = group.end }
       case "{": depth += 1
       case "}" where depth == 0: return result + [start..<i]
       case "}": depth -= 1
