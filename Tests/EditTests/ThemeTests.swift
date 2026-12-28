@@ -100,3 +100,68 @@ import Testing
     #expect(editor.selectedRange() == selection)
   }
 }
+
+@Test @MainActor func monochromatorValues() async throws {
+  _ = NSApplication.shared
+  let registry = ExtensionRegistry.builtins
+  let examples: [(String, String, [String])] = [
+    (
+      "python", "MAX_SIZE = run('name', True, False, None, 42) # True",
+      ["MAX_SIZE", "name", "True", "False", "None"]
+    ),
+    (
+      "elixir", #"run(@limit, :ok, key: "text", true, false, nil, 42)"#,
+      ["@limit", ":ok", "key:", "text", "true", "false", "nil"]
+    ),
+    (
+      "swift", #"let limit = run("text", true, false, nil, 42)"#,
+      ["limit", "text", "true", "false", "nil"]
+    ),
+    (
+      "json", #"{"key": ["text", true, false, null, 42]}"#,
+      ["key", "text", "true", "false", "null"]
+    ),
+    (
+      "js", "const config = run({\n  mode: 'auto', stream: true, extra: null}, 42)",
+      ["config", "mode", "auto", "stream", "true", "extra", "null"]
+    ),
+    ("ts", "const answer = run(undefined, false, 42)", ["answer", "undefined", "false"]),
+    ("sql", "SELECT 'text', NULL, FALSE, 42", ["text", "NULL", "FALSE"]),
+    ("yaml", "key: true\nsize: 42", ["key", "true"]),
+    ("toml", "key = false\nsize = 42", ["key", "false"]),
+    ("sh", "NAME='hello'; echo $NAME 42", ["NAME", "hello", "$NAME"]),
+    ("css", ".card { --gap: 42; content: 'hello' }", ["--gap", "hello"]),
+    ("eiffel", "limit: INTEGER = 42\ncheck True end", ["limit", "True"]),
+  ]
+  let theme = Theme.monochromator
+  #expect(theme.atom != theme.number)
+  for (language, source, values) in examples {
+    let syntax = try #require(registry.embeddedSyntax[language])
+    let editor = TextEditor()
+    editor.string = source
+    editor.apply(theme)
+    let storage = try #require(editor.textStorage)
+    func color(_ token: String) -> NSColor? {
+      let index = (source as NSString).range(of: token).location
+      guard index != NSNotFound else { return nil }
+      return storage.attribute(.foregroundColor, at: index, effectiveRange: nil) as? NSColor
+    }
+    editor.highlighting.update(editor, syntax: syntax, registry: registry, typing: false)
+    for _ in 0..<100 where color("42") != NSColor(theme.number) {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    for value in values {
+      #expect(color(value) == NSColor(theme.atom), "\(language) \(value)")
+    }
+    #expect(color("42") == NSColor(theme.number), "\(language)")
+    if language == "python" {
+      #expect(color("# True") == NSColor(theme.muted))
+      #expect(color("run") != color("True"))
+    }
+    if source.contains("run(") {
+      let index = (source as NSString).range(of: "run").location
+      #expect(storage.attribute(.obliqueness, at: index, effectiveRange: nil) != nil)
+      #expect(color("run") == NSColor(theme.prominent))
+    }
+  }
+}

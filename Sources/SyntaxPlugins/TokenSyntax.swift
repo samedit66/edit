@@ -29,7 +29,14 @@ public struct TokenSyntax: SyntaxProvider {
       }
       guard let match else { return }
       for (name, kind) in groups where match.range(withName: name).location != NSNotFound {
-        spans.append(SyntaxSpan(match.range, kind))
+        if kind == .constant, match.range(withName: "binding").location != NSNotFound {
+          spans.append(SyntaxSpan(match.range(withName: "declaration"), .keyword))
+          spans.append(SyntaxSpan(match.range(withName: "binding"), .constant))
+        } else if kind == .key, match.range(withName: "property").location != NSNotFound {
+          spans.append(SyntaxSpan(match.range(withName: "property"), .key))
+        } else {
+          spans.append(SyntaxSpan(match.range, kind))
+        }
         break
       }
     }
@@ -44,7 +51,12 @@ public struct TokenSyntax: SyntaxProvider {
     .number,
     #"\b(?:0[xX][\da-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?[\d_]+)?)n?\b"#
   )
-  static let call: Rule = (.identifier, #"\b[\p{L}_][\w$]*(?=\h*\()"#)
+  static let call: Rule = (.function, #"\b[\p{L}_][\w$]*(?=\h*\()"#)
+
+  // Split a declaration into the keyword and its name without coloring whitespace.
+  static func binding(_ keyword: String) -> Rule {
+    (.constant, #"\b(?<declaration>\#(keyword))\s+(?<binding>[\p{L}_$][\w$]*)"#)
+  }
 
   static func keywords(_ words: String, ignoringCase: Bool = false) -> Rule {
     let list = words.split(whereSeparator: \.isWhitespace).joined(separator: "|")

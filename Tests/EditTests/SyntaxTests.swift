@@ -28,7 +28,7 @@ import Testing
 @Test func pythonTokens() {
   let code = "def greet():\n    '''if\n# inside'''\n    return f'hi # {name}' # end"
   let spans = PythonSyntax().spans(in: code)
-  #expect(spans.map(\.kind) == [.keyword, .identifier, .string, .keyword, .string, .comment])
+  #expect(spans.map(\.kind) == [.keyword, .function, .string, .keyword, .string, .comment])
 }
 
 extension ProjectTests {

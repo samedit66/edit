@@ -53,9 +53,10 @@ struct LanguageSyntaxTests {
       "class APP\nRequire ok: True -- end\r\ndo print (\"--\") ensure Result > old n\ninvariant check variant end"
     #expect(
       tokens("e", eiffel, .keyword) == [
-        "class", "Require", "True", "do", "ensure", "Result", "old", "invariant", "check",
+        "class", "Require", "do", "ensure", "Result", "old", "invariant", "check",
         "variant", "end",
       ])
+    #expect(tokens("e", eiffel, .literal) == ["True"])
     #expect(tokens("e", eiffel, .comment) == ["-- end"])
   }
 
@@ -65,10 +66,10 @@ struct LanguageSyntaxTests {
     #expect(tokens("xml", xml, .identifier) == ["name"])
     #expect(tokens("svg", xml, .string) == ["\"🌊\"", "<![CDATA[<fake/>]]>"])
     let yaml = "name: '# test' # ✨\r\nbody: |\r\n  if: true\r\n  # text\r\ncount: -2\r\nok: true"
-    #expect(tokens("yml", yaml, .identifier) == ["name", "body", "count", "ok"])
+    #expect(tokens("yml", yaml, .key) == ["name", "body", "count", "ok"])
     #expect(tokens("yaml", yaml, .comment) == ["# ✨"])
     #expect(tokens("yaml", yaml, .number) == ["-2"])
-    #expect(tokens("yaml", yaml, .keyword) == ["true"])
+    #expect(tokens("yaml", yaml, .literal) == ["true"])
   }
 
   @Test func web() {

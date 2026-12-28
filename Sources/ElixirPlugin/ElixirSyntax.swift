@@ -36,7 +36,8 @@ public struct ElixirSyntax: SyntaxProvider {
           rescue|reraise|super|try|unless|unquote|unquote_splicing|use|when|with)\b (?![!?])
         )
       | (?<number> \b(?:0x[\da-fA-F_]+|0b[01_]+|0o[0-7_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?[\d_]+)?)\b )
-      | @[\p{L}_][\p{L}\p{N}_]*
+      | @ (?:doc|moduledoc|typedoc|spec|typep?|opaque|callback|macrocallback|behaviour|impl|compile|derive|enforce_keys|before_compile|after_compile|on_load|deprecated|dialyzer)\b
+      | (?<constant> @[\p{L}_][\p{L}\p{N}_]* )
       | \b[A-Z]\w*(?:\.[A-Z]\w*)*
       | (?<function> \b[\p{L}_][\p{L}\p{N}_]*[!?]?(?=[ \t]*\() )
       | (?<punctuation> ::? | [.,;(){}\[\]|&%<>=+*/-]+ )
@@ -59,6 +60,8 @@ public struct ElixirSyntax: SyntaxProvider {
         kind = .string
       } else if match.range(withName: "atom").location != NSNotFound {
         kind = .atom
+      } else if match.range(withName: "constant").location != NSNotFound {
+        kind = .constant
       } else if match.range(withName: "function").location != NSNotFound {
         kind = .function
       } else if match.range(withName: "punctuation").location != NSNotFound {

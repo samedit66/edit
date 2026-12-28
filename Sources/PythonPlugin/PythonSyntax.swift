@@ -15,9 +15,11 @@ public struct PythonSyntax: SyntaxProvider {
           | " (?: \\[^\r\n] | [^"\\\r\n] )* "?
           | ' (?: \\[^\r\n] | [^'\\\r\n] )* '?
         ))
-      | (\b(?:False|None|True|and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield)\b)
+      | (\b(?:and|as|assert|async|await|break|class|continue|def|del|elif|else|except|finally|for|from|global|if|import|in|is|lambda|nonlocal|not|or|pass|raise|return|try|while|with|yield)\b)
       | (\b(?:0[xX][\da-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|\d[\d_]*(?:\.[\d_]*)?(?:[eE][+-]?[\d_]+)?[jJ]?)\b)
+      | (\b(?:False|None|True)\b)
       | (@?\b[\p{L}_][\p{L}\p{N}_]*(?=\s*\())
+      | \b[A-Z][A-Z_0-9]*\b
       """####)
   public func spans(in source: String) -> [SyntaxSpan] {
     var spans: [SyntaxSpan] = []
@@ -38,8 +40,12 @@ public struct PythonSyntax: SyntaxProvider {
         kind = .keyword
       } else if match.range(at: 5).location != NSNotFound {
         kind = .number
+      } else if match.range(at: 6).location != NSNotFound {
+        kind = .literal
+      } else if match.range(at: 7).location != NSNotFound {
+        kind = .function
       } else {
-        kind = .identifier
+        kind = .constant
       }
       spans.append(SyntaxSpan(match.range, kind))
     }

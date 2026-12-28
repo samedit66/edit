@@ -60,11 +60,16 @@ public struct ShellSyntax: SyntaxProvider {
         return
       } else if has("assign") {
         assignment = true
-        kind = .identifier
+        kind = value == value.uppercased() ? .constant : .identifier
       } else if has("variable") {
-        kind = .identifier
+        kind =
+          value.contains(where: \.isUppercase) && value == value.uppercased()
+          ? .constant : .identifier
       } else if has("quote") {
         kind = .string
+      } else if value == "true" || value == "false" {
+        kind = .literal
+        if !assignment { command = false }
       } else if Self.keywords.contains(value) {
         kind = .keyword
         command = true

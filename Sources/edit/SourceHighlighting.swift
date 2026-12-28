@@ -95,7 +95,9 @@ final class SourceHighlighting {
       case .heading:
         style[.font] = bold
         style[.foregroundColor] = NSColor(theme.accent)
-      case .keyword:
+      case .literal where theme == .monochromator:
+        style[.foregroundColor] = NSColor(theme.atom)
+      case .keyword, .literal:
         style[.font] = bold
         style[.foregroundColor] = NSColor(theme.keyword)
       case .function:
@@ -105,12 +107,14 @@ final class SourceHighlighting {
       case .atom: style[.foregroundColor] = NSColor(theme.atom)
       case .strong: style[.font] = bold
       case .emphasis: style[.obliqueness] = 0.18
+      case .key, .constant:
+        style[.foregroundColor] = NSColor(theme == .monochromator ? theme.atom : theme.prominent)
       case .identifier: style[.foregroundColor] = NSColor(theme.prominent)
       case .marker: style[.foregroundColor] = NSColor(theme.accent)
       case .link:
         style[.foregroundColor] = NSColor(theme.accent)
         style[.underlineStyle] = NSUnderlineStyle.single.rawValue
-      case .number, .code: style[.foregroundColor] = NSColor(theme.stringLiteral)
+      case .number, .code: style[.foregroundColor] = NSColor(theme.number)
       case .comment, .punctuation: style[.foregroundColor] = NSColor(theme.muted)
       case .deletion: style[.foregroundColor] = NSColor(theme.error)
       case .addition: style[.foregroundColor] = NSColor(theme.atom)

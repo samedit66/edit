@@ -19,7 +19,8 @@ import Testing
     spans.filter { $0.kind == kind }.map { (source as NSString).substring(with: $0.range) }
   }
   #expect(tokens(.keyword) == ["export", "if", "then", "fi"])
-  #expect(tokens(.identifier) == ["NAME", "test", "printf", "${NAME}", "grep"])
+  #expect(tokens(.identifier) == ["test", "printf", "grep"])
+  #expect(tokens(.constant) == ["NAME", "${NAME}"])
   #expect(tokens(.comment) == ["#!/usr/bin/env bash", "# filter"])
   #expect(tokens(.string) == ["'world #1'", "\"$NAME\"", "'%s'"])
   #expect(tokens(.marker) == ["-n", ";", "|", "-i", ">>"])
@@ -29,7 +30,7 @@ import Testing
 func embeddedShell(label: String) {
   let source = "# 🌊\r\n~~~\(label)\r\necho $HOME # test\r\n~~~"
   let spans = ExtensionRegistry.builtins.highlights(for: source, using: MarkdownSyntax())
-  let ids = spans.filter { $0.kind == .identifier }.map {
+  let ids = spans.filter { $0.kind == .identifier || $0.kind == .constant }.map {
     (source as NSString).substring(with: $0.range)
   }
   #expect(ids == ["echo", "$HOME"])

@@ -24,10 +24,10 @@ public struct JSONSyntax: SyntaxProvider {
       guard let match else { return }
       if match.range(at: 1).location != NSNotFound {
         let key = match.range(at: 2).location != NSNotFound
-        spans.append(SyntaxSpan(match.range(at: 1), key ? .identifier : .string))
+        spans.append(SyntaxSpan(match.range(at: 1), key ? .key : .string))
       } else {
         spans.append(
-          SyntaxSpan(match.range, match.range(at: 3).location != NSNotFound ? .number : .keyword))
+          SyntaxSpan(match.range, match.range(at: 3).location != NSNotFound ? .number : .literal))
       }
     }
     return spans

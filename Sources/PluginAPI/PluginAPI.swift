@@ -102,6 +102,8 @@ public struct PluginContext {
   public var text = Color.white
   public var muted = Color.gray
   public var warning = Color.orange
+  public var valueColor: Color?
+  public var numberColor: Color?
   public var stringLiteral = Color.green
   public var file: URL?
   public var root: URL?

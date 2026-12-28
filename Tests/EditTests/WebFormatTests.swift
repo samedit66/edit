@@ -34,9 +34,9 @@ extension ProjectTests {
 
 @Test func jsonTokens() {
   let source = #"{"🌊": "true \"test\"", "list" : [-1.25e+2, true, false, null]}"#
-  #expect(tokens(source, JSONSyntax(), .identifier) == ["\"🌊\"", "\"list\""])
+  #expect(tokens(source, JSONSyntax(), .key) == ["\"🌊\"", "\"list\""])
   #expect(tokens(source, JSONSyntax(), .number) == ["-1.25e+2"])
-  #expect(tokens(source, JSONSyntax(), .keyword) == ["true", "false", "null"])
+  #expect(tokens(source, JSONSyntax(), .literal) == ["true", "false", "null"])
   #expect(tokens(source, JSONSyntax(), .string) == [#""true \"test\"""#])
 }
 
@@ -55,11 +55,11 @@ extension ProjectTests {
   #expect(tokens(source, TOMLSyntax(), .heading) == ["[[products]]"])
   #expect(tokens(source, TOMLSyntax(), .comment) == ["# header"])
   #expect(
-    tokens(source, TOMLSyntax(), .identifier) == [
+    tokens(source, TOMLSyntax(), .key) == [
       "name", "en", "enabled", "price", "delta", "created", "description",
     ])
   #expect(tokens(source, TOMLSyntax(), .number) == ["3.14", "-2.0e-3", "2026-03-15T10:20:30Z"])
-  #expect(tokens(source, TOMLSyntax(), .keyword) == ["true"])
+  #expect(tokens(source, TOMLSyntax(), .literal) == ["true"])
   #expect(tokens(source, TOMLSyntax(), .string).count == 2)
 }
 
@@ -90,7 +90,8 @@ extension ProjectTests {
     ```
     """
   #expect(
-    tokens(source, MarkdownSyntax(), .keyword) == ["i", "i", "div", "div", "br", "null", "true"])
+    tokens(source, MarkdownSyntax(), .keyword) == ["i", "i", "div", "div", "br"])
+  #expect(tokens(source, MarkdownSyntax(), .literal) == ["null", "true"])
   let html = MarkdownHTML.render(source)
   #expect(html.contains("<h1>Hello</h1>"))
   #expect(html.contains("<strong>Bold</strong> <i>Hi</i> <code>&lt;u&gt;</code>"))

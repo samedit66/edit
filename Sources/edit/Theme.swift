@@ -29,7 +29,8 @@ enum Theme: String, CaseIterable {
   var prominent: Color { color(0xE5F1FC, 0xF1E8FA, 0xF6F6F7) }
   var keyword: Color { color(0xB5CCF2, 0xE3B4D3, 0xF2F2F4) }
   var atom: Color { color(0x89D8CC, 0xB9B6F4, 0x65E68A) }
-  var stringLiteral: Color { color(0xB7DCA9, 0xEAC7A2, 0xDADADF) }
+  var number: Color { color(0xB7DCA9, 0xEAC7A2, 0xDADADF) }
+  var stringLiteral: Color { self == .monochromator ? atom : number }
   var error: Color { color(0xFF9289, 0xFF929D, 0xFF898E) }
   var warning: Color { color(0xE9C182, 0xECCA84, 0xE6C17C) }
 }

@@ -133,6 +133,10 @@ struct EditWindow: View {
     context.text = theme.text
     context.muted = theme.muted
     context.warning = theme.warning
+    if theme == .monochromator {
+      context.valueColor = theme.atom
+      context.numberColor = theme.number
+    }
     context.stringLiteral = theme.stringLiteral
     context.highlight = { [registry = model.registry] language, code in
       guard let syntax = registry.embeddedSyntax[language] else { return [] }

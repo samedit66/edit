@@ -49,7 +49,9 @@ extension MarkdownBrowser {
       .code-block button { position: absolute; top: .6em; right: .6em; color: inherit; cursor: pointer;
         border: 1px solid var(--border); background: \(rgb(plugin.background)); padding: .3em .6em; border-radius: 5px }
       .keyword,.strong { font-weight: bold } .emphasis { font-style: italic }
-      .string { color: \(rgb(plugin.stringLiteral)) } .number { color: \(rgb(plugin.warning)) }
+      .function { color: var(--accent); font-style: italic }
+      .value { color: \(rgb(plugin.valueColor ?? plugin.accent)) }
+      .string { color: \(rgb(plugin.stringLiteral)) } .number { color: \(rgb(plugin.numberColor ?? plugin.warning)) }
       .addition { color: #56d364 } .deletion { color: #ff8181 }
       .comment,.footnotes { color: var(--muted) }
       .footnotes { border-top: 1px solid var(--border); padding-top: 1em; font-size: .9em }

@@ -35,9 +35,9 @@ public struct TOMLSyntax: SyntaxProvider {
       } else if has("table") {
         kind = .heading
       } else if has("key") {
-        kind = .identifier
+        kind = .key
       } else if has("literal") {
-        kind = .keyword
+        kind = .literal
       } else if has("value") {
         kind = .number
       } else {

@@ -7,9 +7,13 @@ extension Theme {
     case "class", "type", "interface", "struct", "enum", "typeParameter", "namespace",
       "method", "function", "macro":
       return prominent
-    case "parameter", "property", "event": return text
+    case "parameter", "event": return text
+    case "string", "constant": return self == .monochromator ? atom : nil
+    case "variable", "property":
+      // A generic server token must not mask a dictionary key or lexical constant.
+      if self == .monochromator { return token.readonly ? atom : nil }
+      return token.type == "variable" && token.readonly ? atom : text
     case "enumMember": return atom
-    case "variable": return token.readonly ? atom : text
     case "decorator": return keyword
     default: return nil
     }
