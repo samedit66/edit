@@ -88,6 +88,12 @@ In a project, use the pencil button or the context menu on a folder or tree head
 
 The original file of a Git or `--wait` session is protected against renaming and deletion.
 
+### Makefiles and justfiles
+
+Open `GNUmakefile`, `makefile`, or `Makefile` to highlight targets, directives and variables. Tab defaults to a literal tab for Make recipes. Check the indentation settings if existing indentation, language preferences or EditorConfig select spaces.
+
+Open `justfile`, `Justfile`, or `.justfile` to highlight recipes, attributes and `{{…}}` expressions. Run commands in your terminal. In Markdown, use `make` or `makefile` and `just` or `justfile` as code block labels.
+
 ### Saving and conflicts
 
 Press **⌘S** to save immediately. By default, edit saves one second after the last change and immediately on focus loss, file switch, or close. External updates reload while preserving the cursor. If changes conflict, writing pauses. Choose **Review** to compare the disk version and save your work separately.

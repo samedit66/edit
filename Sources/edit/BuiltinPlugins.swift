@@ -49,7 +49,7 @@ extension ExtensionRegistry {
       syntaxes: [
         TokenSyntax.rust, TokenSyntax.swift, TokenSyntax.eiffel, XMLSyntax(), TokenSyntax.yaml,
         TokenSyntax.javascript, TokenSyntax.typescript, TokenSyntax.css, TokenSyntax.sql,
-        TokenSyntax.diff, TokenSyntax.editorConfig,
+        TokenSyntax.diff, TokenSyntax.editorConfig, TokenSyntax.makefile, TokenSyntax.justfile,
         JSONSyntax(), TOMLSyntax(), HTMLSyntax(),
         GitMessageSyntax(), GitRebaseSyntax(), MarkdownSyntax(), PythonSyntax(), ElixirSyntax(),
         ShellSyntax(), ShellSessionSyntax(),

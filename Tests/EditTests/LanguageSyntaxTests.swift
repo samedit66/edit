@@ -108,3 +108,68 @@ struct LanguageSyntaxTests {
     #expect(tokens("diff", patch, .addition) == ["+new"])
   }
 }
+
+extension LanguageSyntaxTests {
+  @Test func buildFiles() throws {
+    for (id, names, label) in [
+      ("makefile", ["GNUmakefile", "makefile", "Makefile"], "make"),
+      ("justfile", ["justfile", "Justfile", ".justfile"], "just"),
+    ] {
+      for name in names {
+        let format = try #require(registry.resolve(URL(fileURLWithPath: "/project/" + name)))
+        #expect(format.editable)
+        #expect(format.manifest.id == id)
+        #expect(format.syntax?.id == id + ".syntax")
+        #expect(registry.embeddedSyntax[label]?.id == format.syntax?.id)
+      }
+      #expect(registry.resolve(URL(fileURLWithPath: "/sample." + id)) == nil)
+    }
+  }
+
+  @Test func makefileTokens() {
+    let source =
+      "# 🌊\r\nCC := clang\r\ninclude flags.mk\r\n.PHONY: clean\r\n%.o: %.c\r\n\t@$(CC) -o $@ $<"
+    #expect(tokens("make", source, .function) == [".PHONY", "%.o"])
+    #expect(tokens("makefile", source, .constant) == ["CC"])
+    #expect(tokens("make", source, .keyword) == ["include"])
+    #expect(tokens("make", source, .identifier) == ["$(CC)", "$@", "$<"])
+    #expect(tokens("make", source, .comment) == ["# 🌊"])
+  }
+
+  @Test func justfileTokens() {
+    let source = """
+      set dotenv-load
+      flags := '# literal'
+      alias t := test
+      [private]
+      @test: build
+          echo {{flags}} # 🌊
+      release version:
+          sh release.sh {{quote(version)}}
+      """
+    #expect(tokens("just", source, .function) == ["@test", "release"])
+    #expect(tokens("justfile", source, .constant) == ["flags", "t"])
+    #expect(tokens("just", source, .keyword) == ["set", "alias"])
+    #expect(tokens("just", source, .comment) == ["# 🌊"])
+    #expect(tokens("just", source, .identifier) == ["{{flags}}", "{{quote(version)}}"])
+  }
+}
+
+extension ProjectTests {
+  @MainActor @Test func makefileRecipeIndentation() throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let file = root.appendingPathComponent("Makefile")
+    try Data("test:\n".utf8).write(to: file)
+    let prefs = try #require(UserDefaults(suiteName: root.lastPathComponent))
+    let model = Workspace(root: root, preferences: prefs)
+    model.open(file)
+    model.editor.setSelectedRange(NSRange(location: 6, length: 0))
+    model.editor.insertTab(nil)
+    #expect(model.editor.string == "test:\n\t")
+    model.setIndentation(spaces: true)
+    #expect(model.indentation.spaces)
+  }
+}

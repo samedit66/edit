@@ -1,0 +1,9 @@
+{
+  "apiVersion": 1,
+  "id": "makefile",
+  "name": "Makefile",
+  "files": { "names": ["GNUmakefile", "makefile", "Makefile"] },
+  "editor": "core.text",
+  "syntax": "makefile.syntax",
+  "embeddedSyntax": { "make": "makefile.syntax" }
+}

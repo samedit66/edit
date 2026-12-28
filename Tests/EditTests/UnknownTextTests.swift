@@ -42,7 +42,7 @@ extension ProjectTests {
   @Test @MainActor func fallbackChoices() throws {
     defer { cleanup() }
     _ = NSApplication.shared
-    let url = root.appendingPathComponent("Makefile")
+    let url = root.appendingPathComponent("UnknownFormat")
     let model = Workspace(root: root)
     model.open(file)
     for data in [Data([0xff]), Data([65, 0, 66]), Data([1]), Data([127]), Data([194, 128])] {

@@ -130,10 +130,11 @@ struct FormatterRegistry {
   var options: FormattingOptions {
     get {
       let size = preferences.integer(forKey: key + ".size")
+      let tabs = preferences.object(forKey: key + ".tabs") as? Bool ?? (language == "makefile")
       let small = ["elixir", "html", "json", "javascript", "typescript", "css"].contains(language)
       return FormattingOptions(
         tabSize: (1...8).contains(size) ? size : small ? 2 : 4,
-        insertSpaces: !preferences.bool(forKey: key + ".tabs"))
+        insertSpaces: !tabs)
     }
     nonmutating set {
       preferences.set(newValue.tabSize, forKey: key + ".size")

@@ -1,0 +1,9 @@
+{
+  "apiVersion": 1,
+  "id": "justfile",
+  "name": "Justfile",
+  "files": { "names": ["justfile", "Justfile", ".justfile"] },
+  "editor": "core.text",
+  "syntax": "justfile.syntax",
+  "embeddedSyntax": { "just": "justfile.syntax" }
+}

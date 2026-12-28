@@ -220,7 +220,7 @@ Only allow tools to run in projects you trust.
 | Rust | rust-analyzer | rustfmt |
 | Eiffel | Gobo gelsp | Server formatting when available, or a custom command |
 
-Built-in highlighting also covers Shell, SQL, HTML, CSS, SCSS, Sass, Less, JSON, TOML, YAML, XML,
+Built-in highlighting also covers Makefile, Justfile, Shell, SQL, HTML, CSS, SCSS, Sass, Less, JSON, TOML, YAML, XML,
 SVG, Markdown, EditorConfig, Git messages and rebase plans, and diff and patch files.
 
 You can [connect another language server](docs/README.md#language-servers) or [add a CLI formatter](docs/README.md#custom-formatters).
