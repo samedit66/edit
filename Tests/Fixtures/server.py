@@ -27,6 +27,8 @@ while line := stream.readline():
     with open("events", "a") as log:
         print(os.getpid(), mode, method, json.dumps(params), file=log)
     if method == "initialize":
+        if mode == "settings":
+            send(id=42, method="workspace/configuration", params=dict(items=[dict(section="file"),dict(section="unknown"),dict(section="file",scopeUri="file:///outside")]))
         if mode == "hang":
             time.sleep(30)
         if mode == "crash":

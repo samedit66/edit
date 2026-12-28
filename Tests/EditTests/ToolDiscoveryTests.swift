@@ -56,3 +56,21 @@ extension ProjectTests {
     #expect(ToolRoot.find(file, workspace: root, language: "python").package.path == root.path)
   }
 }
+extension ProjectTests {
+  @Test @MainActor func pinnedServerOptions() throws {
+    defer { cleanup() }
+    let defaults = UserDefaults(suiteName: root.lastPathComponent)!
+    defer { defaults.removePersistentDomain(forName: root.lastPathComponent) }
+    let model = Workspace(root: root, preferences: defaults)
+    model.open(try fixture("main.py"))
+    model.toolSettings?.pin("python", "/usr/bin/python3")
+    model.updateTools()
+    let options = try #require(model.tools?.options)
+    let json = try #require(JSONSerialization.jsonObject(with: options) as? [String: Any])
+    #expect(json["diagnosticMode"] as? String == "workspace")
+    #expect(
+      (json["configuration"] as? [String: [String: String]])?["environment"]?["python"]
+        == "/usr/bin/python3")
+    #expect(!model.languageService.needsShutdown)
+  }
+}

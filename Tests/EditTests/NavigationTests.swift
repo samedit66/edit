@@ -231,6 +231,7 @@ extension ProjectTests {
       UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
     }
     let model = navigationWorkspace()
+    model.trustProject()
     let module = root.appendingPathComponent("helper.py")
     let entry = root.appendingPathComponent("main.py")
     try Data("def greet(name: str) -> str:\n    return name\n".utf8).write(to: module)

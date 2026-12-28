@@ -349,7 +349,9 @@ final class LanguageService {
     let tools = editor.workspace?.tools
     if let old = sessions[doc.language],
       old.provider != provider || old.context?.root != tools?.root
-        || old.context?.environment != tools?.environment
+        || old.context?.environment != tools?.environment || old.context?.options != tools?.options
+        || old.context?.configuration != tools?.configuration
+        || old.context?.blocked != tools?.blocked
         || old.context?.command(provider.executable) != tools?.command(provider.executable)
     {
       sessions.removeValue(forKey: doc.language)
@@ -365,6 +367,15 @@ final class LanguageService {
     sessions[doc.language] = session
     current = session
     session.context = tools
+    let builtin = ToolProfile.builtin(doc.language).server
+    let configured =
+      builtin?.id == provider.id
+      || (builtin?.executable == (provider.executable as NSString).lastPathComponent
+        && builtin?.arguments == provider.arguments)
+    if configured, let message = tools?.blocked {
+      session.state = message
+      return
+    }
     guard
       let file = LanguageServerRegistry.executable(
         tools?.command(provider.executable) ?? provider.executable)
@@ -379,7 +390,10 @@ final class LanguageService {
       do {
         let version = try await client.start(
           executable: file, arguments: provider.arguments, root: tools?.root ?? doc.root,
-          environment: tools?.environment ?? Executable.environment(), permit: permit)
+          environment: tools?.environment ?? Executable.environment(), permit: permit,
+          options: configured ? tools?.options : nil,
+          configuration: configured && tools?.configuration.isEmpty == false
+            ? tools?.configuration : nil)
         let support = await client.support
         guard self?.sessions[doc.language] === session else { return }
         session.support = support
@@ -495,6 +509,9 @@ final class LanguageService {
           }
         case .diagnostics(let report):
           self.receive([report], from: session, sequence: self.problems.next())
+        case .message(let text):
+          session.state = text
+          self.refresh()
         case .failed(let reason):
           self.failed(session, reason)
           await client.stop(graceful: false)

@@ -77,7 +77,8 @@ extension Workspace {
       }.value
     case .cli(let tool):
       result = try await request.run(
-        tool, permit: permit, environment: tools?.environment ?? Executable.environment())
+        tool, permit: permit, environment: tools?.environment ?? Executable.environment(),
+        cwd: formatters?.custom.contains(tool) == true ? root : tools?.root)
     }
     let plan = await Task.detached { TextEditPlan.replacement(from: request.source, to: result) }
       .value

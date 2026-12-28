@@ -10,10 +10,13 @@ public actor LSPClient {
     case refresh(Refresh)
     case diagnostics(DiagnosticReport)
     case failed(String)
+    case message(String)
   }
   public nonisolated let events: AsyncStream<Event>
   private let sink: AsyncStream<Event>.Continuation
   var diagnosticProgress = [String: @Sendable ([DiagnosticReport]) -> Void]()
+  private var configuration: [String: String]?
+  private var scope: URL?
   private var transport: LSPTransport?
   private var nextID = 0
   private var pending: [Int: CheckedContinuation<Data, Error>] = [:]
@@ -36,12 +39,15 @@ public actor LSPClient {
 
   public func start(
     executable: URL, arguments: [String], root: URL, environment: [String: String]? = nil,
-    permit: ProcessPermit? = nil, timeout: Duration = .seconds(10)
+    permit: ProcessPermit? = nil, options: Data? = nil, configuration: [String: String]? = nil,
+    timeout: Duration = .seconds(10)
   ) async throws -> String? {
     guard transport == nil, !stopping else { throw LSPError("Client already used") }
     let connection = try LSPTransport(
       executable: executable, arguments: arguments, root: root, environment: environment,
       permit: permit)
+    self.configuration = configuration
+    scope = root
     transport = connection
     reader = Task { [weak self] in
       do {
@@ -55,6 +61,7 @@ public actor LSPClient {
       "capabilities": [
         "general": ["positionEncodings": ["utf-16"]],
         "workspace": [
+          "configuration": configuration != nil,
           "diagnostics": ["refreshSupport": true],
           "semanticTokens": ["refreshSupport": true],
           "inlayHint": ["refreshSupport": true],
@@ -120,9 +127,8 @@ public actor LSPClient {
         ],
       ],
     ]
-    // ty otherwise holds workspace/diagnostic open in openFilesOnly mode.
-    if executable.lastPathComponent == "ty" && arguments.contains("server") {
-      params["initializationOptions"] = ["diagnosticMode": "workspace"]
+    if let options {
+      params["initializationOptions"] = try JSONSerialization.jsonObject(with: options)
     }
     do {
       let result = try await request("initialize", params, timeout)
@@ -261,6 +267,25 @@ public actor LSPClient {
     else { throw LSPError("Invalid JSON-RPC response") }
     if let method = packet["method"] as? String {
       if let id = packet["id"] {
+        if method == "workspace/configuration", let configuration,
+          let params = packet["params"] as? [String: Any],
+          let items = params["items"] as? [[String: Any]]
+        {
+          let values: [Any] = items.map { item -> Any in
+            if let uri = item["scopeUri"] as? String {
+              guard let url = URL(string: uri), url.isFileURL, let scope,
+                url.standardizedFileURL.pathComponents.starts(
+                  with: scope.standardizedFileURL.pathComponents)
+              else { return NSNull() }
+            }
+            guard let key = item["section"] as? String, let value = configuration[key] else {
+              return NSNull()
+            }
+            return value
+          }
+          write(["jsonrpc": "2.0", "id": id, "result": values])
+          return
+        }
         if let kind = Refresh(rawValue: method) {
           write(["jsonrpc": "2.0", "id": id, "result": NSNull()])
           sink.yield(.refresh(kind))
@@ -269,6 +294,10 @@ public actor LSPClient {
         write([
           "jsonrpc": "2.0", "id": id, "error": ["code": -32601, "message": "Method not found"],
         ])
+      } else if method == "window/showMessage", let params = packet["params"] as? [String: Any],
+        let message = params["message"] as? String, (params["type"] as? Int ?? 4) <= 2
+      {
+        sink.yield(.message(String(message.prefix(512))))
       } else if method == "$/progress", let params = packet["params"] as? [String: Any],
         let token = params["token"] as? String, let handler = diagnosticProgress[token],
         let value = params["value"] as? [String: Any]

@@ -196,3 +196,16 @@ func diagnosticIncludingLineEnding(_ newline: String) {
   #expect(logText.contains("shutdown"))
   #expect(logText.contains(" exit "))
 }
+@Test func workspaceConfiguration() async throws {
+  let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+  defer { try? FileManager.default.removeItem(at: root) }
+  let client = LSPClient()
+  _ = try await client.start(
+    executable: URL(fileURLWithPath: "/usr/bin/python3"), arguments: [script, "settings"],
+    root: root, options: Data(#"{"sample":true}"#.utf8), configuration: ["file": "test.ecf"])
+  await client.stop()
+  let log = try String(contentsOf: root.appendingPathComponent("events"), encoding: .utf8)
+  #expect(log.contains(#""sample": true"#))
+  #expect(log.contains(#"["test.ecf", null, null]"#))
+}
