@@ -8,7 +8,7 @@ struct Target {
 
   var isNew = false
 
-  init(_ argument: String, allowNew: Bool = false) throws {
+  init(_ argument: String, allowNew: Bool = false, useGitRoot: Bool = true) throws {
     let fs = FileManager.default
     var path = (argument as NSString).expandingTildeInPath
     if !fs.fileExists(atPath: path),
@@ -35,6 +35,10 @@ struct Target {
       }
     }
     file = url
+    guard useGitRoot else {
+      root = parent
+      return
+    }
     var folder = parent
     while folder.path != "/" && !fs.fileExists(atPath: folder.appendingPathComponent(".git").path) {
       folder = folder.deletingLastPathComponent()

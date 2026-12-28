@@ -153,7 +153,7 @@ struct EditWindow: View {
   var body: some View {
     VStack(spacing: 0) {
       HStack(spacing: 0) {
-        if left && model.sidebar {
+        if model.hasProject && left && model.sidebar {
           tree
         }
         GeometryReader { area in
@@ -172,6 +172,8 @@ struct EditWindow: View {
                   .id(model.activeURL)
               } else if model.document != nil {
                 Editor(editor: model.editor, wrapLines: wrapLines, whitespace: whitespace)
+              } else if !model.hasProject {
+                welcome
               } else {
                 VStack(spacing: 18) {
                   Image(systemName: "folder").font(.system(size: 44, weight: .light))
@@ -196,7 +198,7 @@ struct EditWindow: View {
             }
           }
         }
-        if !left && model.sidebar {
+        if model.hasProject && !left && model.sidebar {
           tree
         }
       }
@@ -215,6 +217,12 @@ struct EditWindow: View {
     .preferredColorScheme(.dark)
     .onChange(of: theme, initial: true) { model.editor.apply(theme) }
     .onReceive(tick) { _ in model.checkDisk() }
+    .onChange(of: model.hasProject) { if model.hasProject { toolbar.showProject() } }
+    .onChange(of: treeFocus) {
+      model.focusedFolder = treeFocus.flatMap { url in
+        model.entries.first(where: { $0.url == url && $0.folder })?.url
+      }
+    }
     .onChange(of: left) { toolbar.updateSidebar() }
     .onChange(of: model.sidebar) { toolbar.updateSidebar() }
     .overlay(alignment: .top) { SearchResults(search: model.search, theme: theme).padding(.top, 4) }
@@ -224,6 +232,40 @@ struct EditWindow: View {
       }
     }
   }
+  private var welcome: some View {
+    VStack(spacing: 22) {
+      Image(systemName: "square.and.pencil").font(.system(size: 44, weight: .light))
+        .foregroundStyle(theme.accent)
+      Text("Just edit what you want.").font(.system(size: 34, weight: .semibold))
+        .foregroundStyle(theme.prominent)
+      HStack(spacing: 12) {
+        Button(action: model.create) {
+          HStack(spacing: 14) {
+            Label("New File", systemImage: "doc.badge.plus")
+            Text("⌘N").opacity(0.75)
+          }.foregroundStyle(theme.background)
+            .padding(.horizontal, 16).frame(height: 36)
+            .background(theme.accent, in: RoundedRectangle(cornerRadius: 9))
+        }
+        Button(action: model.chooseProject) {
+          HStack(spacing: 14) {
+            Label("Open File…", systemImage: "folder")
+            Text("⌘O").foregroundStyle(theme.muted)
+          }.padding(.horizontal, 16).frame(height: 36)
+            .background(theme.result, in: RoundedRectangle(cornerRadius: 9))
+        }
+      }.fontWeight(.medium)
+    }
+  }
+
+  @FocusState private var treeFocus: URL?
+  @State private var renaming: URL?
+
+  @ViewBuilder private func folderMenu(_ folder: URL) -> some View {
+    Button("New File…", systemImage: "doc.badge.plus") { model.create(in: folder) }
+    Button("New Folder…", systemImage: "folder.badge.plus") { model.createFolder(in: folder) }
+  }
+
   var visible: [Entry] {
     model.entries.filter { entry in
       var path = entry.url.deletingLastPathComponent()
@@ -245,6 +287,7 @@ struct EditWindow: View {
         ).help("Refresh Files")
 
       }.padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 5)
+        .contentShape(Rectangle()).contextMenu { folderMenu(model.root) }
       ScrollViewReader { proxy in
         GeometryReader { viewport in
           ScrollView {
@@ -276,58 +319,95 @@ struct EditWindow: View {
     LazyVStack(spacing: 1) {
       ForEach(visible) { entry in
         let active = entry.url == model.activeURL
-        Button {
-          if entry.folder {
-            if !model.expanded.insert(entry.url).inserted { model.expanded.remove(entry.url) }
-          } else {
-            model.open(entry.url)
-          }
-        } label: {
-          HStack(spacing: 7) {
-            Image(
-              systemName: model.expanded.contains(entry.url)
-                ? "chevron.down" : "chevron.right"
-            ).font(.caption).frame(width: 10).opacity(entry.folder ? 1 : 0)
-            if entry.folder {
-              Image(systemName: "folder.fill").foregroundStyle(theme.accent)
-            } else {
-              FileIcon(name: entry.name)
+        if renaming == entry.url {
+          FileNameField(url: entry.url) { name in
+            renaming = nil
+            guard let name else { return }
+            do { try model.renameFile(entry.url, to: name) } catch { model.show(error) }
+          }.padding(.leading, CGFloat(min(entry.depth, 7)) * 13 + 27).frame(height: 30)
+        } else {
+          treeButton(entry, active: active)
+            .focusable()
+            .focused($treeFocus, equals: entry.url)
+            .onKeyPress(.return) {
+              guard !entry.folder, model.canManage(entry.url) else { return .ignored }
+              renaming = entry.url
+              return .handled
             }
-            Text(entry.name).fontWeight(active ? .semibold : .regular).lineLimit(1)
-              .truncationMode(.middle)
-            let count = model.languageService.problems.count(entry.url)
-            if count.errors + count.warnings > 0 {
-              Spacer(minLength: 0)
-              HStack(spacing: 6) {
-                if count.errors > 0 {
-                  Label(String(count.errors), systemImage: "xmark.circle")
-                    .foregroundStyle(theme.error)
-                }
-                if count.warnings > 0 {
-                  Label(String(count.warnings), systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(theme.warning)
-                }
-              }.font(.system(size: 12, weight: .medium)).monospacedDigit()
-                .fixedSize().padding(.trailing, 8)
+            .onKeyPress(keys: [.delete, .deleteForward], phases: .down) { press in
+              guard press.modifiers == .command, !entry.folder, model.canManage(entry.url) else {
+                return .ignored
+              }
+              model.confirmTrash(entry.url)
+              return .handled
             }
-          }.padding(.leading, CGFloat(min(entry.depth, 7)) * 13 + 10).frame(
-            maxWidth: .infinity, minHeight: 30, alignment: .leading
-          )
-          .foregroundStyle(active ? theme.prominent : theme.text).background {
-            if active {
-              RoundedRectangle(cornerRadius: 8).fill(theme.result)
-                .overlay(alignment: .leading) {
-                  Capsule().fill(theme.accent).frame(width: 3, height: 16).padding(.leading, 3)
-                }
-            }
-          }.contentShape(Rectangle())
-        }.help(
-          entry.folder
-            ? (model.expanded.contains(entry.url) ? "Collapse " : "Expand ") + entry.path
-            : entry.path
-        ).id(entry.id)
+            .contextMenu {
+              if entry.folder {
+                folderMenu(entry.url)
+              } else {
+                Button("Rename", systemImage: "pencil") { renaming = entry.url }
+                  .disabled(!model.canManage(entry.url))
+                Button("Move to Trash", systemImage: "trash", role: .destructive) {
+                  model.confirmTrash(entry.url)
+                }.disabled(!model.canManage(entry.url))
+              }
+            }.id(entry.id)
+        }
       }
     }.padding(7)
+  }
+  private func treeButton(_ entry: Entry, active: Bool) -> some View {
+    Button {
+      treeFocus = entry.url
+      if entry.folder {
+        if !model.expanded.insert(entry.url).inserted { model.expanded.remove(entry.url) }
+      } else {
+        model.open(entry.url, focus: false)
+      }
+    } label: {
+      HStack(spacing: 7) {
+        Image(
+          systemName: model.expanded.contains(entry.url)
+            ? "chevron.down" : "chevron.right"
+        ).font(.caption).frame(width: 10).opacity(entry.folder ? 1 : 0)
+        if entry.folder {
+          Image(systemName: "folder.fill").foregroundStyle(theme.accent)
+        } else {
+          FileIcon(name: entry.name)
+        }
+        Text(entry.name).fontWeight(active ? .semibold : .regular).lineLimit(1)
+          .truncationMode(.middle)
+        let count = model.languageService.problems.count(entry.url)
+        if count.errors + count.warnings > 0 {
+          Spacer(minLength: 0)
+          HStack(spacing: 6) {
+            if count.errors > 0 {
+              Label(String(count.errors), systemImage: "xmark.circle")
+                .foregroundStyle(theme.error)
+            }
+            if count.warnings > 0 {
+              Label(String(count.warnings), systemImage: "exclamationmark.triangle")
+                .foregroundStyle(theme.warning)
+            }
+          }.font(.system(size: 12, weight: .medium)).monospacedDigit()
+            .fixedSize().padding(.trailing, 8)
+        }
+      }.padding(.leading, CGFloat(min(entry.depth, 7)) * 13 + 10).frame(
+        maxWidth: .infinity, minHeight: 30, alignment: .leading
+      )
+      .foregroundStyle(active ? theme.prominent : theme.text).background {
+        if active {
+          RoundedRectangle(cornerRadius: 8).fill(theme.result)
+            .overlay(alignment: .leading) {
+              Capsule().fill(theme.accent).frame(width: 3, height: 16).padding(.leading, 3)
+            }
+        }
+      }.contentShape(Rectangle())
+    }.help(
+      entry.folder
+        ? (model.expanded.contains(entry.url) ? "Collapse " : "Expand ") + entry.path
+        : entry.path
+    )
   }
   private func sessionBar(_ configuration: FormatManifest.Session) -> some View {
     HStack(spacing: 10) {
@@ -363,30 +443,38 @@ struct EditWindow: View {
 
   var footer: some View {
     HStack(spacing: 12) {
-      if let url = model.activeURL {
-        FileIcon(name: url.lastPathComponent)
-      } else {
-        Image(systemName: "folder").foregroundStyle(.secondary)
-      }
-      Button {
-        model.showRecentFiles()
-      } label: {
-        HStack(spacing: 4) {
-          Text(model.path).lineLimit(1).truncationMode(.middle)
-          if model.recentFiles.contains(where: { $0 != model.activeURL }) {
-            Image(systemName: "chevron.down").font(.caption)
-          }
+      if model.isDraft {
+        Text("Untitled")
+        Button(action: model.closeFile) { Image(systemName: "xmark") }.help("Close File")
+        Button(action: model.saveExplicitly) {
+          Label("Temporary copy", systemImage: "doc.badge.clock")
+        }.foregroundStyle(theme.accent).help("Save As… (⌘S)")
+      } else if model.hasProject {
+        if let url = model.activeURL {
+          FileIcon(name: url.lastPathComponent)
+        } else {
+          Image(systemName: "folder").foregroundStyle(.secondary)
         }
-      }.help("Recent Files (⌃Tab)")
-      Button {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString((model.activeURL ?? model.root).path, forType: .string)
-      } label: {
-        Image(systemName: "doc.on.doc")
-      }.help("Copy Absolute Path")
-      if model.activeURL != nil && !model.atLaunchFile {
-        Button(action: model.closeFile) { Image(systemName: "xmark") }
-          .accessibilityLabel("Close File").help("Close File")
+        Button {
+          model.showRecentFiles()
+        } label: {
+          HStack(spacing: 4) {
+            Text(model.path).lineLimit(1).truncationMode(.middle)
+            if model.recentFiles.contains(where: { $0 != model.activeURL }) {
+              Image(systemName: "chevron.down").font(.caption)
+            }
+          }
+        }.help("Recent Files (⌃Tab)")
+        Button {
+          NSPasteboard.general.clearContents()
+          NSPasteboard.general.setString((model.activeURL ?? model.root).path, forType: .string)
+        } label: {
+          Image(systemName: "doc.on.doc")
+        }.help("Copy Absolute Path")
+        if model.activeURL != nil && !model.atLaunchFile {
+          Button(action: model.closeFile) { Image(systemName: "xmark") }
+            .accessibilityLabel("Close File").help("Close File")
+        }
       }
       Spacer()
       if model.canPreview {

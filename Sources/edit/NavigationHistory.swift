@@ -28,6 +28,11 @@ struct NavigationHistory {
     if self[keyPath: path].count > 100 { self[keyPath: path].removeFirst() }
   }
 
+  mutating func remove(_ url: URL) {
+    back.removeAll { $0.url == url }
+    forward.removeAll { $0.url == url }
+  }
+
   func next(_ direction: Direction) -> NavigationLocation? {
     direction == .back ? back.last : forward.last
   }

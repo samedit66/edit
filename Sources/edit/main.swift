@@ -9,7 +9,8 @@ final class Delegate: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSW
   init(target: Target? = nil, registry: ExtensionRegistry = .installed(), wait: Bool = false) {
     self.target = target
     model = Workspace(
-      root: URL(fileURLWithPath: FileManager.default.currentDirectoryPath), registry: registry)
+      root: FileManager.default.homeDirectoryForCurrentUser, registry: registry,
+      hasProject: target != nil)
     super.init()
     if wait {
       model.waitedFile = target?.file
@@ -37,7 +38,8 @@ final class Delegate: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSW
       withTitle: "Quit Edit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     let file = menu("File")
     for (name, key, action) in [
-      ("New File…", "n", #selector(newFile)), ("Open…", "o", #selector(openProject)),
+      ("New File", "n", #selector(newFile)), ("New Folder…", "N", #selector(newFolder)),
+      ("Open…", "o", #selector(openProject)),
       ("Save", "s", #selector(save)), ("Close", "w", #selector(close)),
     ] {
       file.addItem(withTitle: name, action: action, keyEquivalent: key).target = self
@@ -134,8 +136,6 @@ final class Delegate: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSW
             withTitle: "Cancel Wait", action: #selector(cancelWait), keyEquivalent: "."
           ).target = self
         }
-      } else {
-        model.chooseProject()
       }
     } catch {
       fail(error)
@@ -143,6 +143,11 @@ final class Delegate: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSW
   }
   func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
     if menuItem.action == #selector(settings) || menuItem.action == #selector(close) { return true }
+    if !model.hasProject, let action = menuItem.action,
+      [#selector(newFolder), #selector(toggle), #selector(find)].contains(action)
+    {
+      return false
+    }
     return window.isKeyWindow && (menuItem.action != #selector(save) || model.canSave)
   }
   @objc func cancelWait() {
@@ -164,6 +169,7 @@ final class Delegate: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSW
     projectToolbar.find()
   }
   @objc func toggle() { model.sidebar.toggle() }
+  @objc func newFolder() { model.createFolder(in: model.creationFolder) }
   @objc func newFile() { model.create() }
   @objc func openProject() { model.chooseProject() }
   @objc func settings() { projectToolbar.settings.show() }

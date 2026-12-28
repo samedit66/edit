@@ -79,10 +79,19 @@ final class ProjectToolbar: NSObject, NSToolbarDelegate {
     searchField.window?.makeFirstResponder(searchField)
   }
 
+  private weak var window: NSWindow?
   func install(on window: NSWindow) {
+    self.window = window
     window.toolbarStyle = .unified
     window.titlebarSeparatorStyle = .none
-    window.toolbar = toolbar
+    if model.hasProject { window.toolbar = toolbar }
+    window.title = "edit"
+    window.titleVisibility = model.hasProject ? .hidden : .visible
+  }
+
+  func showProject() {
+    window?.toolbar = toolbar
+    window?.titleVisibility = .hidden
   }
 
   private var left: Bool {

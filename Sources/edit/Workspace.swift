@@ -32,6 +32,11 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
   private var messageTask: Task<Void, Never>?
   private var definitionTask: Task<Void, Never>?
   private var choices: [DefinitionTarget] = []
+  @Published private(set) var hasProject: Bool
+  private var draftURL: URL?
+  var isDraft: Bool { draftURL != nil }
+  var focusedFolder: URL?
+  var creationFolder: URL { focusedFolder ?? root }
   @Published var root: URL
   @Published var entries: [Entry] = []
   @Published var expanded: Set<URL> = []
@@ -58,7 +63,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     name + "." + file.url.standardizedFileURL.resolvingSymlinksInPath().path
   }
   private func rememberLocation() {
-    guard canSave, !showingPreview, let file = document else { return }
+    guard !isDraft, canSave, !showingPreview, let file = document else { return }
     let key = preferenceKey("location", for: file)
     if position == Position(), (editor.scrollY ?? 0) <= 0 {
       preferences.removeObject(forKey: key)
@@ -219,7 +224,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
   }
 
   private func bindServer() {
-    languageService.bind(url: document?.url, format: language, root: root)
+    languageService.bind(url: isDraft ? nil : document?.url, format: language, root: root)
   }
   private let preferences: UserDefaults
   @Published private(set) var fontSize: Int
@@ -252,8 +257,9 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
 
   init(
     root: URL, preferences: UserDefaults = Preferences.shared,
-    registry: ExtensionRegistry = .builtins
+    registry: ExtensionRegistry = .builtins, hasProject: Bool = true
   ) {
+    self.hasProject = hasProject
     self.registry = registry
     languageService = LanguageService(
       editor: editor,
@@ -288,6 +294,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
   }
   private var indexed = false
   func refresh() {
+    guard hasProject else { return }
     indexTask?.cancel()
     let job = Task.detached(priority: .userInitiated) { [root] in Entry.list(root) }
     indexTask = job
@@ -335,7 +342,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
         match: hit.snippet == nil ? nil : search.query)
     }
   }
-  func open(_ url: URL, at point: Position? = nil, match: String? = nil) {
+  func open(_ url: URL, at point: Position? = nil, match: String? = nil, focus: Bool = true) {
     editor.cancelNavigation()
     let origin = location
     if let point, document?.url == url, canSave {
@@ -385,7 +392,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     // On first open SwiftUI attaches the text view after loading the document.
     DispatchQueue.main.async { [self] in
       guard activeURL == url, !showingPreview, let window = editor.window else { return }
-      window.makeFirstResponder(editor)
+      if focus { window.makeFirstResponder(editor) }
       let caret = editor.selectedRange()
       editor.restoreScroll()
       guard let match, !match.isEmpty else { return }
@@ -469,7 +476,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     showingPreview = false
     session = next
     recentSelection = nil
-    if let url = activeURL {
+    if !isDraft, let url = activeURL {
       recentFiles.removeAll { $0 == url }
       recentFiles.insert(url, at: 0)
       if recentFiles.count > 30 { recentFiles.removeLast() }
@@ -623,6 +630,10 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     }
   }
   func saveExplicitly() {
+    if isDraft {
+      _ = promptForDraft(closing: false)
+      return
+    }
     refreshEditorConfig()
     needsCleanup = true
     if document?.isNew == true { dirty = true }
@@ -653,6 +664,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
   }
 
   func finish() -> Bool {
+    if isDraft { return promptForDraft(closing: true) }
     guard !dialog else { return false }
     cleanupIfNeeded()
     rememberLocation()
@@ -661,6 +673,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     return resolve()
   }
   @discardableResult func resolve() -> Bool {
+    if isDraft { return promptForDraft(closing: false) }
     guard let file = document, !dialog else { return false }
     dialog = true
     defer { dialog = false }
@@ -708,9 +721,9 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     }
     reveal(url)
   }
-  private func chooseDestination(copyOf file: Document? = nil) -> URL? {
+  private func chooseDestination(copyOf file: Document? = nil, in folder: URL? = nil) -> URL? {
     let panel = NSSavePanel()
-    panel.directoryURL = root
+    panel.directoryURL = folder ?? root
     panel.isExtensionHidden = false
     if let file, file.format == nil {
       panel.nameFieldStringValue = file.url.lastPathComponent + ".copy"
@@ -765,8 +778,15 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     try editor.encode(source).write(to: url, options: .withoutOverwriting)
     return try Document(url, format: format)
   }
-  func create() {
-    guard finish(), let url = chooseDestination() else { return }
+  func create() { create(in: focusedFolder) }
+
+  func create(in folder: URL?) {
+    guard finish() else { return }
+    if !hasProject {
+      do { try newDraft() } catch { show(error) }
+      return
+    }
+    guard let url = chooseDestination(in: folder) else { return }
     do {
       let file = try writeNewFile("", to: url)
       includeNewFile(url)
@@ -779,9 +799,11 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     let panel = NSOpenPanel()
     panel.canChooseDirectories = true
     guard panel.runModal() == .OK, let url = panel.url else { return }
-    do { try start(Target(url.path)) } catch { show(error) }
+    do { try start(Target(url.path, useGitRoot: false)) } catch { show(error) }
   }
   private func changeRoot(_ folder: URL) {
+    hasProject = true
+    focusedFolder = nil
     if root != folder {
       search.reset()
       selectedProblem = nil
@@ -854,6 +876,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
 
   func start(_ target: Target) throws {
     guard finish() else { return }
+    sidebar = true
     let next: DocumentSession?
     do {
       if target.isNew, let url = target.file {
@@ -1154,5 +1177,168 @@ extension Workspace {
     add("Go to Symbol in File", #selector(showDocumentSymbols), "o", [.command, .shift])
     add("Go to Symbol in Project", #selector(showWorkspaceSymbols), "t", .command)
     add("Show Hover", #selector(showHover), "k", [.command, .option])
+  }
+}
+
+extension Workspace {
+  func newDraft() throws {
+    guard !hasProject, activeURL == nil else { return }
+    let manager = FileManager.default
+    let folder = manager.temporaryDirectory.appendingPathComponent(
+      "edit-\(UUID())", isDirectory: true)
+    try manager.createDirectory(
+      at: folder, withIntermediateDirectories: false,
+      attributes: [.posixPermissions: 0o700])
+    let url = folder.appendingPathComponent("Untitled.txt")
+    do {
+      let file = try writeNewFile("", to: url)
+      draftURL = file.url
+      load(.text(file), at: Position())
+      focusEditor()
+    } catch {
+      removeTemporaryCopy(url)
+      throw error
+    }
+  }
+
+  private func promptForDraft(closing: Bool) -> Bool {
+    guard !dialog else { return false }
+    save()
+    dialog = true
+    defer { dialog = false }
+    if closing {
+      let alert = NSAlert()
+      alert.messageText = "Save “Untitled” before closing?"
+      alert.informativeText =
+        "Choose where to keep your draft. Don’t Save deletes the temporary copy."
+      alert.addButton(withTitle: "Save…")
+      alert.addButton(withTitle: "Cancel")
+      alert.addButton(withTitle: "Don’t Save").hasDestructiveAction = true
+      switch alert.runModal() {
+      case .alertFirstButtonReturn: break
+      case .alertThirdButtonReturn:
+        discardDraft()
+        return true
+      default: return false
+      }
+    }
+    guard let url = chooseDestination() else { return false }
+    do {
+      try saveDraft(to: url)
+      return true
+    } catch {
+      show(error)
+      return false
+    }
+  }
+
+  func discardDraft() {
+    guard let draftURL else { return }
+    load(nil, at: Position())
+    self.draftURL = nil
+    removeTemporaryCopy(draftURL)
+  }
+
+  private func removeTemporaryCopy(_ url: URL) {
+    // Never recursively delete other files placed next to a draft.
+    _ = unlink(url.path)
+    _ = rmdir(url.deletingLastPathComponent().path)
+  }
+
+  func saveDraft(to url: URL) throws {
+    guard let draftURL else { throw CocoaError(.fileNoSuchFile) }
+    let folder = draftURL.deletingLastPathComponent().resolvingSymlinksInPath()
+    guard !url.resolvingSymlinksInPath().pathComponents.starts(with: folder.pathComponents) else {
+      throw CocoaError(.fileWriteInvalidFileName)
+    }
+    let file = try writeNewFile(editor.string, to: url)
+    let caret = position
+    discardDraft()
+    changeRoot(url.deletingLastPathComponent())
+    sidebar = true
+    load(.text(file), at: caret)
+    focusEditor()
+  }
+}
+
+extension Workspace {
+  func canManage(_ url: URL) -> Bool {
+    hasProject && url != waitedFile && url != launchSession?.saved.url && unsupported == nil
+  }
+
+  private func prepareFileChange(_ url: URL) throws -> Bool {
+    guard canManage(url), try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true
+    else { throw CocoaError(.fileWriteNoPermission) }
+    if activeURL == url {
+      guard finish(), activeURL == url else { return false }
+    }
+    return true
+  }
+
+  private func forgetFile(_ url: URL) {
+    recentFiles.removeAll { $0 == url }
+    navigation.remove(url)
+    if projectHistory?.batch.files.contains(where: { $0.url == url }) == true {
+      projectHistory = nil
+    }
+    refresh()
+  }
+
+  func renameFile(_ url: URL, to name: String) throws {
+    guard name != url.lastPathComponent else { return }
+    let destination = try child(named: name, in: url.deletingLastPathComponent())
+    guard try prepareFileChange(url) else { return }
+    try FileManager.default.moveItem(at: url, to: destination)
+    forgetFile(url)
+    if activeURL == url {
+      let caret = position
+      load(nil, at: Position())
+      open(destination, at: caret)
+    }
+  }
+
+  func trashFile(_ url: URL) throws {
+    guard try prepareFileChange(url) else { return }
+    try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+    if activeURL == url { load(nil, at: Position()) }
+    forgetFile(url)
+  }
+
+  func confirmTrash(_ url: URL) {
+    let alert = NSAlert()
+    alert.messageText = "Move “\(url.lastPathComponent)” to the Trash?"
+    alert.informativeText = "You can restore it from the Trash in Finder."
+    alert.addButton(withTitle: "Move to Trash").hasDestructiveAction = true
+    alert.addButton(withTitle: "Cancel")
+    guard alert.runModal() == .alertFirstButtonReturn else { return }
+    do { try trashFile(url) } catch { show(error) }
+  }
+
+  private func child(named name: String, in folder: URL) throws -> URL {
+    guard !name.isEmpty, name != ".", name != "..", !name.contains("/"), !name.contains("\0")
+    else { throw CocoaError(.fileWriteInvalidFileName) }
+    return folder.appendingPathComponent(name)
+  }
+
+  func makeFolder(named name: String, in folder: URL) throws {
+    let url = try child(named: name, in: folder)
+    try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+    reveal(url)
+    sidebar = true
+    refresh()
+  }
+
+  func createFolder(in folder: URL) {
+    let alert = NSAlert()
+    alert.messageText = "New Folder"
+    alert.informativeText = folder.path
+    let field = NSTextField(string: "New Folder")
+    field.frame.size = NSSize(width: 280, height: 24)
+    alert.accessoryView = field
+    alert.window.initialFirstResponder = field
+    alert.addButton(withTitle: "Create")
+    alert.addButton(withTitle: "Cancel")
+    guard alert.runModal() == .alertFirstButtonReturn else { return }
+    do { try makeFolder(named: field.stringValue, in: folder) } catch { show(error) }
   }
 }
