@@ -98,6 +98,23 @@ extension ProjectTests {
     try await waitUntil { !controller.rows.isEmpty }
     await service.shutdown()
   }
+
+  @MainActor @Test func manualWorkspaceDiagnostics() async throws {
+    defer { cleanup() }
+    let model = try await openNavigationFixture("pull")
+    let service = model.languageService
+    #expect(service.backgroundChecks)
+    service.backgroundChecks = false
+    service.save()
+    #expect(!service.checkingProject)
+    try await waitUntil { !model.editor.diagnostics.isEmpty }
+    #expect(!log.contains(" workspace/diagnostic "))
+    service.refreshProject()
+    try await waitUntil { self.log.contains(" workspace/diagnostic ") }
+    service.backgroundChecks = true
+    #expect(service.checkingProject)
+    await service.shutdown()
+  }
 }
 
 extension ProjectTests {

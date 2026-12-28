@@ -582,16 +582,38 @@ final class LanguageService {
       refresh()
     }
   }
+  var backgroundChecks: Bool {
+    get { !registry.preferences.bool(forKey: "manualProjectDiagnostics") }
+    set {
+      registry.preferences.set(!newValue, forKey: "manualProjectDiagnostics")
+      for session in sessions.values {
+        if newValue {
+          requestProject(session)
+        } else {
+          session.projectSequence = problems.next()
+          session.projectTask?.cancel()
+          session.projectTask = nil
+          session.projectError = nil
+        }
+      }
+      refresh()
+    }
+  }
+
   var checkingProject: Bool { sessions.values.contains { $0.projectTask != nil } }
   var projectError: String? { sessions.values.compactMap(\.projectError).first }
   var checksWorkspace: Bool {
-    sessions.values.contains { $0.ready && $0.support.diagnostic?.workspaceDiagnostics == true }
+    backgroundChecks
+      && sessions.values.contains {
+        $0.ready && $0.support.diagnostic?.workspaceDiagnostics == true
+      }
   }
   func refreshProject() {
     refreshDiagnostics()
-    for session in sessions.values { requestProject(session) }
+    for session in sessions.values { requestProject(session, manual: true) }
   }
-  private func requestProject(_ session: Session) {
+  private func requestProject(_ session: Session, manual: Bool = false) {
+    guard manual || backgroundChecks else { return }
     guard session.ready, session.support.diagnostic?.workspaceDiagnostics == true else { return }
     session.projectTask?.cancel()
     session.projectError = nil

@@ -30,7 +30,7 @@ enum SettingsSection: String, CaseIterable {
         "language server add restart semantic highlighting executable arguments suggestions completion signature help trigger manually"
       case .formatting:
         "add formatter default format on save tab size insert spaces ruff black blue"
-      case .diagnostics: "show on hover delay quick fix"
+      case .diagnostics: "show on hover delay quick fix check project in background"
       case .hints: "show inlay hints type parameter"
       }
     let index = rawValue + " " + keywords
@@ -164,6 +164,16 @@ private struct SettingsView: View {
           .help("Allow HTTPS requests to image hosts, including badges, in all Markdown files.")
       }
     case .diagnostics:
+      Section {
+        Toggle(
+          "Check Project in Background",
+          isOn: Binding(
+            get: { service.backgroundChecks }, set: { service.backgroundChecks = $0 }))
+      } footer: {
+        Text(
+          "Request project diagnostics from supported servers. You can always refresh them in Problems."
+        )
+      }
       Toggle("Show on Hover", isOn: $hover)
         .onChange(of: hover) { model.editor.hideDiagnostic() }
       Stepper("Hover Delay · \(delay) ms", value: $delay, in: 100...1500, step: 100).disabled(
