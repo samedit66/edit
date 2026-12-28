@@ -19,7 +19,8 @@ private func knownVersion(_ path: String) -> String? {
 
 extension ToolContext {
   mutating func choosePython(_ candidates: [String], pin: String?) {
-    let config = root.smallText("pyproject.toml") ?? ""
+    let package = pins["root"] == nil ? detected?.package ?? root : root
+    let config = package.smallText("pyproject.toml") ?? ""
     let requirement = config.firstMatch(of: /(?:^|\n)\s*requires-python\s*=\s*["']([^"']+)["']/).map
     { String($0.1) }
     let constraints =
@@ -56,7 +57,7 @@ extension ToolContext {
       }
     }
     let available = candidates.filter {
-      !rejected.contains($0) && $0 != "/usr/bin/python3" && !$0.contains("/shims/")
+      !rejected.contains($0) && $0 != "/usr/bin/python3"
     }
     select("python", from: available + candidates, pin: pin)
     if pin == nil { paths["python"] = available.first }

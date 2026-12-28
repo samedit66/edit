@@ -12,8 +12,7 @@ package let elixirTools = ToolProfile(
       id: "mix", name: "Mix", language: "elixir", executable: "mix",
       arguments: ["format", "--stdin-filename", "{file}", "-"])
   ], automatic: ["mix"],
-  configure: { context in
-    context.versionArguments = ["elixir": ["--version"], "mix": ["--version"]]
+  prepare: { context in
     for parent in context.parents {
       guard let source = parent.smallText("mix.exs") else { continue }
       if let apps = source.firstMatch(of: /apps_path:\s*"([^"]+)"/), !source.contains("apps:"),
@@ -26,11 +25,11 @@ package let elixirTools = ToolProfile(
       }
       break
     }
-    for (name, tool) in [("elixir", "elixir"), ("erl", "erlang")] {
-      let options = context.installed(
-        name, bins: context.installs(tool), request: context.version(tool))
-      context.use(name, candidates: options)
-    }
+  },
+  configure: { context in
+    context.versionArguments = ["elixir": ["--version"], "mix": ["--version"]]
+    context.use("elixir")
+    context.use("erl")
     context.discover("mix", pin: context.pins["mix"])
     if context.paths["erl"] == nil { context.notes.append("Erlang runtime missing") }
   })

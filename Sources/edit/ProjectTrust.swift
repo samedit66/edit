@@ -69,6 +69,7 @@ extension Workspace {
       override: toolSettings?["server"]), tools.blocked == nil,
       !tools.unavailable.contains(provider.executable),
       !Executable.candidates(tools.command(provider.executable)).isEmpty
+        || toolSnapshot?.hasManagerConfig == true
     {
       return true
     }
@@ -80,12 +81,14 @@ extension Workspace {
   }
   func trustProject(remember: Bool = false) {
     trust.grant(root, remember: remember)
-    languageService.restart()
+    tools = nil
+    refreshTools()
     objectWillChange.send()
   }
   @objc func projectRevoked(_ notification: Notification) {
     guard let path = notification.object as? String, path == trust.identity?.path else { return }
     trust.stop()
+    projectEnvironment = nil
     formattingID = nil
     formattingStatus = nil
     languageService.reset()

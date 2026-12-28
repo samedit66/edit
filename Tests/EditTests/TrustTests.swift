@@ -113,6 +113,15 @@ extension ProjectTests {
     for _ in 0..<100 where process.isRunning { try await Task.sleep(for: .milliseconds(20)) }
     #expect(!process.isRunning)
   }
+  @Test func versionWithInheritedPipe() async throws {
+    defer { cleanup() }
+    let context = ToolContext(root: root, environment: [:])
+    // The helper inherits the output pipe and outlives the version command.
+    let version = await ToolProbe.version(
+      "/bin/sh", arguments: ["-c", "/bin/sleep 1 & echo 'release 1'"],
+      context: context, permit: ProcessPermit())
+    #expect(version == "release 1")
+  }
   @Test func checkVersionAndReplacement() async throws {
     defer { cleanup() }
     let tool = try fixture("test-tool", "#!/bin/sh\necho 'release 1'\n")

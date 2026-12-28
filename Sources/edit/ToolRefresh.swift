@@ -1,9 +1,25 @@
 import Foundation
 import PluginAPI
 
-struct ToolSnapshot: Sendable {
-  let files: [String]
-  let stamp: Int
+struct ToolSnapshot: Sendable, Hashable {
+  struct Inputs: Sendable, Hashable {
+    let paths: [String]
+    let stamp: Int
+
+    init(_ paths: [String]) {
+      self.paths = paths
+      stamp = ToolSnapshot.fingerprint(paths)
+    }
+
+    var changed: Bool { ToolSnapshot.fingerprint(paths) != stamp }
+  }
+
+  let hasManagerConfig: Bool
+  private let tools: Inputs
+  private let environment: Inputs?
+
+  var changed: Bool { tools.changed || environment?.changed == true }
+
   static func fingerprint(_ files: [String]) -> Int {
     var hash = Hasher()
     for path in files {
@@ -16,19 +32,28 @@ struct ToolSnapshot: Sendable {
     }
     return hash.finalize()
   }
-  init(_ context: ToolContext, profile: ToolProfile) {
+  init(_ context: ToolContext, profile: ToolProfile, environment: ProjectEnvironment?) {
+    // Keep the pre-launch snapshot. An install can finish while mise is running.
+    self.environment = environment?.inputs
+    hasManagerConfig = context.folders.contains { folder in
+      (ProjectEnvironment.miseFiles + [".tool-versions"]).contains {
+        FileManager.default.fileExists(atPath: folder.path + "/" + $0)
+      }
+    }
     let names =
-      profile.markers + profile.hints + profile.watched + [
-        ".tool-versions", "mise.toml", ".mise.toml",
-      ]
+      profile.markers + profile.hints + profile.watched + ProjectEnvironment.watched
     var paths = Set(context.folders.flatMap { folder in names.map { folder.path + "/" + $0 } })
+    if context.environmentError != nil {
+      // asdf creates this directory on the first install.
+      paths.insert(context.home("ASDF_DATA_DIR", ".asdf") + "/shims")
+    }
+    if let environment { paths.subtract(environment.inputs.paths) }
     for path in context.paths.values {
       paths.insert(path)
       paths.insert(URL(fileURLWithPath: path).resolvingSymlinksInPath().path)
     }
     if !profile.suffixes.isEmpty { paths.insert(context.root.path) }
-    files = paths.sorted()
-    stamp = Self.fingerprint(files)
+    tools = Inputs(paths.sorted())
   }
 }
 
@@ -39,7 +64,7 @@ extension Workspace {
     let expected = trust.identity
     toolTask = Task { [weak self] in
       let (changed, identity) = await Task.detached(priority: .utility) {
-        (ToolSnapshot.fingerprint(snapshot.files) != snapshot.stamp, ProjectIdentity(folder))
+        (snapshot.changed, ProjectIdentity(folder))
       }.value
       guard let self, !Task.isCancelled, self.document?.url == file else { return }
       self.toolTask = nil
@@ -61,6 +86,8 @@ extension Workspace {
       tools = nil
       return
     }
+    let permit = toolPermit
+    let cached = projectEnvironment
     let workspace = root
     let language = settings.language
     let profile = ToolProfile.builtin(language)
@@ -80,7 +107,34 @@ extension Workspace {
         input.pins[key] = settings.path(key)
         input.settings[key] = settings[key]
       }
-      let (context, snapshot) = await Task.detached(priority: .userInitiated) { [input] in
+      input = await Task.detached { [input] in
+        var context = input
+        profile.prepare(&context)
+        return context
+      }.value
+      guard !Task.isCancelled else { return }
+      var resolved: ProjectEnvironment?
+      if let permit {
+        do {
+          let base = try await EnvironmentProcess.shell.value
+          try Task.checkCancellation()
+          input.environment = Executable.environment(base, extra: settings.extra)
+          let result = try await ProjectEnvironment.resolve(input, permit: permit, cached: cached)
+          resolved = result
+          // A shim can select a new runtime without changing its path or PATH.
+          if result.source != .shell { input.environmentStamp = result.inputs.stamp }
+          input.environmentSource = result.source.rawValue
+          input.environment = result.variables
+        } catch {
+          input.environmentSource = "Unavailable"
+          input.environmentError =
+            (error as? EnvironmentFailure)?.message ?? "Could not load project environment"
+        }
+      } else {
+        input.environmentSource = "Restricted"
+      }
+      guard !Task.isCancelled else { return }
+      let (context, snapshot) = await Task.detached(priority: .userInitiated) { [input, resolved] in
         var context = input
         profile.configure(&context)
         if let pin = input.pins["root"], choice == nil {
@@ -89,17 +143,19 @@ extension Workspace {
         for name in names where !name.contains("/") && context.choices[name] == nil {
           context.discover(name, pin: context.pins[name])
         }
+        context.environmentWarning = resolved?.warning(for: context)
         if let name = profile.server?.executable, let path = context.paths[name] {
           context.serverStamp = ToolSnapshot.fingerprint([
             path, URL(fileURLWithPath: path).resolvingSymlinksInPath().path,
           ])
         }
-        return (context, ToolSnapshot(context, profile: profile))
+        return (context, ToolSnapshot(context, profile: profile, environment: resolved))
       }.value
       guard !Task.isCancelled, let self, self.document?.url == file, self.root == workspace else {
         return
       }
       let previous = self.tools
+      self.projectEnvironment = resolved
       self.tools = context
       self.toolTask = nil
       self.toolSnapshot = snapshot

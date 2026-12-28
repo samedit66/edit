@@ -3,23 +3,38 @@ import PluginAPI
 import SwiftUI
 
 extension ToolContext {
-  func source(_ name: String) -> String {
-    guard let path = paths[name] else { return "Not found" }
-    if pins[name] != nil { return "Selected" }
-    if path.hasPrefix(root.path + "/") { return "Project" }
-    if path.contains("/shims/") { return "Version manager shim" }
-    return "System"
+  enum Source: String {
+    case missing = "Not found"
+    case selected = "Selected"
+    case project = "Project"
+    case shim = "Version manager shim"
+    case system = "System"
+  }
+
+  func source(_ name: String) -> Source {
+    guard let path = paths[name] else { return .missing }
+    if pins[name] != nil { return .selected }
+    if path.hasPrefix(root.path + "/") { return .project }
+    if path.contains("/shims/") { return .shim }
+    return .system
   }
   var summary: String {
-    var lines = ["Project root · " + root.path, "Detected by " + (detected?.marker ?? "Workspace")]
+    var lines = [
+      "Environment · " + environmentSource, "Project root · " + root.path,
+      "Detected by " + (detected?.marker ?? "Workspace"),
+    ]
+    if let environmentError { lines.append(environmentError) }
+    if let environmentWarning { lines.append(environmentWarning) }
     for name in choices.keys.sorted() {
-      lines.append(name + " · " + source(name) + " · " + (paths[name] ?? "—"))
+      lines.append(name + " · " + source(name).rawValue + " · " + (paths[name] ?? "—"))
     }
     return (lines + notes).joined(separator: "\n").replacingOccurrences(
       of: NSHomeDirectory() + "/", with: "~/")
   }
   func matches(_ other: Self, server: String) -> Bool {
-    root == other.root && environment == other.environment && options == other.options
+    root == other.root && environment == other.environment
+      && environmentStamp == other.environmentStamp && environmentSource == other.environmentSource
+      && environmentError == other.environmentError && options == other.options
       && detachedFiles == other.detachedFiles
       && configuration == other.configuration && blocked == other.blocked
       && command(server) == other.command(server) && serverStamp == other.serverStamp
@@ -74,10 +89,13 @@ struct ToolDetails: View {
           NSPasteboard.general.clearContents()
           NSPasteboard.general.setString(tools.summary, forType: .string)
         }
-        Button("Refresh Tools") { model.updateTools() }
+        Button("Reload Environment") {
+          EnvironmentProcess.shell = EnvironmentProcess.loadShell()
+          model.updateTools()
+        }.disabled(model.toolPermit == nil)
       }
     }
-    if let permit = model.toolPermit {
+    if let permit = model.toolPermit, tools.environmentError == nil {
       Section("Installed Versions") {
         ForEach(tools.versionArguments.keys.sorted(), id: \.self) { name in
           if let path = tools.paths[name], let arguments = tools.versionArguments[name] {
@@ -105,7 +123,7 @@ enum ToolProbe {
   static func version(
     _ path: String, arguments: [String], context: ToolContext, permit: ProcessPermit
   ) async -> String {
-    guard let file = Executable.candidates(path).first, !path.contains("/shims/") else {
+    guard let file = Executable.candidates(path).first else {
       return "Unavailable"
     }
     let process = Process()
@@ -126,10 +144,17 @@ enum ToolProbe {
         try await Task.sleep(for: .milliseconds(25))
       }
       guard process.terminationStatus == 0 else { return "Exited \(process.terminationStatus)" }
+      // A child can keep the pipe open after the command exits. FileHandle may
+      // try to fill the buffer and lose the first read when the next returns EAGAIN.
       let handle = out.fileHandleForReading
-      _ = fcntl(handle.fileDescriptor, F_SETFL, O_NONBLOCK)
-      let data = try handle.read(upToCount: 4096) ?? Data()
-      let result = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline).last
+      defer { try? handle.close() }
+      let fd = handle.fileDescriptor
+      guard fcntl(fd, F_SETFL, O_NONBLOCK) == 0 else { return "Unavailable" }
+      var bytes = [UInt8](repeating: 0, count: 4096)
+      let count = Darwin.read(fd, &bytes, bytes.count)
+      guard count >= 0 else { return errno == EAGAIN ? "Unknown" : "Unavailable" }
+      let result = String(decoding: bytes.prefix(count), as: UTF8.self)
+        .split(whereSeparator: \.isNewline).last
       return result.map { String($0.prefix(128)) } ?? "Unknown"
     } catch { return "Unavailable" }
   }

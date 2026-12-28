@@ -162,15 +162,6 @@ extension ProjectTests {
     context.python(pin: nil)
     #expect(context.paths["python"] == py.path)
   }
-  @Test func versionFilesAreData() throws {
-    defer { cleanup() }
-    let config = try fixture(".tool-versions", "elixir 1.18.2-otp-27\nerlang 27.1")
-    let context = ToolContext(root: root, environment: [:])
-    #expect(context.version("elixir") == "1.18.2-otp-27")
-    try Data("[tools]\nelixir = \"1.19\"".utf8).write(
-      to: config.deletingLastPathComponent().appendingPathComponent("mise.toml"))
-    #expect(context.version("elixir") == "1.19")
-  }
 }
 extension ProjectTests {
   @Test @MainActor func sharedWorkspace() async throws {

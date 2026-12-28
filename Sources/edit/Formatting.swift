@@ -85,6 +85,14 @@ struct FormatterRegistry {
       preferences.set(try? PropertyListEncoder().encode(newValue), forKey: key + ".tools")
     }
   }
+  func resolved(_ tool: CLIFormatter) -> CLIFormatter {
+    guard let context, !tool.executable.hasPrefix("/") else { return tool }
+    var result = tool
+    result.executable =
+      LanguageServerRegistry.executable(tool.executable, path: context.environment["PATH"] ?? "")?
+      .path ?? ""
+    return result
+  }
   var tools: [CLIFormatter] {
     ToolProfile.builtin(language).formatters.map { tool in
       var result = tool
@@ -95,7 +103,7 @@ struct FormatterRegistry {
       result.arguments = context?.arguments[tool.id] ?? tool.arguments
       result.executable = context?.command(tool.executable) ?? tool.executable
       return result
-    } + custom
+    } + custom.map(resolved)
   }
   var choice: String {
     get { settings?["formatter"] ?? preferences.string(forKey: key) ?? "auto" }
@@ -133,6 +141,7 @@ struct FormatterRegistry {
     }
   }
   func resolve(server: FormattingProvider?) -> FormattingProvider? {
+    guard context?.environmentError == nil else { return nil }
     switch choice {
     case "none": return nil
     case "server": return server

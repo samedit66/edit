@@ -36,6 +36,11 @@ package struct ToolContext: Equatable, Sendable {
   package var detachedFiles: DetachedFiles?
   package var detected: ToolRoot? = nil
   package var environment: [String: String]
+  package var environmentSource = "Shell"
+  package var environmentError: String?
+  package var environmentWarning: String?
+  package var environmentStamp: Int?
+  package var managed: Bool { environmentStamp != nil }
   package var paths: [String: String] = [:]
   package var choices: [String: [String]] = [:]
   package var notes: [String] = []
@@ -85,6 +90,7 @@ package struct ToolProfile: Sendable {
   package var weak: @Sendable (URL, String) -> Bool
   package var environmentFolder: String?
   package var interpreter: (@Sendable (URL) -> String?)?
+  package var prepare: @Sendable (inout ToolContext) -> Void
   package var configure: @Sendable (inout ToolContext) -> Void
   package init(
     _ language: String, markers: [String] = [], suffixes: [String] = [], hints: [String] = [],
@@ -94,6 +100,7 @@ package struct ToolProfile: Sendable {
     formatters: [CLIFormatter] = [], automatic: [String] = [],
     weak: @escaping @Sendable (URL, String) -> Bool = { _, _ in false },
     environmentFolder: String? = nil, interpreter: (@Sendable (URL) -> String?)? = nil,
+    prepare: @escaping @Sendable (inout ToolContext) -> Void = { _ in },
     configure: @escaping @Sendable (inout ToolContext) -> Void = { _ in }
   ) {
     self.language = language
@@ -109,6 +116,7 @@ package struct ToolProfile: Sendable {
     self.weak = weak
     self.environmentFolder = environmentFolder
     self.interpreter = interpreter
+    self.prepare = prepare
     self.configure = configure
   }
 }

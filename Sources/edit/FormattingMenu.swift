@@ -114,7 +114,9 @@ struct FormattingSettings: View {
           }
           Text(url == nil ? "Missing" : "Available").foregroundStyle(
             url == nil ? Color.orange : .green)
-          if registry.custom.contains(tool) { Button("Edit…") { draft = tool } }
+          if let original = registry.custom.first(where: { $0.id == tool.id }) {
+            Button("Edit…") { draft = original }
+          }
         }
       }
     } header: {
@@ -175,7 +177,7 @@ struct FormatterForm: View {
         }
         if duplicate {
           Text("Name already used")
-        } else if !tool.executable.isEmpty && tool.url == nil {
+        } else if !tool.executable.isEmpty && registry.resolved(tool).url == nil {
           Text("Executable not found")
         }
         Spacer()
@@ -188,7 +190,8 @@ struct FormatterForm: View {
           model.formatterChanged(registry.language)
           dismiss()
         }.keyboardShortcut(.defaultAction).disabled(
-          name.isEmpty || duplicate || tool.executable.isEmpty || tool.url == nil)
+          name.isEmpty || duplicate || tool.executable.isEmpty || registry.resolved(tool).url == nil
+        )
       }
     }.padding(20).frame(width: 560)
   }

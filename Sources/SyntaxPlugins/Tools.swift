@@ -24,13 +24,12 @@ private func nodeTools(_ language: String) -> ToolProfile {
       .init(
         id: "biome", name: "Biome", language: language, executable: "biome",
         arguments: ["format", "--stdin-file-path", "{file}"]),
-    ], automatic: ["prettier", "biome"],
+    ], automatic: ["prettier", "biome"], prepare: { $0.nodeGroup() },
     configure: { context in
       for name in ["node", "tsc", "typescript-language-server", "prettier", "biome"] {
         context.versionArguments[name] = ["--version"]
       }
       context.nodeInstallation()
-      context.nodeGroup()
       let folders = context.folders.filter {
         $0.pathComponents.starts(with: context.root.pathComponents)
       }
@@ -127,11 +126,7 @@ private let rustTools = ToolProfile(
       id: "rustfmt", name: "rustfmt", language: "rust", executable: "rustfmt",
       arguments: ["--emit", "stdout"])
   ], automatic: ["rustfmt"],
-  configure: { context in
-    for name in ["rustc", "cargo", "rustfmt", "rust-analyzer"] {
-      context.versionArguments[name] = ["--version"]
-    }
-    context.rustInstallation()
+  prepare: { context in
     if context.detected?.marker == "Workspace" {
       context.detachedFiles = DetachedFiles(
         section: "rust-analyzer", reload: "rust-analyzer/reloadWorkspace")
@@ -155,4 +150,10 @@ private let rustTools = ToolProfile(
       context.unavailable.insert("rustfmt")
       context.notes.append("Unknown edition · use server formatting")
     }
+  },
+  configure: { context in
+    for name in ["rustc", "cargo", "rustfmt", "rust-analyzer"] {
+      context.versionArguments[name] = ["--version"]
+    }
+    context.rustInstallation()
   })

@@ -3,12 +3,16 @@ import PluginAPI
 
 extension ToolContext {
   mutating func nodeInstallation() {
+    if managed {
+      use("node")
+      return
+    }
     let nvm = home("NVM_DIR", ".nvm") + "/versions/node"
     let volta = home("VOLTA_HOME", ".volta") + "/tools/image/node"
     let fnm = home("FNM_DIR", ".local/share/fnm") + "/node-versions"
-    var bins = installs("node", other: [nvm, volta])
-    bins += installs("nodejs", other: [fnm], suffix: "/installation/bin")
-    var request = version("node", files: [".nvmrc", ".node-version"]) ?? version("nodejs")
+    var bins = installs([nvm, volta])
+    bins += installs([fnm], suffix: "/installation/bin")
+    var request = version(files: [".nvmrc", ".node-version"])
     if request == nil, let data = root.smallText("package.json"),
       let json = try? JSONSerialization.jsonObject(with: Data(data.utf8)) as? [String: Any]
     {
@@ -18,6 +22,10 @@ extension ToolContext {
     use("node", candidates: nodes)
   }
   mutating func swiftInstallation() {
+    if managed {
+      use("swift")
+      return
+    }
     let developer =
       environment["DEVELOPER_DIR"]
       ?? URL(fileURLWithPath: "/var/db/xcode_select_link").resolvingSymlinksInPath().path
@@ -29,8 +37,7 @@ extension ToolContext {
     let bins =
       locations
       + installs(
-        "swift",
-        other: [
+        [
           NSHomeDirectory() + "/Library/Developer/Toolchains", "/Library/Developer/Toolchains",
         ], suffix: "/usr/bin")
     let candidates = installed("swift", bins: bins)
@@ -42,9 +49,16 @@ extension ToolContext {
 
   mutating func rustInstallation() {
     environment["RUSTUP_AUTO_INSTALL"] = "0"
+    if managed {
+      use("rustc")
+      for name in ["rust-analyzer", "rustfmt", "cargo", "cargo-clippy"] {
+        discover(name, pin: pins[name])
+      }
+      return
+    }
     let rustup = home("RUSTUP_HOME", ".rustup")
     let cargo = home("CARGO_HOME", ".cargo") + "/bin"
-    let bins = installs("rust", other: [rustup + "/toolchains"])
+    let bins = installs([rustup + "/toolchains"])
     var requested = environment["RUSTUP_TOOLCHAIN"]
     for folder in folders where requested == nil {
       if let config = folder.smallText("rust-toolchain.toml") ?? folder.smallText("rust-toolchain")

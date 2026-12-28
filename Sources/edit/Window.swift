@@ -235,7 +235,7 @@ struct EditWindow: View {
     } message: {
       Text(
         model.root.path
-          + "\n\nLanguage servers, formatters and commands can run project code with your permissions, access files and use the network."
+          + "\n\nShell profiles, environment managers, language servers, formatters and commands can run project code with your permissions, access files and use the network."
       )
     }
     .onChange(of: model.hasProject) { if model.hasProject { toolbar.showProject() } }
@@ -562,6 +562,16 @@ struct EditWindow: View {
       }
       if let message = model.formattingStatus ?? model.navigationMessage {
         Text(message).foregroundStyle(theme.muted).lineLimit(1).help(message)
+      }
+      if let warning = model.tools?.environmentWarning {
+        Button {
+          toolbar.settings.show(.tools)
+        } label: {
+          Label("mise", systemImage: "exclamationmark.triangle").fixedSize()
+        }
+        .foregroundStyle(theme.warning)
+        .help(warning)
+        .accessibilityLabel(warning)
       }
       let count = model.languageService.problems.totals
       if count.total > 0 || model.canSave {

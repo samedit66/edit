@@ -5,10 +5,8 @@ package struct Executable {
     let home = NSHomeDirectory()
     var seen = Set<String>()
     let fallback =
-      [
-        "/.local/bin", "/bin", "/.local/share/mise/shims", "/.asdf/shims", "/.pyenv/shims",
-        "/.cargo/bin",
-      ].map { home + $0 } + ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
+      ["/.local/bin", "/bin", "/.pyenv/shims", "/.cargo/bin"].map { home + $0 }
+      + ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]
     return (extra + path.components(separatedBy: ":") + fallback).filter {
       $0.hasPrefix("/") && !$0.contains(":") && seen.insert($0).inserted
     }
@@ -18,6 +16,7 @@ package struct Executable {
   ) -> [String: String] {
     var result = base
     result["PATH"] = directories(base["PATH"] ?? "", extra: extra).joined(separator: ":")
+    result["MISE_EXEC_AUTO_INSTALL"] = "0"
     result["MISE_AUTO_INSTALL"] = "0"
     result["MISE_NOT_FOUND_AUTO_INSTALL"] = "0"
     return result

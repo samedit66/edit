@@ -10,30 +10,33 @@ extension ToolContext {
     }
     return nil
   }
-  package mutating func python(pin: String?, shared: URL? = nil) {
-    let active = environment.removeValue(forKey: "VIRTUAL_ENV")
+  package mutating func python(pin: String?) {
+    let package = pins["root"] == nil ? detected?.package ?? root : root
+    let active = managed ? nil : environment.removeValue(forKey: "VIRTUAL_ENV")
     if let active {
       environment["PATH"] = environment["PATH"]?.components(separatedBy: ":").filter {
         $0 != active + "/bin"
       }.joined(separator: ":")
     }
-    var folders = [root.appendingPathComponent(".venv")]
-    if let shared { folders.append(shared.appendingPathComponent(".venv")) }
-    folders += ["venv", "env", ".env"].map { root.appendingPathComponent($0) }
+    var folders = [package.appendingPathComponent(".venv")]
+    if package != root { folders.append(root.appendingPathComponent(".venv")) }
+    folders += ["venv", "env", ".env"].map { package.appendingPathComponent($0) }
     if let active, URL(fileURLWithPath: active).isInside(root) {
       folders.append(URL(fileURLWithPath: active))
     }
-    let local = folders.filter { $0.isInside(shared ?? root) }.compactMap(Self.interpreter)
-    let bins = installs(
-      "python",
-      other: [
-        home("PYENV_ROOT", ".pyenv") + "/versions",
-        home("UV_PYTHON_INSTALL_DIR", ".local/share/uv/python"),
-        "/Library/Frameworks/Python.framework/Versions",
-        NSHomeDirectory() + "/Library/Frameworks/Python.framework/Versions",
-      ])
+    let local = folders.filter { $0.isInside(root) }.compactMap(Self.interpreter)
+    let bins =
+      managed
+      ? []
+      : installs(
+        [
+          home("PYENV_ROOT", ".pyenv") + "/versions",
+          home("UV_PYTHON_INSTALL_DIR", ".local/share/uv/python"),
+          "/Library/Frameworks/Python.framework/Versions",
+          NSHomeDirectory() + "/Library/Frameworks/Python.framework/Versions",
+        ])
     let system = installed(
-      "python3", bins: bins, request: version("python", files: [".python-version"]),
+      "python3", bins: bins, request: managed ? nil : version(files: [".python-version"]),
       aliases: ["python"])
     choosePython(local + system, pin: pin)
     guard let path = paths["python"], !Executable.candidates(path).isEmpty else { return }
@@ -80,13 +83,16 @@ package let pythonTools = ToolProfile(
       && !["[project]", "[build-system]", "[tool.poetry", "[tool.uv.workspace]"].contains(
         where: config.contains)
   }, environmentFolder: "python", interpreter: ToolContext.interpreter,
+  prepare: { context in
+    if let shared = context.group(file: "pyproject.toml", section: "tool.uv.workspace") {
+      context.root = shared
+    }
+  },
   configure: { context in
-    let shared = context.group(file: "pyproject.toml", section: "tool.uv.workspace")
     for name in ["ty", "ruff", "black", "python", "uv"] {
       context.versionArguments[name] = ["--version"]
     }
-    context.python(pin: context.pins["python"], shared: shared)
-    if let shared { context.root = shared }
+    context.python(pin: context.pins["python"])
     context.discover("uv", pin: context.pins["uv"])
     var options: [String: Any] = ["diagnosticMode": "workspace"]
     if context.pins["python"] == nil

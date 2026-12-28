@@ -44,6 +44,7 @@ extension Workspace {
       folder: tools?.detected?.package ?? root)
   }
   func updateTools() {
+    projectEnvironment = nil
     refreshTools()
     formatterChanged()
     objectWillChange.send()
@@ -65,6 +66,27 @@ struct ToolMenu: View {
           Button(folder.path) {
             settings.pin("root", folder.path)
             model.updateTools()
+          }
+        }
+      }
+      Picker(
+        "Environment",
+        selection: Binding(
+          get: { settings.stored(settings.folder)["environment"].flatMap(EnvironmentMode.init) },
+          set: {
+            settings["environment"] = $0?.rawValue
+            model.updateTools()
+          }
+        )
+      ) {
+        if settings.folder != settings.workspace {
+          Text("Inherit").tag(nil as EnvironmentMode?)
+        } else {
+          Text("Automatic").tag(nil as EnvironmentMode?)
+        }
+        ForEach(EnvironmentMode.allCases, id: \.self) { mode in
+          if mode != .automatic || settings.folder != settings.workspace {
+            Text(mode.rawValue).tag(Optional(mode))
           }
         }
       }
@@ -100,7 +122,7 @@ struct ToolMenu: View {
         }
       }
       ForEach((tools?.choices.keys.map { $0 } ?? []).sorted(), id: \.self) { name in
-        Menu(name + " · " + (tools?.source(name) ?? "Missing")) {
+        Menu(name + " · " + (tools?.source(name).rawValue ?? "Missing")) {
           Button("Automatic") {
             settings.pin(name, nil)
             model.updateTools()
@@ -168,7 +190,7 @@ struct ToolPreferences: View {
     let defaults = model.languageService.registry.preferences
     let paths = defaults.stringArray(forKey: "toolDirectories") ?? []
     if let tools = model.tools {
-      ToolDetails(model: model, tools: tools).id(model.toolSnapshot?.stamp)
+      ToolDetails(model: model, tools: tools).id(model.toolSnapshot)
     }
     Section("Additional Search Paths") {
       ForEach(paths, id: \.self) { path in

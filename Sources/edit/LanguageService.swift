@@ -481,6 +481,10 @@ final class LanguageService {
       problems.clear(doc.language)
       clear()
     }
+    if let error = tools.environmentError {
+      unavailable(error)
+      return
+    }
     if tools.unavailable.contains(provider.executable) == true {
       unavailable("Missing component · " + provider.executable)
       return
@@ -496,7 +500,7 @@ final class LanguageService {
     }
     guard
       let file = LanguageServerRegistry.executable(
-        tools.command(provider.executable))
+        tools.command(provider.executable), path: tools.environment["PATH"] ?? "")
     else {
       unavailable("Edit couldn’t find " + (provider.executable as NSString).lastPathComponent)
       return

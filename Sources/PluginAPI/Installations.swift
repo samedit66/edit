@@ -6,35 +6,17 @@ extension ToolContext {
     if let path = environment[variable], path.hasPrefix("/") { return path }
     return NSHomeDirectory() + "/" + fallback
   }
-  package func version(_ tool: String, files: [String] = []) -> String? {
+  package func version(files: [String]) -> String? {
     for folder in folders {
       for name in files {
         if let line = folder.smallText(name)?.split(whereSeparator: \.isNewline).first {
           return String(line).trimmingCharacters(in: .whitespaces)
         }
       }
-      for cfg in ["mise.toml", ".mise.toml", ".tool-versions"] {
-        guard let data = folder.smallText(cfg) else { continue }
-        var tools = cfg == ".tool-versions"
-        for row in data.split(whereSeparator: \.isNewline) {
-          let line = row.trimmingCharacters(in: .whitespaces)
-          if line.hasPrefix("[") {
-            tools = line == "[tools]"
-            continue
-          }
-          let tokens = line.split { $0.isWhitespace || "=\"'".contains($0) }
-          if tools, tokens.count >= 2, tokens[0] == tool[...] { return String(tokens[1]) }
-        }
-      }
     }
     return nil
   }
-  package func installs(_ tool: String, other: [String] = [], suffix: String = "/bin") -> [String] {
-    let dirs =
-      other + [
-        home("MISE_DATA_DIR", ".local/share/mise") + "/installs/" + tool,
-        home("ASDF_DATA_DIR", ".asdf") + "/installs/" + tool,
-      ]
+  package func installs(_ dirs: [String], suffix: String = "/bin") -> [String] {
     return dirs.flatMap { base -> [String] in
       let entries = (try? FileManager.default.contentsOfDirectory(atPath: base)) ?? []
       return entries.filter { !$0.hasPrefix(".") }.sorted {
@@ -52,10 +34,7 @@ extension ToolContext {
     let system = names.flatMap {
       Executable.candidates($0, path: environment["PATH"] ?? "").map(\.path)
     }
-    let direct = system.filter {
-      !$0.contains("/shims/") && !$0.contains(".app/Contents/Resources/")
-    }
-    let all = direct + found + system
+    let all = system + found
     guard var version = request, !version.isEmpty else { return all }
     if version.hasPrefix("v") { version.removeFirst() }
     let preferred = all.filter { path in
@@ -70,8 +49,15 @@ extension ToolContext {
     }
     return preferred + all
   }
+  package mutating func use(_ name: String) {
+    discover(name, pin: pins[name])
+    if pins[name] != nil { prioritizeSelection(name) }
+  }
   package mutating func use(_ name: String, candidates: [String]) {
     select(name, from: candidates, pin: pins[name])
+    prioritizeSelection(name)
+  }
+  private mutating func prioritizeSelection(_ name: String) {
     if let path = paths[name], !Executable.candidates(path).isEmpty {
       prioritize([(path as NSString).deletingLastPathComponent])
     } else if pins[name] != nil {

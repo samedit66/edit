@@ -263,6 +263,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
 
   var toolTask: Task<Void, Never>?
   var toolSnapshot: ToolSnapshot?
+  var projectEnvironment: ProjectEnvironment?
   var tools: ToolContext?
   let trust: ProjectTrust
   func bindServer() {
