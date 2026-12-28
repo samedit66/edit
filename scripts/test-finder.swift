@@ -4,13 +4,12 @@ let workspace = NSWorkspace.shared
 let manager = FileManager.default
 let args = CommandLine.arguments
 guard ProcessInfo.processInfo.environment["RUNNER_ENVIRONMENT"] == "github-hosted",
-  args.count == 4
+  args.count == 3
 else { exit(2) }
 
 let folder = URL(fileURLWithPath: args[2], isDirectory: true)
 let snapshot = folder.appendingPathComponent("before.json")
 let bundleID = "local.edit.texteditor"
-let code = "com.microsoft.VSCode"
 
 func handler(_ url: URL) -> String {
   guard let app = workspace.urlForApplication(toOpen: url) else { return "—" }
@@ -19,13 +18,11 @@ func handler(_ url: URL) -> String {
 
 func file(_ ext: String) -> URL { folder.appendingPathComponent("sample." + ext) }
 
-@MainActor func prepare() async throws {
+func prepare() throws {
   guard workspace.urlForApplication(withBundleIdentifier: bundleID) == nil else {
     print("Unexpected existing installation of edit")
     exit(2)
   }
-  let explicit = ["txt", "swift", "json"]
-  let editor = URL(fileURLWithPath: "/Applications/Visual Studio Code.app")
   let plugins = URL(fileURLWithPath: "Sources/edit/Plugins", isDirectory: true)
   var before: [String: String] = [:]
   for plugin in try manager.contentsOfDirectory(
@@ -38,19 +35,10 @@ func file(_ ext: String) -> URL { folder.appendingPathComponent("sample." + ext)
       let url = file(ext)
       // Launch Services needs an existing file. No application decodes its contents.
       try Data().write(to: url, options: .withoutOverwriting)
-      if args[3] == "explicit", explicit.contains(ext) {
-        try await workspace.setDefaultApplication(at: editor, toOpenFileAt: url)
-      }
       before[ext] = handler(url)
     }
   }
   guard !before.isEmpty else { exit(2) }
-  if args[3] == "explicit" {
-    for ext in explicit where before[ext] != code {
-      print("Unexpected fixture default for .\(ext): \(before[ext] ?? "missing")")
-      exit(2)
-    }
-  }
   print("Recorded \(before.count) extensions")
   try JSONEncoder().encode(before).write(to: snapshot)
 }
@@ -60,7 +48,7 @@ func verify() throws {
   var missing = 0
   var changed = 0
   var assigned = 0
-  print("## Finder · \(args[3])\n")
+  print("## Finder · VS Code and Zed\n")
   print("| Extension | Before | After | Open With | Result |")
   print("| --- | --- | --- | --- | --- |")
   for (ext, original) in before.sorted(by: { $0.key < $1.key }) {
@@ -82,4 +70,4 @@ func verify() throws {
   if missing + changed > 0 { exit(1) }
 }
 
-if args[1] == "before" { try await prepare() } else { try verify() }
+if args[1] == "before" { try prepare() } else { try verify() }

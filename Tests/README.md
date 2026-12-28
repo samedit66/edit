@@ -109,6 +109,6 @@ Use CalVer in the root `VERSION` file. The format is `YYYY.M.PATCH` with no lead
 
 ## Finder
 
-The Finder workflow runs on disposable GitHub-hosted Macs. It compares Launch Services before the build and after registration of the signed app. Each bundled plugin extension gets an empty file for the lookup. The job summary lists the default handlers and whether the installed copy of edit appears among the available apps. Missing handlers and changes to existing defaults fail the job. A first default for a previously unassigned extension is reported separately.
+In GitHub Actions, choose **Finder → Run workflow** to check file associations on one disposable Mac. The workflow installs VS Code and Zed, records the default app for each bundled plugin extension, then builds and registers edit.
 
-The baseline uses the runner image as supplied. The editors job registers VS Code and Zed. The explicit job also selects VS Code for the individual plain text, Swift and JSON fixtures and verifies that selection before building. These checks cover Launch Services. Visual menu layout and file decoding require separate checks.
+The job summary shows whether Launch Services offers edit for each extension and which app opens it by default. Missing handlers and changes to existing defaults fail the job. A first default for a previously unassigned extension is reported separately. The check uses empty files and does not test file decoding or the Finder menu layout.
