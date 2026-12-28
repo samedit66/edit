@@ -1,260 +1,262 @@
-# <img src="../design/edit-logos/caret.svg" width="40" alt=""> Edit
+# Using edit
 
-Нативный редактор для macOS 14+. Один проект, один открытый файл, без вкладок. Встроенные плагины для файлов UTF-8 поддерживают Text (`.txt`), Markdown (`.md`, `.markdown`), Python (`.py`, `.pyi`, `.pyw`), Elixir (`.ex`, `.exs`), Shell (`.sh`, `.bash`, `.zsh`), JSON (`.json`), TOML (`.toml`), HTML (`.html`, `.htm`), Git и Git Rebase. Также доступна подсветка Swift, Eiffel, XML, YAML, JavaScript, TypeScript, CSS, SQL и Diff. Остальной текст открывается как Unknown. Для двоичных файлов доступен просмотр Raw Bytes.
+[Installation](../README.md#installation) · [Command line](#command-line) · [Git](#git-sessions) · [Files](#files-and-drafts) · [Search](#search-and-history) · [Previews](#previews-and-images) · [Settings](#settings) · [Tools](#project-tools-and-trust) · [LSP](#language-servers) · [Shortcuts](#code-navigation) · [Formatting](#formatting) · [EditorConfig](#editorconfig)
 
-## Запуск
+Open edit from Finder and press **⌘O** to choose a file or folder, or **⌘N** to start a draft. Picking a file in this dialog opens its parent folder in the sidebar. Each window holds one project and one open file.
 
-В корне проекта выполните `scripts/build-app.sh`. Приложение появится в `.build/Edit.app`. При запуске из Finder без проекта открывается экран «Just edit what you want.». Нажмите ⌘N для черновика или ⌘O для выбора файла или папки. При выборе файла в боковой панели откроется его родительская папка.
+## Command line
 
-Edit автоматически сохраняет Untitled во временный файл. Нажмите ⌘S, чтобы выбрать имя и место постоянного хранения. При закрытии или смене черновика можно сохранить его, вернуться к редактированию или удалить временную копию через Don’t Save.
-
-Для сборки образа выполните `scripts/build-dmg.sh` из корня проекта. Скрипт соберёт приложение и создаст `.build/Edit.dmg`. Откройте образ и перетащите `Edit.app` в папку `Applications`.
-
-Образ не подписан и не прошёл нотарификацию Apple. У приложения только локальная подпись ad-hoc, поэтому macOS может заблокировать запуск после скачивания.
-
-Для запуска из текущего терминала:
+After [setting up your PATH](../README.md#quick-start), pass one path per invocation. A folder becomes the project root. For a file, edit uses the nearest enclosing directory with `.git` or the file’s own directory.
 
 ```sh
-export PATH="$HOME/Projects/edit/.build/release:$PATH"
-edit                         # текущая папка, как и edit .
-edit notes                   # папка notes
-edit README.md               # открыть исходник Markdown
-edit renderer.bin            # предложить просмотр байтов
-edit notes/day.txt:42:15     # файл, строка и столбец (оба необязательны)
-edit -g notes/day.txt:42:15  # то же с --goto
-edit +42 notes/day.txt       # перейти к строке 42
-edit -- -notes.txt           # имя начинается с дефиса
-edit new.txt                 # создать при первом сохранении
-git diff | edit -            # открыть stdin во временном файле
-edit --wait README.md        # дождаться завершения редактирования
-edit --help                  # справка (-h)
-edit --version               # версия сборки (-v)
+edit .                     # Current directory
+edit notes                 # Folder
+edit notes/day.txt:42:15   # Line and optional column
+edit -g notes/day.txt:42   # Also --goto
+edit +42 notes/day.txt     # Line 42
+edit -- -notes.txt         # Name starting with a dash
+edit new.txt               # Create on first save, including autosave
+edit renderer.bin          # Offer to inspect bytes
+git diff | edit -          # Read stdin until EOF
+edit --wait README.md      # Wait for the editing session
+edit --help                # Also -h
+edit --version             # Also -v
 ```
 
-По умолчанию Edit запускает отдельное окно и освобождает терминал. Флаги `-n`, `--new` и `--new-window` явно выбирают этот режим окна. За один вызов можно передать один путь. Для нового файла родительская папка должна существовать. Первое автосохранение или ⌘S создаст файл. При чтении из stdin Edit ждёт конца ввода и оставляет `stdin.txt` с правками в отдельной временной папке macOS.
+The standalone release binary opens the current directory with no arguments. The app bundle opens the welcome screen with no arguments. Use `edit .` for either build. A new file needs an existing parent directory. Input from stdin stays in a separate temporary directory as `stdin.txt`, including your edits.
 
-Для программ, которые ждут редактор, используйте `export EDITOR="edit --wait"` и `export VISUAL="edit --wait"`. С `-w` или `--wait` закрытие исходного файла кнопкой × закрывает и окно. Для папки ожидание длится до закрытия окна. Сохранение и переход к другому файлу ожидание не завершают. В обычной сессии File → Cancel Wait (⌘.) сохраняет правки и завершает процесс с кодом 1. В Git действует отдельная отмена с откатом, описанная ниже. Для запуска в терминале до закрытия приложения без изменения поведения кнопки × используйте `--foreground`.
+By default, edit opens a new window and releases the terminal. `-n`, `--new`, and `--new-window` explicitly select this behavior.
 
-При открытии файла из терминала корнем служит ближайшая папка с `.git` или папка файла.
+| Option | When the calling program resumes |
+| --- | --- |
+| `-w`, `--wait` | When you close the window. Closing the original file with × also closes its window. Saving or switching files keeps the session open. |
+| `--foreground` | When the app exits. The × button retains its usual behavior. |
 
-## Git
+For a waiting program, use `export EDITOR="edit --wait"` and `export VISUAL="edit --wait"`. In an ordinary waiting session, **File → Cancel Wait** (⌘.) saves your changes and exits with status 1. Git cancellation works differently.
 
-Плагин Git узнаёт файлы по точному имени в любой папке. В `git-rebase-todo` подсвечиваются команды и их сокращения, ключи `-C` и `-c`, хеши коммитов. В `COMMIT_EDITMSG`, `MERGE_MSG` и `TAG_EDITMSG` выделяются заголовок и поля вроде `Signed-off-by:`. В обоих режимах комментарии начинаются с `#`.
+## Git sessions
 
-Если `edit` доступен в PATH, для одного запуска выполните `GIT_SEQUENCE_EDITOR=edit git rebase -i HEAD~3`. Чтобы всегда открывать план rebase в Edit, выполните `git config --global sequence.editor edit`. Для сообщений коммитов и других операций используйте `git config --global core.editor edit`.
+To use edit for one rebase, run `GIT_SEQUENCE_EDITOR=edit git rebase -i HEAD~3`. To make it your default for rebase plans and commit messages, run the following with edit on your PATH.
 
-Для существующих файлов Git сессия автоматически включает ожидание, поэтому добавлять `--wait` в существующие настройки Git не нужно. При запуске с одним из четырёх файлов над строкой состояния появляется панель Git Message или Git Rebase. Save & Close (⌘W) сохраняет текст и подтверждает операцию. ⌘S только сохраняет текст. При конфликте записи нажмите Review и разрешите конфликт перед завершением.
+```sh
+git config --global sequence.editor edit
+git config --global core.editor edit
+```
 
-Если открыть другой файл, кнопка Return to File вернёт исходный документ. Попытка закрыть окно или выйти из приложения в этом состоянии сначала возвращает к исходному файлу для проверки. Закройте окно повторно для подтверждения. Ручной выбор языка Git и открытие файла из проекта не начинают сессию.
+Launching with an existing `git-rebase-todo`, `COMMIT_EDITMSG`, `MERGE_MSG`, or `TAG_EDITMSG` file automatically enables waiting and shows **Git Rebase** or **Git Message**. Opening one from the tree or selecting the language manually only changes highlighting. Rebase plans highlight commands, abbreviations, `-C`, `-c`, and hashes. Messages highlight subjects and trailers such as `Signed-off-by:`. Both recognize `#` comments.
 
-Кнопка Cancel (⌘.) завершает процесс с кодом 1. Edit отбрасывает черновик и отменяет собственные сохранения этого файла, включая ⌘S и автосохранение. Если файл изменился извне, версия на диске сохраняется. Правки в других файлах сохраняются как обычно.
+- **Save & Close** (⌘W) saves and confirms. **⌘S** only saves. Resolve write conflicts in **Review** first.
+- **Return to File** brings back the original document. Closing or quitting while viewing another file first returns you to the original for review. Close again to confirm.
+- **Cancel** (⌘.) exits with status 1 and discards the original draft, reversing edit’s own saves and autosaves to that file. External changes on disk take precedence. Other files keep their changes.
 
-При редактировании начального плана rebase отмена не даёт Git начать переписывание коммитов. Если rebase уже идёт, команда отменяет только текущий вызов редактора. Для отмены всего начатого rebase используйте `git rebase --abort`.
+Canceling the initial plan prevents Git from starting the rewrite. During an ongoing rebase, cancellation ends only this editor invocation. Use `git rebase --abort` to abort the entire rebase.
 
-## Работа
+## Files and drafts
 
-- Кнопка × рядом с путём закрывает обычный файл и оставляет проект открытым.
+Without a project, **⌘N** starts an Untitled draft backed by a temporary file. Press **⌘S** to choose a permanent location. When leaving a draft, save it, return to editing, or choose **Don’t Save** to remove the temporary copy.
 
-- Fira Code 6.2 входит в сборку. Кнопки − и + и сочетания ⌘−, ⌘+ (или ⌘=) меняют размер текста и номеров строк. Чтобы задать размер вручную, нажмите на значение, введите целое число и нажмите Enter. При потере фокуса размер также применяется. Esc отменяет ввод, ⌘0 возвращает 16 pt. Диапазон 10–36 pt, выбор сохраняется.
+In a project, use the pencil button or the context menu on a folder or tree header. The circular arrow refreshes the tree. The active file has a stripe on the left. Error and warning counts appear separately on the right.
 
-- Внизу окна можно переключить тему между Icy (по умолчанию), Violet и Monochromator. Выбор сохраняется. Активный файл отмечен полоской слева. Справа раздельно показаны ошибки и предупреждения. По умолчанию дерево справа. Выбрать сторону можно в **Settings → Appearance → Sidebar Location**. Кнопка с карандашом вверху создаёт файл, круговая стрелка обновляет дерево.
-- Нажмите двумя пальцами на папку или заголовок дерева, чтобы создать файл (⌘N) или папку (⇧⌘N). Для файла доступны Rename (Return в дереве) и Move to Trash (⌘⌫). При переименовании Return подтверждает имя, Esc отменяет ввод. Перемещение в Корзину требует подтверждения. Исходные файлы сеансов Git и `--wait` защищены от этих операций.
-- В открытом проекте в диалоге создания файла (⌘N) выберите формат или введите поддерживаемое расширение. Выбранный язык указан внизу.
+| Action | Control |
+| --- | --- |
+| Create a file | ⌘N, then choose a format or type a recognized extension |
+| Create a folder | ⇧⌘N |
+| Rename a file | Return in the tree, then Return to confirm or Esc to cancel |
+| Move a file to Trash | ⌘⌫, then confirm |
+| Close a file and keep the project | × beside the path |
 
-### Изображения
+The original file of a Git or `--wait` session is protected against renaming and deletion.
 
-- Откройте PNG, APNG, JPEG, WebP, AVIF, GIF, HEIC, HEIF, BMP, TIFF, ICO или ICNS из дерева проекта, поиска файлов или терминала. Внизу видны формат, разрешение и размер файла. Кнопка с полузакрашенным кругом меняет фон прозрачности между шахматным, белым и чёрным.
-- Анимированные GIF, WebP и PNG (включая `.apng`) запускаются автоматически, если в macOS выключено уменьшение движения. **Pause** останавливает воспроизведение на текущем кадре, **Play** продолжает его или запускает завершившуюся анимацию с начала.
-- Для многостраничных TIFF показывается первая страница, для HEIF — основное изображение, для ICO и ICNS — самый крупный вариант. Если файл изменится на диске, просмотр обновится.
-- Меняйте масштаб жестом трекпада или клавишами ⌘+ и ⌘−. Нажмите на процент масштаба или ⌘0 для возврата к 100 %. **Fit** вписывает изображение в окно без увеличения маленьких изображений. ⌘C копирует изображение.
-- Кнопка с сеткой включает пиксельный режим для растровых изображений. Он отключает сглаживание при увеличении и поднимает масштаб до 800 %, если он меньше. При масштабе от 800 % видны границы пикселей. Нажмите кнопку ещё раз, чтобы отключить режим.
-- Растровые изображения открываются только для чтения. **View Raw Bytes** показывает содержимое файла в HEX, **Back to Image** возвращает к изображению.
-- SVG открывается как текст с подсветкой XML. Для просмотра рисунка нажмите ⇧⌘V. WebKit отображает SVG как отдельное изображение с поддержкой встроенных стилей, градиентов и масок. Скрипты документа не выполняются. При увеличении рисунок отрисовывается заново с разрешением до 4096 пикселей по длинной стороне.
+### Saving and conflicts
 
-### Предпросмотр
+Press **⌘S** to save immediately. By default, edit saves one second after the last change and immediately on focus loss, file switch, or close. External updates reload while preserving the cursor. If changes conflict, writing pauses. Choose **Review** to compare the disk version and save your work separately.
 
-- В Markdown, HTML и SVG ⇧⌘V переключает Source и Preview в текущем окне. Preview показывает текущие правки, включая несохранённые. Для редактирования вернитесь в Source.
-- Markdown Preview поддерживает таблицы с выравниванием, вложенные списки и цитаты, списки задач, сноски, зачёркивание, emoji-коды вроде `:rocket:` и блоки GitHub Alerts. Для предупреждения напишите `> [!WARNING]`, а на следующей строке — `> Текст`. Также доступны `NOTE`, `TIP`, `IMPORTANT` и `CAUTION`. Чекбоксы доступны только для чтения.
-- Укажите язык после открывающего ограждения кода, чтобы включить подсветку плагином редактора. Кнопка **Copy** копирует код без ограждений. Примеры HTML внутри кода остаются текстом. Для Markdown внутри `<details>` оставьте пустую строку после `<summary>…</summary>` и перед `</details>`.
-- Ссылки на заголовки (`#installation`) прокручивают документ. Относительные ссылки (`guide.md#install`) открывают файлы в пределах проекта. Ссылки HTTP и HTTPS открываются в браузере, `mailto:` — в почтовом приложении.
-- Локальные PNG, JPEG, GIF, WebP и SVG загружаются из проекта относительно текущего файла. Удалённые изображения и бейджи по HTTPS можно включить в **Settings → Appearance → Load Remote Images in Markdown Preview**. По умолчанию опция выключена. Если включить её, при просмотре любого Markdown-файла редактор сможет отправлять запросы на указанные в нём серверы изображений.
-- Markdown и HTML Preview используют WebKit с отключёнными скриптами документа. Markdown фильтрует теги по правилам GFM. Отдельный HTML Preview поддерживает встроенные стили и не загружает изображения и внешние ресурсы.
-- Rust (`.rs`), Swift (`.swift`), Eiffel (`.e`), XML (`.xml`, `.ecf`, `.plist`, `.svg`), YAML (`.yaml`, `.yml`) и SQL (`.sql`) поддерживают подсветку без языкового сервера. Для Eiffel подсвечиваются в том числе контракты. Файлы проектов Eiffel `.ecf` используют синтаксис XML.
-- JavaScript (`.js`, `.mjs`, `.cjs`, `.jsx`), TypeScript (`.ts`, `.mts`, `.cts`, `.tsx`) и CSS (`.css`, `.scss`, `.sass`, `.less`) используют лексическую подсветку. JSX и TSX распознают имена тегов и атрибутов. Препроцессоры стилей используют общие правила CSS.
-- В Diff (`.diff`, `.patch`) добавленные строки выделены зелёным, удалённые — красным. В Markdown для блоков кода можно использовать идентификатор плагина или расширение без точки, например `eiffel`, `tsx` или `patch`.
-- JSON и TOML поддерживают подсветку во время редактирования, в том числе в незаконченных документах. В Markdown используйте метки `json`, `toml`, `html` или `htm` для подсветки примеров в Source.
-- В Source видна разметка Markdown. Заголовки выделены жирным, ссылки подчёркнуты. В блоках кода работают те же плагины, что и в отдельных файлах. Для Python используйте метки `python` или `py`, для Elixir — `elixir`, `ex` или `exs`. В Elixir подсвечиваются ключевые слова, модули, атрибуты, вызовы, атомы, строки, числа, комментарии и оператор `|>`.
-- Если плагин не найден, Edit открывает обычный текст UTF-8 как Unknown с редактированием и автосохранением. Для файлов больше 8 МиБ нажмите Check Text, чтобы загрузить и проверить весь файл. Если Edit не распознал текст, можно выбрать View Raw Bytes или вернуться к предыдущему файлу через Cancel.
-- Нажмите на язык внизу, чтобы изменить подсветку или включить возможности Markdown. Edit запоминает выбор по полному пути файла и восстанавливает его при следующем открытии. Чтобы вернуть автоопределение, выберите Reset to Automatic. Имя и способ сохранения остаются прежними. Там же можно выбрать Raw Bytes. Edit сохранит правки перед показом байтов. Кнопка Back to Text возвращает к редактированию.
-- View Raw Bytes открывает файл только для чтения. Каждая строка содержит смещение, до 16 байтов в HEX и символы ASCII. Точки заменяют непечатаемые байты. Страницы по 8 КиБ переключаются стрелками внизу. Можно выделять и копировать текст, менять масштаб.
-- Для скриптов Shell в Markdown используйте `sh`, `bash`, `zsh`, `shell`, `shell-script` или `shellscript`. Для записи сеанса терминала подходят `console`, `shell-session`, `shellsession`, `terminal`, `bash-session`, `sh-session` и `zsh-session`. В Source редактор выделяет приглашение и команду, оставляя вывод обычным текстом. Если не найдено ни одного приглашения, весь блок подсвечивается как скрипт. Команды не выполняются.
-- Files (⌘P) ищет по неполному имени. Text ищет в текстовых файлах, включая автоматически распознанные Unknown, и группирует совпадения по файлам. Стрелки ↑ и ↓ перемещают выделение, Enter открывает выбранный результат, Esc закрывает поиск. При поиске по тексту курсор переходит к совпадению. Выдача ограничена 100 результатами. ⌘F ищет в текущем файле.
-- Меню Aa управляет регистром для Files и Text. При запуске выбран Smart Case — если в запросе есть заглавная буква, регистр учитывается. Например, `port` находит и `Port`, и `port`, а `Port` находит только `Port`. Match Case всегда учитывает регистр, Ignore Case всегда игнорирует.
-- ⌃Tab возвращает к предыдущему файлу. Удерживайте Control и нажимайте Tab, ⇧Tab или стрелки ↑ и ↓ для выбора. Отпустите Control, чтобы открыть файл. Esc отменяет выбор. Список **Recent Files** открывается также по щелчку на пути внизу окна. Выберите строку мышью или нажмите Enter. В списке до 30 уникальных файлов текущего проекта, при смене проекта или выходе список очищается.
-- Стрелки вверху возвращают к предыдущему месту в коде и ведут вперёд по истории переходов. История учитывает разные позиции внутри одного файла.
-- Внизу можно скопировать абсолютный путь и перейти к строке и столбцу.
-- Edit запоминает строку, столбец и вертикальную прокрутку для каждого текстового файла по полному пути. При открытии из дерева или через Files редактор возвращает прежний вид даже после перезапуска. Выбор совпадения в Text или запуск с указанием строки (например, `edit notes.txt:12:3`) открывает указанное место.
-- ⌘S сохраняет сразу. По умолчанию Edit сохраняет файл через секунду после последней правки. При потере фокуса окна, переключении файла и закрытии Edit сохраняет изменения сразу.
-- Внешние изменения загружаются с сохранением позиции курсора. При конфликте запись приостанавливается. Review показывает версию с диска и позволяет сохранить свои правки отдельным файлом.
+### File types and raw bytes
 
-## Настройки
+Click the language in the status bar, type a name, and choose with the arrow keys and Return. Esc cancels. This changes highlighting and preview while preserving the filename and how the file is saved. The choice persists by absolute path. Choose **Reset to Automatic** to clear it.
 
-Нажмите ⌘, или шестерёнку вверху окна. **Settings** открывается отдельно, ⌘W закрывает активное окно. Поиск слева фильтрует разделы по названиям и параметрам. В **Appearance** можно изменить тему, размер текста, положение и видимость дерева.
+See [supported languages](../README.md#language-support). JSX and TSX recognize tag and attribute names. Style preprocessors share CSS rules. Eiffel highlights contracts and uses XML for `.ecf`. JSON and TOML highlight incomplete documents. Diffs show additions in green and removals in red.
 
-В **Settings → Appearance → Text Editor** настройки действуют во всех проектах и сохраняются между запусками.
+Unrecognized UTF-8 text opens as **Unknown** with editing and autosave. For files over 8 MiB, choose **Check Text** to read and validate the entire file. If validation fails, choose **View Raw Bytes** or **Cancel** to return to the previous file.
 
-- **Auto Save** задаёт паузу после последней правки до сохранения файла. Можно выбрать 500 мс, 1, 2 или 5 секунд. В режиме **On Focus Change** таймер отключён. Сохранение при потере фокуса, смене файла, закрытии и по ⌘S продолжает работать.
-- **Wrap Lines** по умолчанию включён. Длинные строки переносятся по ширине окна. Выключите его для горизонтальной прокрутки.
-- **Show Whitespace** показывает пробелы точками `·` и табуляцию стрелками `→`. По умолчанию выбран **Selection** — только в выделенном тексте. **Always** показывает символы во всём тексте, **Never** скрывает их.
+Choose **Raw Bytes** in the language picker to save changes and inspect the file read-only. Each row shows the offset, up to 16 hexadecimal bytes, and ASCII with dots for nonprinting bytes. Use the arrows for 8 KiB pages. You can zoom, select, and copy. **Back to Text** resumes editing.
 
-В **Formatting**, **Language Servers** и **Inlay Hints** выберите язык справа вверху. Это не меняет язык открытого документа. Настройки языка действуют во всех проектах. Из меню языка внизу редактора можно перейти прямо в **Formatting Settings…** или **Language Server Settings…**.
+## Search and history
 
-В **Diagnostics** можно отключить автоматические подсказки, изменить задержку наведения и скрыть кнопку **Quick Fix**. Ручной вызов подсказки по ⌥⌘K остаётся доступным.
+| Shortcut | Action |
+| --- | --- |
+| ⌘P | Search **Files** by partial name or choose **Text** to search project contents |
+| ⌘F | Search the current file |
+| ⌃Tab | Return to the previous file |
+| ⌃− / ⌃⇧− | Go back or forward in location history |
 
-## Расширения
+Text search includes **Unknown** text files and groups matches by file. Search returns up to 100 results. Use ↑ and ↓ to select, Return to open at the match, and Esc to dismiss. Under **Aa**, **Smart Case** matches both `port` and `Port` for `port`, but only `Port` for `Port`. Choose **Match Case** or **Ignore Case** to override it.
 
-[Как подключить формат и зарегистрировать обработчик](plugin-development.md).
+Hold Control and use Tab, ⇧Tab, or the arrows to browse **Recent Files**. Release Control to open or press Esc to cancel. Clicking the path also opens the list. It keeps up to 30 distinct files until you switch projects or quit.
 
-## Дальше
+The toolbar arrows follow up to 100 locations, including jumps within a file. Jumping somewhere new after going back replaces the forward history. Changing projects clears history. Changing servers preserves it.
 
-Меню ветки для создания и переключения веток, diff по клику на метку строки.
+The status bar lets you copy the absolute path and jump to a line and column. The tree and **Files** restore the cursor and vertical scroll position by path across launches. Text matches and explicit command-line positions take precedence.
 
-## Диагностика и языковые серверы
+## Previews and images
 
-При первом открытии файла с доступным сервером edit предлагает доверять указанной папке. **Stay Restricted** оставляет редактирование, поиск, подсветку и сохранение. В этом режиме edit не загружает окружение через shell или mise и не запускает языковые серверы, внешние форматтеры и проверки версий. **Trust Until Closed** действует до закрытия или смены проекта. **Always Trust This Project** сохраняет решение для этой папки, включая будущие изменения внутри неё. **Revoke Project Trust** в меню языка отзывает разрешение. Список сохранённых решений находится в **Settings → Tools & Trust**.
+Press **⇧⌘V** to switch between **Source** and **Preview** for Markdown, HTML, and SVG. Preview includes unsaved changes. Return to Source to edit. WebKit runs with document scripts disabled. Standalone HTML renders inline styles and blocks images and external resources.
 
-Доверяйте только знакомым проектам. Запущенные инструменты и их дочерние процессы могут выполнять код проекта, читать файлы и обращаться к сети с правами текущего пользователя. Отзыв останавливает запущенные Edit инструменты, но не отменяет их прежних действий. Отсоединившиеся дочерние процессы могут остаться активными.
+### Markdown
 
-| Язык | Сервер | Встроенные CLI-форматтеры |
-|---|---|---|
-| Python | ty | Ruff, Black, Blue |
-| Elixir | Expert | Mix |
-| JavaScript, TypeScript | typescript-language-server | Prettier, Biome |
-| Swift | SourceKit-LSP | swift-format |
-| Rust | rust-analyzer | rustfmt |
-| Eiffel | Gobo gelsp | пользовательский форматтер или возможности сервера |
+[Open the sample](../Tests/Fixtures/markdown-preview.md) from the repository root to try tables, nested lists, quotes, tasks, footnotes, strikethrough, emoji codes, and GitHub alerts. Task checkboxes are read-only. Use `> [!TIP]` followed by a quoted line for an alert. Other kinds are `NOTE`, `IMPORTANT`, `WARNING`, and `CAUTION`.
 
-Откройте **меню языка → Project Tools** для выбора корня, интерпретатора, сервера или пути программы в текущем пакете. **Environment Details…** показывает фактические пути, источник выбора и доступные проверки версий. **Reload Environment** заново загружает окружение и повторяет поиск, **Reset Project Tools** сбрасывает локальные привязки текущего пакета. В **Settings → Tools & Trust** можно добавить каталоги программ.
+Source keeps markup visible, bolds headings, and underlines links. Preview filters HTML using GitHub Flavored Markdown rules. Inside `<details>` leave blank lines after `</summary>` and before `</details>`.
 
-Например, для Python откройте **Project Tools → python → Choose Environment Folder…** и укажите папку с `pyvenv.cfg`. В режиме Automatic Edit ищет локальную `.venv` и другие окружения пакета. При наличии локального Ruff и глобального ty можно использовать оба. Если инструмент исчез, проверьте закреплённый путь и при необходимости выберите Automatic.
+- Label fenced blocks with a plugin ID or extension, such as `python`, `py`, `exs`, `tsx`, or `patch`. **Copy** excludes the fences. HTML examples stay literal.
+- For scripts use `sh`, `bash`, `zsh`, `shell`, `shell-script`, or `shellscript`. For transcripts use `console`, `terminal`, `shell-session`, `shellsession`, `bash-session`, `sh-session`, or `zsh-session`. Source highlights prompts and commands, leaving output plain. With no prompt it highlights the block as a script. Commands never run.
+- Heading links scroll within the document. Relative links can open project files at a heading. HTTP and HTTPS links open in the browser and `mailto:` opens your mail app.
+- Local PNG, JPEG, GIF, WebP, and SVG paths resolve relative to the document inside the project. **Settings → Appearance → Load Remote Images in Markdown Preview** permits HTTPS images and badges. It defaults to off. Enabling it allows documents in **all projects** to contact image hosts.
 
-В доверенном проекте **Project Tools → Environment** задаёт окружение серверов и форматтеров. **Automatic** выбирает mise или asdf по файлам проекта и настройкам shell. Для нестандартной конфигурации выберите **mise** или **asdf** вручную. **Shell** использует окружение новой сессии пользовательской оболочки. Если команда работает только в уже открытом терминале, проверьте, где заданы нужные переменные. Подробнее см. [обнаружение инструментов](lsp.md#обнаружение-инструментов).
+### Images
 
-Ошибки и предупреждения видны в строке состояния. Наведите указатель на подчёркнутый участок, чтобы прочитать сообщение. Проверка учитывает несохранённый текст.
+Open PNG, APNG, JPEG, WebP, AVIF, GIF, HEIC, HEIF, BMP, TIFF, ICO, or ICNS from the tree, file search, or terminal. The viewer shows format, dimensions, and size and reloads changes from disk. It shows the first TIFF page, primary HEIF image, or largest ICO/ICNS variant.
 
-В разделе **Settings → Language Servers** выберите сервер или **None** для отключения. Выбор сохраняется для языка во всех проектах. **Restart Server** перезапускает процесс и отправляет ему текущий текст. Это полезно, если после изменения зависимостей диагностика устарела.
+- Toggle the transparency background between checkerboard, white, and black. Animated GIF, WebP, and PNG play automatically unless Reduce Motion is on. **Pause** holds the frame and **Play** resumes or restarts.
+- Pinch or press ⌘+ and ⌘− to zoom. Click the percentage or press ⌘0 for 100%. **Fit** avoids enlarging small images. ⌘C copies the image.
+- The grid button enables pixel mode for raster images, disables smoothing, and zooms to at least 800%, where pixel boundaries appear. Click again to turn it off.
+- Raster images are read-only. **View Raw Bytes** opens the hex viewer. **Back to Image** returns.
+- SVG opens as XML source. **⇧⌘V** renders it as an image with embedded styles, gradients, and masks. Zooming renders again up to 4096 pixels on the longest side.
 
-**Add Server…** добавляет и сразу включает собственный сервер. Выберите исполняемый файл и введите каждый аргумент с новой строки, без кавычек shell. Например, для Pyright выберите `pyright-langserver` и введите `--stdio`. Путь с пробелами можно указать одним аргументом. В группе **Custom Servers** можно изменить или удалить добавленные серверы. При удалении активного сервера Edit возвращается к настройке языка по умолчанию.
+## Settings
 
-Подключайте только доверенные программы. Edit запускает их с правами текущего пользователя в папке проекта и передаёт им текст документа. Сервер должен поддерживать stdio и позиции UTF-16. Для диагностики Edit принимает уведомления сервера и может сам запрашивать результаты. Поддерживается один активный сервер на язык. Совместимые документы используют один процесс. Смена корня, сервера или окружения может вызвать его перезапуск.
+Press **⌘,** or click the gear. Search sections and options on the left. **⌘W** closes the active window. **Appearance** controls the theme, font size, and sidebar visibility and location. The sidebar starts on the right.
 
-**Problems** открывается по ⌘⇧M или щелчку по счётчикам внизу окна. Выберите Project или Current File. Фильтр ищет по пути, сообщению, источнику и коду. Возле каждого из четырёх уровней важности видно количество совпадений в выбранной области с учётом текста фильтра. Нажмите значок, чтобы скрыть или показать этот уровень. F8 и ⇧F8 обходят отфильтрованные результаты по кругу. Щелчок по строке открывает файл и раскрывает полное сообщение. В развёрнутой строке доступны Quick Fix…, копирование и переходы по связанным адресам, если сервер их прислал. Стрелка вверх сворачивает подробности.
+The status bar offers **Icy** (default), **Violet**, and **Monochromator**. Use ⌘− and ⌘+ (or ⌘=) for text and line numbers, or enter 10–36 pt and press Return or leave the field. Esc cancels. ⌘0 restores 16 pt. The app bundles Fira Code 6.2.
 
-В **Settings → Language Servers** можно переключить **Semantic Highlighting**. Для встроенных подсказок откройте **Settings → Inlay Hints**. Подсказки типов и параметров отключаются отдельно. Настройки сохраняются для каждого языка. Для отображения нужна поддержка функции сервером.
+**Appearance → Text Editor** applies across projects and launches.
 
-Подсказки внутри строки не попадают в выделение, буфер обмена или файл. Наведите мышь для просмотра пояснения. ⌘ + щелчок открывает связанную позицию, если сервер её указал. Для вставки типа выберите **Insert Type Annotation** в контекстном меню. Нужна готовая правка от сервера. ⌘Z отменяет вставку.
+| Setting | Options |
+| --- | --- |
+| Auto Save | 500 ms, 1 s, 2 s, 5 s, or **On Focus Change** to disable the timer while retaining other save triggers |
+| Wrap Lines | On by default. Turn off for horizontal scrolling. |
+| Show Whitespace | **Selection** (default), **Always**, or **Never**. Spaces appear as · and tabs as →. |
 
-План и границы поддержки описаны в [lsp.md](lsp.md). Тесты запускаются командой `swift test`. Для дополнительной проверки на установленном ty выполните `EDIT_TEST_TY=1 swift test`.
+In **Formatting**, **Language Servers**, and **Inlay Hints**, the language picker changes global preferences for that language without changing the open document. Use **Tools & Trust** for package overrides.
 
-## Автодополнение
+## Project tools and trust
 
-Начните вводить имя или поставьте точку после объекта. Edit запрашивает варианты после двух символов имени и сразу после символов, которые указал сервер. Для ручного вызова выберите **Edit → Show Completions** (⌃Space). Если macOS перехватывает сочетание для смены раскладки, используйте меню.
+When edit finds a server for a file, it asks whether to trust the folder. **Stay Restricted** keeps editing, search, highlighting, and saving available. It skips shell and mise environment loading, servers, external formatters, and version checks. **Trust Until Closed** lasts until closing or changing projects. **Always Trust This Project** also applies to future changes in that folder.
 
-Выберите вариант стрелками ↑ и ↓ или клавишами Page Up и Page Down. Если доступна документация, её можно прокручивать клавишами ⇧Page Up и ⇧Page Down. Подтвердите выбор клавишей Return, Tab или щелчком мыши. Esc закрывает список.
+Only trust familiar projects. Shell profiles, manager settings, tools, and child processes can run code, read files, and use the network with your permissions. **Settings → Tools & Trust → Revoke Project Trust** stops tools launched by edit. Earlier actions and detached processes can persist.
 
-Если сервер предложил импорт, Edit добавит его вместе с выбранным именем. Например, для `defaultdi` можно выбрать `defaultdict` из `collections`. Одно нажатие ⌘Z отменит обе правки.
+See the [server and formatter list](../README.md#language-support). Install the tools separately. In **Settings → Tools & Trust → Project Tools**, choose a root, interpreter, server, formatter, or executable for the detected package. Package choices override window root settings, which override global language preferences. Explicit paths stay pinned if a tool disappears. Choose **Automatic** to resume discovery.
 
-При вводе аргументов Edit подсвечивает текущий параметр. Для ручного вызова выберите **Edit → Show Signature Help** (⌃⇧Space). Если сервер вернул несколько сигнатур, их можно переключать стрелками ↑ и ↓.
+The window root bounds trust and discovery. edit checks ancestors of the file up to that boundary or a nested Git repository. The tree and search retain the whole window scope. **Environment Details** shows selected paths and sources without variable values. **Installed Versions** shows version checks. **Reset Project Tools** clears package overrides. You can add executable directories in **Tools & Trust**.
 
-Если вариант содержит сниппет, Tab и ⇧Tab перемещают между полями. Esc завершает переходы. Для проверки на Elixir подключите `expert` с аргументом `--stdio` через **Settings → Language Servers**. В Mix-проекте введите `Enum.ma` и выберите `map(enumerable, fun)`.
+### Environment selection
 
-## Подсказки и навигация
+After trust, edit starts an interactive login shell in your home directory and keeps exported variables in memory. An existing terminal may have additional variables. Tools launch directly without shell aliases or functions.
 
-Наведите указатель на имя функции, класса или переменной. По умолчанию через 400 мс Edit покажет сигнатуру и документацию, если сервер их предоставил. На подчёркнутом участке сначала откроется диагностика. Если сервер прислал ещё и документацию, кнопки **Documentation** и **Diagnostic** переключают содержимое карточки. Текст прокручивается независимо от панели действий внизу.
+Choose **Project Tools → Environment** for the package and language.
 
-Закрепите карточку кнопкой с булавкой или откройте её через **Show Hover** (⌥⌘K). Повторное ⌥⌘K переключает диагностику и документацию, когда доступны обе. Page Up и Page Down прокручивают закреплённую карточку. Esc закрывает её.
+| Choice | How it works |
+| --- | --- |
+| Automatic | Checks from the working root up to the search boundary. Uses mise for `mise.toml`, `.mise.toml`, their local variants, and `.config/mise/config.toml`. For `.tool-versions`, considers installed managers, shim order on PATH, and active mise. Choose manually if ambiguous. Defaults to Shell without configuration. |
+| Shell | Keeps the login shell environment, including active shims. |
+| mise | Runs `mise exec -- /usr/bin/env -0` in the working root with automatic installation disabled. edit never runs `mise trust`. Check mise configuration and trust in your terminal if loading fails. |
+| asdf | Prepends `$ASDF_DATA_DIR/shims` or `~/.asdf/shims` to PATH. The shim selects the version at launch. |
 
-| Команда в Navigate | Клавиши |
-|---|---|
-| Go to Definition | ⌘Click по имени или F12 под текстовым курсором |
-| Go to Implementation | ⌥⌘Click по имени или ⌥F12 под текстовым курсором |
+Managers interpret their own configuration and may use settings outside the project. Explicit paths and package tools can take priority over PATH. Servers and CLI formatters run in the working root. Environment loading errors block launch.
+
+**⚠ mise** means a requested version is missing and edit selected a system program. Launch remains available. Click the warning and check **Environment Details** for the version and actual path. The warning clears when mise confirms installation. This check uses `mise ls --current --no-global --offline --json` and skips the warning if the query is unavailable.
+
+Files in one working root share an environment. About once a second, edit checks known configuration files, `.env`, the selected shim directory, and the mise installation index when applicable. Installing tools or running `asdf reshim` triggers rediscovery. After changing shell profiles or sourced files, choose **Reload Environment**. Environment changes restart the active server.
+
+### Language-specific discovery
+
+- **Python** checks `pyproject.toml`, `setup.py`, `setup.cfg`, uv workspaces, and `.venv`, `venv`, `env`, or `.env` directories with `pyvenv.cfg`. Simple numeric `requires-python` constraints apply when the version is known. **Choose Environment Folder…** preserves virtual environment symlinks and sets `configuration.environment.python` for ty. In Automatic mode, ty can use its own configuration. A local Ruff can work alongside a global ty.
+- **Elixir** uses the nearest `mix.exs` and literal `apps_path` in umbrellas. For dynamic settings, select the shared root manually. Discovery never evaluates `mix.exs`.
+- **JavaScript and TypeScript** use Node, local `node_modules/.bin`, and the TypeScript SDK. Discovery understands `workspaces` arrays in `package.json` and simple `packages` lists in `pnpm-workspace.yaml`. It skips execution of PnP and bundler configuration.
+- **Swift** checks SwiftPM, BSP, Xcode, and installed toolchains. Full Xcode indexing may require a separate build server.
+- **Rust** requires installed components behind rustup proxies. rustfmt requires a known edition. Discovery skips builds when identifying Cargo workspace members.
+- **Eiffel** uses gelsp and answers `workspace/configuration`. Select an ECF under **Project Tools** if several exist. The default target is optional. XML containing external declarations is skipped.
+
+Discovery handles simple literals and one wildcard per path segment. For complex TOML, YAML, PEP 440 constraints, rustup, or Mix settings, verify paths in **Environment Details**.
+
+## Language servers
+
+Choose a server or **None** under **Settings → Language Servers**. **Add Server…** activates a custom server. Pick an executable and enter one argument per line without shell quotes, for example `pyright-langserver` with `--stdio`. Paths containing spaces stay together. Edit or remove entries under **Custom Servers**. Removing the active one restores the language default.
+
+Servers receive document text and must support stdio and UTF-16 positions. edit uses one active server per language and shares a process among compatible documents. Changing the root, server, or environment may restart it. Both push and pull diagnostics are supported.
+
+### Diagnostics and hints
+
+Hover over underlined text to read diagnostics for the current buffer. Click the status bar counts or press **⌘⇧M** for **Problems**. Choose **Project** or **Current File**. Filter by path, message, source, or code. Each of four severity icons shows the filtered count and toggles visibility. F8 and ⇧F8 cycle through matches. Click a row to open the file and expand details, copy the message, follow related locations, or use **Quick Fix…** when available. ↑ collapses details.
+
+In **Language Servers**, toggle **Semantic Highlighting**. Under **Inlay Hints**, toggle type and parameter hints separately per language. Hints require server support and stay outside selections, copied text, and saved files. Hover for details, ⌘Click to follow a supplied location, or choose **Insert Type Annotation** if the server provided an edit. ⌘Z undoes it.
+
+### Completions and signatures
+
+Suggestions appear after two name characters or a server trigger such as a dot. Press **⌃Space** or choose **Edit → Show Completions** if macOS uses the shortcut. Browse with arrows or Page Up/Down, scroll documentation with ⇧Page Up/Down, and accept with Return, Tab, or a click. Esc dismisses.
+
+An offered import is applied with the completion, such as `defaultdict` from `collections`. ⌘Z undoes both. In snippets, Tab and ⇧Tab move between fields and Esc exits. Try `Enum.ma` in a Mix project with Expert (`--stdio`) and select `map(enumerable, fun)`.
+
+As you type arguments, the active parameter is highlighted. **Edit → Show Signature Help** (⌃⇧Space) opens signatures manually. Switch overloads with ↑ and ↓.
+
+## Code navigation
+
+| Action | Shortcut |
+| --- | --- |
+| Go to Definition | ⌘Click or F12 |
+| Go to Implementation | ⌥⌘Click or ⌥F12 |
 | Go to Type Definition | ⌃F12 |
 | Find All References | ⇧F12 |
-| Next Reference / Previous Reference | ⌥F8 / ⌥⇧F8 |
-| Show Last References | Через меню Navigate |
-| Go to Symbol in File | ⌘⇧O |
-| Go to Symbol in Project | ⌘T |
+| Next / Previous Reference | ⌥F8 / ⌥⇧F8 |
+| Go to Symbol in File / Project | ⌘⇧O / ⌘T |
 | Show Hover | ⌥⌘K |
-| Go Back | ⌃− |
-| Go Forward | ⌃⇧− |
 
-Go to Definition, Go to Implementation и Show Hover также доступны в контекстном меню. Если найдено несколько определений, выберите строку из списка. Переход внутри файла сохраняет несохранённый буфер и историю отмены. При смене файла Edit выполняет обычное сохранение с проверкой конфликтов. Можно открывать локальные определения вне проекта, включая файлы .pyi. Корень проекта при этом сохраняется.
+Hover for 400 ms by default to see signatures and documentation. Diagnostics appear first on underlined text. Pin the card or press ⌥⌘K and scroll with Page Up/Down. Repeat the shortcut to switch between documentation and diagnostics. Esc closes it. **Settings → Diagnostics** controls automatic hover, delay, and Quick Fix visibility. Manual hover remains available.
 
-Для Python команда Go to Implementation ищет исходник в .py или .pyw. Если сервер не поддерживает поиск реализации или не нашёл исходник, Edit запрашивает определение. В этом случае можно попасть на базовый класс. Если сервер вернул только .pyi, курсор останется на месте.
+Choose among multiple definitions in the results list. Jumps within a file keep unsaved text and undo history. Switching files saves with conflict checks. Local definitions outside the project can open without changing its root. For Python implementations, edit looks for `.py` or `.pyw` and falls back to definitions, possibly a base class. If only `.pyi` stubs are available, the cursor stays put.
 
-История запоминает до 100 мест с позицией курсора и прокруткой. В неё попадают переходы к определениям, реализациям и строкам, открытие текстовых файлов из дерева и результатов поиска. После возврата новый переход заменяет ветку вперёд. Смена проекта очищает историю, переключение сервера её сохраняет.
+In **⌘P**, type `@name` for file symbols or `#name` for project symbols. A lone `@` selects the current symbol. Project search starts with the first letter and uses the active file’s server. Escape literal leading characters with `\@` or `\#` in Files. Text mode treats both literally.
 
-### Символы и использования
+Servers can highlight occurrences under the cursor. Filter references by path or line text and toggle **Include Declaration** to query again. Use arrows, Return, and Esc to navigate, open, and close. Reference shortcuts cycle through the full list. **Navigate → Show Last References** restores the selection and filter. Use ↻ to refresh while keeping the path and position. Search again after editing the source.
 
-Поставьте курсор на имя. Если сервер поддерживает подсветку, Edit отметит вхождения в текущем файле. Для перехода к типу или поиска всех использований можно также щёлкнуть по имени правой кнопкой.
+### Refactoring
 
-В поиске файлов ⌘P введите `@имя` для текущего файла или `#имя` для проекта. Один знак `@` открывает список с выделенным текущим символом. Поиск по проекту начинается с первой буквы и использует активный сервер языка открытого файла. Чтобы найти файл с именем, начинающимся на `@` или `#`, введите `\@` или `\#`. В режиме поиска текста эти знаки работают как обычные символы.
+Use **F2** to rename a symbol, **⌘.** for code actions on a name, diagnostic, or selection, and **⌥⇧O** to organize imports manually. Rename and code actions also appear in the context menu. Python rename options include ty, BasedPyright, and pylsp. For import sorting, try Ruff with the argument `server`.
 
-В списке использований можно фильтровать по пути или фрагменту строки. Флажок **Include Declaration** запрашивает у сервера выдачу с объявлением или без него. Стрелки меняют выбор, Return открывает результат, Esc закрывает список. ⌥F8 и ⌥⇧F8 обходят полный список по кругу. **Navigate → Show Last References** возвращает к последнему выбору. При повторном открытии сохраняется фильтр. Кнопка ↻ повторяет запрос и восстанавливает выбор по файлу и позиции. После изменения исходного файла поставьте курсор на символ и запустите поиск заново.
+Review multi-file changes by expanding files in the comparison. Return applies all changes and Esc cancels. Request edits again if files changed. Dynamic attributes and unknown types can hide references. Run project tests after renaming a public method.
 
-## Рефакторинг
+Use ⌘Z for local changes. **Edit → Undo Project Edit / Redo Project Edit** keeps one project operation in memory until you switch projects or quit. Further changes to affected files can block undo. Applying a project edit also saves pending text in the affected open document. Undo keeps that text.
 
-| Команда в Edit | Управление |
-|---|---|
-| Rename Symbol | F2 на имени, затем Return или Esc |
-| Code Actions | ⌘. на имени, ошибке или выделении |
-| Organize Imports | ⌥⇧O |
-| Undo Project Edit / Redo Project Edit | Через меню Edit |
+Only text edits within the project are supported. Actions requiring server commands show an explanation. Refactoring is disabled during cancellable external editing sessions.
 
-Rename Symbol и Code Actions доступны также по правому щелчку. Если сервер поддерживает действия, в карточке ошибки доступна кнопка Quick Fix. Состав меню зависит от активного сервера. Для Python переименование поддерживают ty, BasedPyright и pylsp. Для сортировки импортов можно выбрать Ruff с аргументом `server`. Сортировка запускается вручную.
+### Connection recovery
 
-При изменении нескольких файлов Edit показывает сравнение. Раскройте файл, чтобы увидеть исходные и новые строки. Return применяет все правки, Esc отменяет операцию. Если содержимое файла изменилось, запросите правки заново. Сервер может пропустить обращения через динамические атрибуты или параметры без известного типа. После переименования публичного метода проверьте тесты проекта.
+On disconnect, malformed transport data, or startup timeout, edit retries once with the same trusted server and environment. Another failure within a minute requires a manual restart. Recovery resends current text and leaves prior diagnostics **Pending** with fixes disabled until refreshed. Formatting, rename, and code actions require a new request.
 
-Правки в текущем файле отменяются через ⌘Z. Для изменений проекта Edit хранит последнюю операцию в памяти до смены проекта или закрытия приложения. При последующих изменениях затронутых файлов отмена блокируется. Проектная операция сохраняет и ранее введённый текст в затронутом открытом документе. При отмене этот текст остаётся.
+Under **Tools & Trust**, choose **Restart Server** after dependency changes or inspect **Last Issue** and **Recent Events**. **Copy Diagnostics** includes status and up to 30 session events, excluding source, arguments, paths, and arbitrary server messages. The environment’s **Copy Report** includes local paths.
 
-В специальных сеансах внешнего редактирования с возможностью отмены сеанса рефакторинг отключён. Edit поддерживает только текстовые правки внутри проекта. Действия, требующие команды сервера, показываются с пояснением и недоступны для запуска.
+LSP header errors report the message number, header size, and first case-sensitive `Content-Length:` offset. A positive offset may indicate unexpected leading data. Invalid JSON-RPC reports body size. Neither includes response or document text.
 
-## EditorConfig
+## Formatting
 
-Edit ищет файлы [.editorconfig](https://spec.editorconfig.org/) от папки документа вверх до `root = true` или корня файловой системы, включая папки выше открытого проекта. Ближайшие правила имеют приоритет. В одном файле побеждает последняя подходящая секция. Значение `unset` отменяет унаследованное правило. Изменения конфигурации подхватываются при очередной проверке диска.
+Choose **Settings → Formatting → Formatter** per language or **Tools & Trust → Project Tools → Formatter** per package. **Inherit** uses project settings and **Use Global Setting** at the root restores language preferences. You can keep ty for suggestions and use Black for formatting. **Automatic** can use a capable active server or a configured CLI fallback such as Ruff for Python. **None** disables formatting.
 
-В строке состояния видны тип и размер отступа и окончание строк. Щелчок открывает меню с шириной табуляции и ссылками на файлы настроек. Правила проекта действуют поверх **Settings → Formatting** и не меняют сохранённые настройки языка.
-
-- `indent_style`, `indent_size` и `tab_width` управляют отступами и отображением табуляции. Tab добавляет отступ, ⇧Tab уменьшает его. Выделите несколько строк, чтобы сдвинуть их вместе. Enter продолжает отступ текущей строки. Форматтеры получают размер уровня отступа и признак использования пробелов.
-- `end_of_line` задаёт LF, CRLF или CR. При отсутствии правила Enter использует первое окончание строки из файла, по умолчанию LF.
-- При ⌘S после форматтера Edit применяет `end_of_line`, `trim_trailing_whitespace` и `insert_final_newline`. При переключении и закрытии эти правила действуют на отредактированный файл, даже если автосохранение уже записало текст. Автосохранение по таймеру или при потере фокуса сохраняет ввод как есть.
-- `charset = utf-8-bom` добавляет сигнатуру UTF-8 при записи, `charset = utf-8` убирает её. Без правила Edit сохраняет исходное наличие BOM. Сигнатура не попадает в текст, поиск или запросы LSP. Остальные кодировки и `spelling_language` не поддерживаются.
-- Расширение `max_line_length = 100` показывает вертикальную линию после сотой колонки. Edit не вставляет переносы. Значение `unset` убирает направляющую. Для CLI-форматтеров доступна подстановка `{maxLineLength}`.
-
-Backspace в начальном отступе возвращает курсор к предыдущему уровню. При выделении и внутри текста действует обычное удаление. Если в конфигурации нет правил отступов и вы не задали их для языка, Edit при открытии проверяет до 500 непустых строк в первых 64 КиБ. При неоднозначном результате остаются настройки языка. Пункт **Detected from File** в меню отступов указывает на автоопределение. **Reset Language Indentation** снимает ручной выбор для языка.
-
-Edit подсвечивает секции, ключи, значения и комментарии в файлах `.editorconfig`. Маски совместимы с [editorconfig-core-test](https://github.com/editorconfig/editorconfig-core-test), включая диапазоны `[a-z]`. Для буквального дефиса поставьте его первым, например `[-az]`.
-
-Для проверки совместимости запустите `scripts/test-editorconfig.sh`. Нужны Swift, Git и CMake с CTest. При первом запуске скрипт загружает закреплённую ревизию официальных тестов в `.build`. Для повторного запуска сеть не нужна.
-
-## Форматирование
-
-Нажмите название языка в строке состояния и откройте **Formatter**. Выбор сохраняется отдельно для каждого языка в настройках приложения. Можно оставить ty для подсказок и выбрать Black для форматирования. В режиме **Automatic** Edit использует активный сервер с поддержкой форматирования. Для Python запасной вариант — установленный Ruff CLI. **None** отключает форматирование.
-
-| Команда | Клавиши |
-|---|---|
+| Action | Shortcut |
+| --- | --- |
 | Format Document | ⌥⇧F |
 | Format Selection | ⌃⌥F |
-| Отменить запрос | Esc |
-| Отменить результат | ⌘Z |
+| Cancel request | Esc |
+| Undo result | ⌘Z |
 
-Обе команды есть в меню Edit и по правому щелчку. Black форматирует целые строки выделения, Ruff поддерживает диапазон. Blue и проверенная версия Expert работают со всем документом. Если форматтер меняет соседние строки, Edit показывает сравнение перед применением.
+Both commands appear under **Edit** and in the context menu. Black expands selections to whole lines. Ruff accepts ranges. Blue and the tested Expert version format whole documents. If neighboring lines change, review the comparison before applying.
 
-**Format on Save** изначально выключен. Он действует при ⌘S и нажатии Save. Автосохранение, переход в другой файл и закрытие окна не запускают форматтер. Если форматтер завершился с ошибкой, Edit показывает сообщение и сохраняет введённый текст с обычной проверкой конфликтов.
+**Format on Save** defaults to off and runs only on explicit save. Autosave, file switches, and closing skip it. On failure, edit reports the error and saves your input with normal conflict checks.
 
-### Своя команда
+LSP document and range formatting are negotiated separately. Both send the current document, UTF-16 positions where applicable, and effective `tabSize` and `insertSpaces`. On-type formatting stays off. A `null` response means no edits and keeps the selected tool. Expert may return it while indexing. Retry after indexing.
 
-В **Settings → Formatting → Add Formatter…** укажите название и путь к доверенной программе или её имя. Введите по одному аргументу на строку. Для `ruff format --stdin-filename {file} -` введите `ruff` в поле Executable и четыре строки в Document arguments.
+### Custom formatters
+
+In **Settings → Formatting → Add Formatter…**, supply a name and a trusted executable or path. For `ruff format --stdin-filename {file} -`, set **Executable** to `ruff` and enter one argument per line in **Document arguments**.
 
 ```text
 format
@@ -263,6 +265,37 @@ format
 -
 ```
 
-Программа запускается в корне проекта, читает текущий документ из stdin и возвращает полный текст в stdout в UTF-8. Сообщения пишутся в stderr. При успехе код выхода равен нулю. Используйте режим без записи в исходный файл. Программа работает с правами вашего пользователя. Edit запускает её напрямую, кавычки вокруг путей и команды оболочки не нужны.
+The process runs directly in the working root with your permissions. Omit shell quotes. Read the full UTF-8 buffer from stdin, return the full document on stdout, and send diagnostics to stderr. Use a mode that leaves the source file untouched and exits with zero on success. **Selection arguments** is a separate complete list. Leaving it blank disables selection formatting.
 
-Поле Selection arguments задаёт отдельный полный список аргументов для выделения. Если оставить его пустым, команда Format Selection будет отключена. [Подстановки и примеры проверки](lsp.md#форматирование).
+| Placeholder | Value |
+| --- | --- |
+| `{file}`, `{filename}`, `{directory}`, `{project}` | Full path, filename, containing directory, project root |
+| `{tabSize}`, `{insertSpaces}` | Indent width and `true` or `false` |
+| `{maxLineLength}` | EditorConfig `max_line_length`. Missing values prevent launch. |
+| `{startLine}`, `{startColumn}` | Selection start |
+| `{endLine}`, `{endColumn}` | Exclusive end |
+| `{lastLine}` | Last affected line, inclusive |
+
+Substitution happens once per argument. CLI positions start at one and columns count Unicode scalars. Black accepts `--line-ranges={startLine}-{lastLine}`. For Ruff, enter `--range` and then `{startLine}:{startColumn}-{endLine}:{endColumn}` on the next line.
+
+Commands have ten seconds. Standard streams use temporary files in a private directory removed afterward. Launch failures, invalid UTF-8, and empty output for nonempty input invalidate edits. Both CLI and LSP check the buffer and disk. Changing text, server, or formatter cancels a pending request.
+
+## EditorConfig
+
+edit reads [EditorConfig](https://spec.editorconfig.org/) files from the document folder up to `root = true` or the filesystem root, even above the project. Closer files and later matching sections win. `unset` clears inherited rules. Disk checks pick up changes. Click indentation and line ending details in the status bar to see tab width and configuration links. Project rules override language preferences without changing them.
+
+| Property | Behavior |
+| --- | --- |
+| `indent_style`, `indent_size`, `tab_width` | Control indentation, displayed tabs, and formatter options |
+| `end_of_line` | LF, CRLF, or CR. Otherwise Enter uses the first existing ending or LF. |
+| `trim_trailing_whitespace`, `insert_final_newline` | Clean up edited files on explicit save, switch, and close |
+| `charset` | `utf-8-bom` adds a BOM and `utf-8` removes it. Otherwise the original BOM is preserved outside text, search, and LSP. |
+| `max_line_length` | Draws a column guide without inserting line breaks |
+
+Other encodings and `spelling_language` are unsupported. Explicit save applies line endings and cleanup after formatting. Leaving an edited file applies them even after autosave. Timer and focus saves preserve raw input.
+
+Tab and ⇧Tab adjust one or several lines. Enter continues indentation. Backspace in leading whitespace returns to the previous level. Without explicit rules or language settings, edit samples up to 500 nonempty lines in the first 64 KiB. Ambiguous results keep language defaults. Check **Detected from File** or choose **Reset Language Indentation** to clear an override.
+
+The editor highlights `.editorconfig` sections, keys, values, and comments. Globs support ranges such as `[a-z]`. Put a literal hyphen first, as in `[-az]`.
+
+[Plugin development](plugin-development.md) · [Integration tests](../Tests/README.md) · [Design principles](design-principles.md)

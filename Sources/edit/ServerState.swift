@@ -33,7 +33,7 @@ struct ServerIssue {
   var advice: String {
     switch kind {
     case .framing, .invalidJSON:
-      return "Edit couldn’t read the server’s response. Restart the server or check for an update."
+      return "edit couldn’t read the server’s response. Restart the server or check for an update."
     case .connection:
       return "The connection closed unexpectedly. Restart the server to restore language features."
     case .timeout:

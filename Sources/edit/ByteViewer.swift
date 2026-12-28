@@ -22,7 +22,7 @@ struct UnsupportedFile: View {
             "Check Text loads the entire file into memory and opens it for editing if it’s UTF-8 text."
           )
         } else {
-          Text("Edit couldn’t recognize this file as text. You can view its raw bytes.")
+          Text("edit couldn’t recognize this file as text. You can view its raw bytes.")
         }
       }.foregroundStyle(.secondary).multilineTextAlignment(.center)
       HStack(spacing: 12) {

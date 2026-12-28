@@ -1,4 +1,4 @@
-"""Deterministic stdio peer for Edit tests."""
+"""Deterministic stdio peer for edit tests."""
 import json
 import os
 import sys

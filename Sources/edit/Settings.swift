@@ -22,7 +22,8 @@ enum SettingsSection: String, CaseIterable {
   func matches(_ text: String) -> Bool {
     let keywords =
       switch self {
-      case .tools: "trust project tools path"
+      case .tools:
+        "trust project tools path root environment interpreter server restart formatter versions diagnostics"
       case .appearance:
         "theme font size sidebar location left right icy violet monochromator markdown remote images badges"
           + " text editor wrap lines show whitespace spaces tabs selection never always"

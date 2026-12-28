@@ -4,6 +4,10 @@ import Testing
 @testable import edit
 
 @Test func settingsSearch() {
+  for query in ["project tools", "project formatter", "environment", "restart server"] {
+    #expect(SettingsSection.tools.matches(query))
+  }
+  #expect(SettingsSection.allCases.filter { $0.matches("format on save") } == [.formatting])
   #expect(SettingsSection.allCases.filter { $0.matches("  Add FORMATTER ") } == [.formatting])
   #expect(SettingsSection.allCases.filter { $0.matches("hover") } == [.diagnostics])
   #expect(SettingsSection.allCases.allSatisfy { $0.matches("") })

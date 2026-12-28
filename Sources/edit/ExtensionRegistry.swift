@@ -20,7 +20,7 @@ struct ExtensionRegistry: Sendable {
 
   static func installed() -> Self {
     var registry = builtins
-    let directory = URL.applicationSupportDirectory.appendingPathComponent("Edit/Plugins")
+    let directory = URL.applicationSupportDirectory.appendingPathComponent("edit/Plugins")
     if FileManager.default.fileExists(atPath: directory.path) { registry.load(directory) }
     return registry
   }

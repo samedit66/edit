@@ -68,7 +68,7 @@ struct Framer {
 final class LSPTransport: Sendable {
   let process = Process()
   private let input = Pipe()
-  private let writer = DispatchQueue(label: "Edit.LSP.write")
+  private let writer = DispatchQueue(label: "edit.LSP.write")
   let messages: AsyncThrowingStream<Data, Error>
   private let events: AsyncThrowingStream<Data, Error>.Continuation
 

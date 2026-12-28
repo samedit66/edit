@@ -30,12 +30,12 @@ final class Delegate: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSW
       bar.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = m
       return m
     }
-    let app = menu("Edit")
+    let app = menu("edit")
     app.addItem(withTitle: "Settings…", action: #selector(settings), keyEquivalent: ",").target =
       self
     app.addItem(.separator())
     app.addItem(
-      withTitle: "Quit Edit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+      withTitle: "Quit edit", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     let file = menu("File")
     for (name, key, action) in [
       ("New File", "n", #selector(newFile)), ("New Folder…", "N", #selector(newFolder)),
@@ -224,7 +224,7 @@ do {
   let delegate = Delegate(target: target, registry: registry, wait: wait)
   application.setActivationPolicy(.regular)
   if Bundle.main.bundleIdentifier != "local.edit.texteditor",
-    let url = Bundle.module.url(forResource: "Edit", withExtension: "icns"),
+    let url = Bundle.module.url(forResource: "caret", withExtension: "icns"),
     let icon = NSImage(contentsOf: url)
   {
     application.applicationIconImage = icon

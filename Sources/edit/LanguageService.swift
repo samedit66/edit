@@ -502,7 +502,7 @@ final class LanguageService {
       let file = LanguageServerRegistry.executable(
         tools.command(provider.executable), path: tools.environment["PATH"] ?? "")
     else {
-      unavailable("Edit couldn’t find " + (provider.executable as NSString).lastPathComponent)
+      unavailable("edit couldn’t find " + (provider.executable as NSString).lastPathComponent)
       return
     }
     let detached = configured ? tools.detachedFiles : nil

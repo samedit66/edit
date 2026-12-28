@@ -149,6 +149,7 @@ struct EditWindow: View {
     return context
   }
   @State private var askTrust = false
+  @State private var choosingLanguage = false
   @State var go = false
   @State var location = ""
   let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
@@ -226,18 +227,7 @@ struct EditWindow: View {
     .onChange(of: model.shouldOfferTrust, initial: true) {
       askTrust = model.shouldOfferTrust
     }
-    .alert("Trust this project?", isPresented: $askTrust) {
-      Button("Stay Restricted", role: .cancel) { model.trust.asked = true }
-      Button("Trust Until Closed") { model.trustProject() }
-      if model.trust.identity?.remember == true {
-        Button("Always Trust This Project") { model.trustProject(remember: true) }
-      }
-    } message: {
-      Text(
-        model.root.path
-          + "\n\nShell profiles, environment managers, language servers, formatters and commands can run project code with your permissions, access files and use the network."
-      )
-    }
+    .projectTrustAlert(model, presented: $askTrust)
     .onChange(of: model.hasProject) { if model.hasProject { toolbar.showProject() } }
     .onChange(of: treeFocus) {
       model.focusedFolder = treeFocus.flatMap { url in
@@ -246,6 +236,16 @@ struct EditWindow: View {
     }
     .onChange(of: left) { toolbar.updateSidebar() }
     .onChange(of: model.sidebar) { toolbar.updateSidebar() }
+    .overlay {
+      if choosingLanguage && model.canSave {
+        Color.clear.contentShape(Rectangle()).onTapGesture { closeLanguagePicker() }
+        LanguagePicker(model: model, theme: theme, dismiss: closeLanguagePicker) {
+          toolbar.settings.show(.tools)
+        }.padding(.trailing, 12).padding(.bottom, 42)
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+      }
+    }
+    .onChange(of: model.activeURL) { choosingLanguage = false }
     .overlay(alignment: .top) { SearchResults(search: model.search, theme: theme).padding(.top, 4) }
     .overlay {
       if let selection = model.recentSelection {
@@ -253,6 +253,11 @@ struct EditWindow: View {
       }
     }
   }
+  private func closeLanguagePicker() {
+    choosingLanguage = false
+    if !model.showingPreview { model.editor.window?.makeFirstResponder(model.editor) }
+  }
+
   private var welcome: some View {
     VStack(spacing: 22) {
       Image(systemName: "square.and.pencil").font(.system(size: 44, weight: .light))
@@ -611,56 +616,14 @@ struct EditWindow: View {
           .frame(width: 7, height: 7).help(
             model.languageService.guidance ?? model.languageService.status)
         }
-        Menu {
-          Picker(
-            "Language",
-            selection: Binding(
-              get: { model.language?.manifest.id },
-              set: { id in
-                model.selectLanguage(model.registry.languages.first { $0.manifest.id == id })
-              }
-            )
-          ) {
-            Text("Unknown").tag(nil as String?)
-            ForEach(model.registry.languages, id: \.manifest.id) { format in
-              Text(format.manifest.name).tag(Optional(format.manifest.id))
-            }
-          }.pickerStyle(.inline)
-          Divider()
-          if model.trust.permit == nil {
-            Button("Trust Project…") { askTrust = true }
-          } else {
-            Button("Revoke Project Trust") {
-              if let path = model.trust.identity?.path { model.trust.forget(path) }
-            }
-          }
-          if let settings = model.toolSettings {
-            ToolMenu(model: model, settings: settings) { toolbar.settings.show(.tools) }
-          }
-          if let registry = model.formatters {
-            FormatterPicker(model: model, registry: registry)
-            if let server = model.languageService.selected {
-              Text(server.name + " · " + model.languageService.status)
-              if let guidance = model.languageService.guidance {
-                Text(guidance)
-                Button("Server Details…") { toolbar.settings.show(.tools) }
-              }
-              if model.languageService.state != .unavailable {
-                Button("Restart Server", action: model.languageService.restart)
-                  .disabled(model.languageService.state == .restarting)
-              }
-            }
-            Button("Formatting Settings…") { toolbar.settings.show(.formatting) }
-            Button("Language Server Settings…") { toolbar.settings.show(.servers) }
-            Divider()
-          }
-          if model.hasLanguageOverride {
-            Button("Reset to Automatic", action: model.resetLanguage)
-          }
-          Button("Raw Bytes") { model.viewBytes() }
+        Button {
+          choosingLanguage = true
         } label: {
-          Text(model.language?.manifest.name ?? "Unknown")
-        }.menuStyle(.borderlessButton).fixedSize().modifier(HoverFeedback()).help("Select Language")
+          HStack(spacing: 4) {
+            Text(model.language?.manifest.name ?? "Unknown")
+            Image(systemName: "chevron.down").font(.caption2)
+          }
+        }.fixedSize().help("Select Language")
       }
     }.buttonStyle(HoverButton(compact: true)).font(.system(size: 12)).padding(.horizontal, 16)
       .frame(height: 42)

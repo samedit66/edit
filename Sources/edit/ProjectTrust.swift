@@ -24,7 +24,7 @@ struct ProjectIdentity: Equatable, Sendable {
 }
 
 @MainActor final class ProjectTrust {
-  static let revoked = Notification.Name("Edit.projectRevoked")
+  static let revoked = Notification.Name("edit.projectRevoked")
   private let preferences: UserDefaults
   private(set) var identity: ProjectIdentity?
   private(set) var permit: ProcessPermit?

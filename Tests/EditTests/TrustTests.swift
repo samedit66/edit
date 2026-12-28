@@ -61,6 +61,26 @@ extension ProjectTests {
   }
 }
 extension ProjectTests {
+  @Test func formatterInheritance() {
+    defer { cleanup() }
+    let prefs = UserDefaults(suiteName: root.lastPathComponent)!
+    defer { prefs.removePersistentDomain(forName: root.lastPathComponent) }
+    let global = FormatterRegistry(preferences: prefs, language: "python")
+    let project = ToolSettings(defaults: prefs, workspace: root, language: "python", folder: root)
+    var package = project
+    package.folder = file.deletingLastPathComponent()
+    let local = FormatterRegistry(preferences: prefs, language: "python", settings: package)
+    global.choice = "server"
+    project["formatter"] = "none"
+    local.choice = "auto"
+    #expect(local.choice == "auto")
+    #expect(global.choice == "server")
+    package["formatter"] = nil
+    #expect(local.choice == "none")
+    project["formatter"] = nil
+    #expect(local.choice == "server")
+  }
+
   @Test func projectPins() throws {
     defer { cleanup() }
     let prefs = UserDefaults(suiteName: root.lastPathComponent)!

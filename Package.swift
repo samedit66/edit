@@ -2,7 +2,7 @@
 import PackageDescription
 
 let package = Package(
-  name: "Edit",
+  name: "edit",
   platforms: [.macOS(.v14)],
   dependencies: [.package(url: "https://github.com/swiftlang/swift-cmark.git", from: "0.9.0")],
   targets: [
@@ -31,7 +31,7 @@ let package = Package(
         "LanguageServer", "SyntaxPlugins", "JSONPlugin", "TOMLPlugin", "HTMLPlugin", "ImagePlugin",
         "PluginAPI", "GitPlugin", "MarkdownPlugin", "PythonPlugin", "ElixirPlugin", "ShellPlugin",
       ],
-      resources: [.copy("Edit.icns"), .copy("Fonts"), .copy("Icons"), .copy("Plugins")]),
+      resources: [.copy("caret.icns"), .copy("Fonts"), .copy("Icons"), .copy("Plugins")]),
     .testTarget(
       name: "EditTests",
       dependencies: [

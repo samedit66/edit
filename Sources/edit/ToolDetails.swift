@@ -81,7 +81,7 @@ struct ToolDetails: View {
         }
       }
     }
-    Section(model.trust.permit == nil ? "Restricted" : "Trusted") {
+    Section("Environment Details") {
       Text(tools.summary).textSelection(.enabled).font(.system(.caption, design: .monospaced))
       if let blocked = tools.blocked { Text(blocked).foregroundStyle(.secondary) }
       HStack {

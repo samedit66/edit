@@ -1,131 +1,130 @@
-# Project Commands в Edit
+# Project Commands in edit
 
-Статус — план. Реализация идёт отдельно от этапов LSP. Каждый подэтап PC.1–PC.10 фиксируем отдельным коммитом.
+Planned work, independent of the LSP milestones. Commit each step from PC.1 through PC.10 separately.
 
-## Назначение
+## Goal
 
-Edit обнаруживает рецепты в `justfile` открытого проекта, показывает их описания и параметры, запускает выбранный рецепт и выводит результат под редактором. В проекте остаётся один источник команд для Edit, терминала и CI. Регистрировать команды вручную, создавать JSON-настройки или устанавливать дополнительные зависимости редактора не нужно.
+Discover recipes in the open project’s `justfile`, show descriptions and parameters, run the chosen recipe, and display output below the editor. Keep one source of commands for edit, the terminal, and CI. Avoid manual registration, JSON settings, and new editor dependencies.
 
-Типичный сценарий — открыть проект, нажать ⌘⇧R, ввести `test`, выбрать рецепт и нажать Return. Если тест упал, нажать на путь в выводе, исправить ошибку и повторить запуск через ⌘R. История навигации позволяет вернуться к предыдущему месту.
+The intended workflow is to open a project, press ⌘⇧R, type `test`, choose a recipe, and press Return. If a test fails, click its path in the output, fix the error, and press ⌘R to rerun. Use navigation history to return to the previous location.
 
-Разделяем три задачи.
+Keep three responsibilities separate.
 
-- LSP отвечает за диагностику, подсказки, навигацию и рефакторинг.
-- Formatter получает буфер через stdin и возвращает полный текст через stdout. Эту правку можно отменить через ⌘Z.
-- Project Commands работает с файлами на диске. Например, `just format` может отформатировать весь проект, а `just serve` может работать до ручной остановки.
+- LSP provides diagnostics, hints, navigation, and refactoring.
+- A formatter reads the buffer on stdin and returns the full text on stdout. ⌘Z can undo the result.
+- Project Commands operate on disk. For example, `just format` may rewrite the whole project and `just serve` may run until stopped.
 
-## Архитектура
+## Architecture
 
-Оставить реализацию в модуле `Sources/edit`. Новые зависимости и изменения PluginAPI пока не нужны.
+Keep the implementation in `Sources/edit`. No new dependencies or PluginAPI changes are needed at this stage.
 
-| Файл | Ответственность |
-|---|---|
-| `ProjectCommands.swift` | Состояние команд текущего проекта, кеш рецептов, последняя команда и активный запуск |
-| `JustCommandProvider.swift` | Поиск justfile, получение метаданных, подготовка аргументов |
-| `CommandRunner.swift` | Запуск, чтение стандартных потоков, остановка группы процессов |
-| `CommandOutput.swift` | Буфер текста, обработка управляющих последовательностей и ссылки |
-| `CommandPicker.swift` | Поиск рецепта, выбор с клавиатуры и ввод параметров |
-| `CommandPanel.swift` | Панель вывода и управление процессом |
-| `Executable.swift` | Общий поиск исполняемых файлов и подготовка окружения |
+| File | Responsibility |
+| --- | --- |
+| `ProjectCommands.swift` | Current project state, recipe cache, last command, and active run |
+| `JustCommandProvider.swift` | Finding the justfile, reading metadata, and preparing arguments |
+| `CommandRunner.swift` | Launch, stream reading, and process group shutdown |
+| `CommandOutput.swift` | Text buffer, control sequences, and links |
+| `CommandPicker.swift` | Recipe search, keyboard selection, and parameter entry |
+| `CommandPanel.swift` | Output panel and process controls |
 
-`Workspace` владеет `ProjectCommands` по аналогии с `ProjectSearch`. Состояние интерфейса обновляется на главном потоке. Обнаружение, чтение потоков и обработка больших объёмов данных выполняются в фоне. Смена проекта сбрасывает состояние. Результаты старых запросов отбрасываются по идентификатору запуска и корню проекта.
+Have `Workspace` own `ProjectCommands` as it owns `ProjectSearch`. Update UI state on the main thread. Run discovery, stream reading, and large data processing in the background. Reset state on project changes. Discard stale responses using the run ID and project root.
 
-Минимальные модели данных оставляют возможность подключить другой источник команд без изменений в механизме запуска.
+Keep the runner independent of the recipe source with these models.
 
-- `ProjectCommand` — идентификатор, полное имя, описание, группы, псевдонимы, параметры.
-- `CommandParameter` — имя, обязательность, описание значения по умолчанию, способ передачи, допустимое количество значений.
-- `CommandInvocation` — URL программы, массив аргументов, рабочий каталог.
-- Состояния запуска — ожидание, подготовка, выполнение, остановка, успех, ошибка с кодом выхода, отмена. Для каждого запуска хранить идентификатор, команду, аргументы, корень, время начала и завершения, вывод.
+- `ProjectCommand` holds ID, qualified name, description, groups, aliases, and parameters.
+- `CommandParameter` holds name, required status, default description, passing convention, and allowed value count.
+- `CommandInvocation` holds executable URL, argument array, and working directory.
+- Track idle, preparing, running, stopping, success, failure with exit code, and cancellation. Record each run’s ID, command, arguments, root, start and end times, and output.
 
-В UserDefaults сохранять только высоту панели. Последнюю команду, аргументы и вывод хранить в памяти до смены проекта или закрытия Edit. Постоянный журнал не вести.
+Persist only panel height in UserDefaults. Keep the last command, arguments, and output in memory until the project changes or edit closes. Avoid a persistent log.
 
-## PC.1. Поиск инструментов и окружение
+## PC.1. Tool discovery and environment
 
-1. Вынести поиск программ из `LanguageServerRegistry.executable` в общий код. Сохранить поддержку абсолютных путей и проверку исполняемого файла.
-2. Учитывать PATH, `~/.local/bin`, `~/.local/share/mise/shims`, `/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin`. Сохранить порядок пользовательских путей и убрать дубликаты.
-3. Передать расширенный PATH процессу just, чтобы его рецепты могли найти uv, mix и elixir при запуске Edit из Finder. Сохранить остальные переменные окружения.
-4. Проверить запуск из Finder и терминала, пути с пробелами, отсутствующую программу и регрессии LSP и CLI-форматтеров. Контракт `CLIFormatting.swift` оставить прежним.
+1. Resolve `just` through existing project tool discovery and environment settings.
+2. Check project trust before metadata queries and execution. Revoking trust must stop the active command and block new runs.
+3. Pass the expanded PATH to just so recipes can find uv, mix, and elixir when launched from Finder. Preserve other environment variables.
+4. Test Finder and terminal launches, paths with spaces, a missing executable, and LSP and CLI formatter regressions. Preserve the `CLIFormatting.swift` contract.
 
-## PC.2. Обнаружение и чтение justfile
+## PC.2. Find and read the justfile
 
-1. Искать `justfile`, `Justfile` и `.justfile` в `Workspace.root` с учётом регистра файловой системы. Разрешить неоднозначность по правилам just или показать понятную ошибку. Не подниматься в родительский каталог и не обходить вложенные проекты.
-2. Использовать текущую логику `Target` из `Project.swift`. Для папки корнем служит сама папка, для файла — ближайший родитель с `.git` либо каталог файла.
-3. Запрашивать метаданные с явно выбранным файлом. На локальной версии just 1.60.0 проверена команда:
+1. Look for `justfile`, `Justfile`, and `.justfile` directly in `Workspace.root`, respecting filesystem case sensitivity. Follow just’s ambiguity rules or show a clear error. Skip ancestors and nested projects.
+2. Reuse `Target` in `Project.swift`. Use the opened folder itself or, for a file, its nearest ancestor containing `.git` or its own directory.
+3. Request metadata with an explicit file. The following command was verified locally with just 1.60.0.
 
    ```sh
    just --justfile /project/justfile --dump --dump-format json
    ```
 
-4. Разобрать ответ в памяти через Decodable. JSON служит для обмена с процессом. Не сохранять дамп на диск. Не запускать рецепты или `just --evaluate` для получения списка.
-5. Показать публичные рецепты, документацию, параметры, группы и импортированные рецепты. Скрыть приватные по метаданным just. Искать по псевдонимам без дублирования строк. Для модулей использовать полные имена вроде `db::migrate`. Зависимости и вычисление выражений оставить just.
-6. Различать отсутствие файла, отсутствие just, пустой список, синтаксическую ошибку и несовместимый формат ответа. Показать сообщение just и предложить открыть файл или повторить обнаружение.
-7. Проверить рецепты без аргументов, с параметрами, группами, приватностью, модулями, псевдонимами и импортами на тестовых файлах и реальном just.
+4. Decode the response in memory using Decodable. Keep the JSON dump off disk. Never run recipes or `just --evaluate` to list commands.
+5. Show public recipes, documentation, parameters, groups, and imports. Hide private recipes using metadata. Search aliases without duplicate rows. Use qualified module names such as `db::migrate`. Leave dependencies and expression evaluation to just.
+6. Distinguish a missing file, missing just, empty list, syntax error, and incompatible response. Show just’s message and offer to open the file or retry discovery.
+7. Test zero-argument and parameterized recipes, groups, privacy, modules, aliases, and imports with fixtures and real just.
 
-## PC.3. Состояние проекта и обновление списка
+## PC.3. Project state and refresh
 
-1. При открытии проекта проверить наличие файла. При первом открытии списка команд загрузить метаданные. Без явного запуска пользователя ни один рецепт не выполняется.
-2. Использовать существующий таймер в `Window.swift` для лёгкой проверки изменений файла. Не запускать just каждую секунду.
-3. Сбрасывать кеш при создании, изменении, переименовании и удалении justfile. После сохранения в Edit обновлять открытый список. При повторном открытии перепроверять импорты и модули. Если зависимости нельзя надёжно перечислить, повторить запрос метаданных.
-4. Добавить Refresh Commands и Open Justfile. При ошибке обновления исключить запуск устаревшего рецепта.
-5. Проверить все пути смены `Workspace.root`, включая `changeRoot()` и прямое присваивание при сохранении в другом каталоге. Очистить кеш, аргументы, вывод и последнюю команду. Проверить смену проекта во время чтения списка.
+1. Check for the file when opening a project. Fetch metadata on first opening the command list. Require explicit user action to execute a recipe.
+2. Reuse the `Window.swift` timer for lightweight change checks. Avoid invoking just every second.
+3. Invalidate the cache on justfile creation, modification, rename, and deletion. Refresh an open list after saving in edit. Recheck imports and modules when reopening. Query metadata again if dependencies cannot be enumerated reliably.
+4. Add **Refresh Commands** and **Open Justfile**. Block stale recipes after a failed refresh.
+5. Cover every change to `Workspace.root`, including `changeRoot()` and direct assignment when saving elsewhere. Clear cache, arguments, output, and last command. Test switching projects while loading recipes.
 
-## PC.4. Запуск и остановка
+## PC.4. Run and stop
 
-1. Запускать just напрямую с массивом аргументов, явным путём к justfile и рабочим каталогом `Workspace.root`. Не собирать shell-строку. Закрыть stdin для неинтерактивного запуска.
-2. Поддержать одну активную команду на проект без фиксированного тайм-аута. При запуске второй предложить Cancel или Stop and Run. Дождаться завершения первой перед новым запуском.
-3. Читать stdout и stderr независимо и асинхронно. Использовать опыт `LSPTransport.swift`, сохранив отдельный жизненный цикл. Дочитать оба потока после выхода процесса и различать код выхода, сигнал, отмену и ошибку запуска.
-4. Создавать отдельную группу процессов. Проверить `posix_spawn` на macOS. При остановке отправить группе SIGINT, после паузы SIGTERM, затем SIGKILL для зависших процессов. Не сигнализировать группе самого Edit. Процессы, которые самостоятельно отсоединяются от группы, рассматривать отдельно.
-5. Проверить быстрый успех, ошибку, большой одновременный вывод, долгий сервер, зависание, повторную остановку и завершение дочерних процессов. После остановки локального сервера порт должен освобождаться.
+1. Launch just directly with an argument array, explicit justfile path, and `Workspace.root` as the working directory. Avoid shell strings. Close stdin for noninteractive runs.
+2. Allow one active command per project with no fixed timeout. Offer **Cancel** or **Stop and Run** for a second request. Wait for the first process to finish.
+3. Read stdout and stderr independently and asynchronously. Refer to `LSPTransport.swift` while keeping a separate lifecycle. Drain both streams after exit. Distinguish exit status, signal, cancellation, and launch failure.
+4. Create a separate process group and verify `posix_spawn` on macOS. Send SIGINT to the group, then SIGTERM after a delay and SIGKILL for stuck processes. Never signal the editor’s own group. Handle detached processes separately.
+5. Test fast success, failure, simultaneous heavy output, a long-running server, hangs, repeated stops, and child cleanup. A stopped local server must release its port.
 
-## PC.5. Выбор команды и ввод аргументов
+## PC.5. Command picker and arguments
 
-Сделать отдельную панель поверх редактора по образцу поиска проекта. Не смешивать состояние ввода аргументов с `ProjectSearch`. Показывать имя рецепта, описание, группу, параметры, последнюю команду, файл-источник и число результатов. Фильтровать по имени, описанию и псевдонимам.
+Use a separate overlay modeled on project search. Keep argument state independent of `ProjectSearch`. Show recipe name, description, group, parameters, last command, source file, and result count. Filter by name, description, and aliases.
 
-Предлагаемые клавиши проверить на пересечения с текущими и системными командами.
+Check these proposed shortcuts for conflicts with existing app and system commands.
 
-| Действие | Клавиши |
-|---|---|
+| Action | Shortcut |
+| --- | --- |
 | Run Project Command… | ⌘⇧R |
 | Run Last Command | ⌘R |
 | Stop Command | ⌘⌥. |
 | Toggle Command Output | ⌘J |
-| Выбор строки | ↑ ↓ |
-| Открыть форму или запустить | Return |
-| Закрыть список или форму | Esc |
+| Select row | ↑ ↓ |
+| Open form or run | Return |
+| Close list or form | Esc |
 
-В `main.swift` добавить меню Run с этими действиями, Clear Command Output, Refresh Commands и Open Justfile. В меню More из `Toolbar.swift` добавить Run Project Command… без постоянной кнопки на панели.
+Add a **Run** menu in `main.swift` with these commands, **Clear Command Output**, **Refresh Commands**, and **Open Justfile**. Add **Run Project Command…** to **More** in `Toolbar.swift` without a permanent toolbar button.
 
-### Форма параметров
+### Parameter form
 
-| Рецепт | Поведение |
-|---|---|
-| `test:` | Запустить сразу после явного выбора |
-| `test path:` | Обязательное поле |
-| `serve port="8000":` | Разрешить значение по умолчанию |
-| `build target mode="debug":` | Обязательное и необязательное поля |
-| `test *args:` | Ноль или больше отдельных аргументов |
-| `test +args:` | Минимум один аргумент |
+| Recipe | Behavior |
+| --- | --- |
+| `test:` | Run immediately on explicit selection |
+| `test path:` | Require one field |
+| `serve port="8000":` | Allow the default |
+| `build target mode="debug":` | Show required and optional fields |
+| `test *args:` | Accept zero or more separate arguments |
+| `test +args:` | Require at least one argument |
 
-- Учитывать именованные параметры и флаги, если их описывает установленная версия just. Для неподдерживаемой формы параметра показать причину.
-- Не вычислять выражения по умолчанию. Пропускать необязательные аргументы, когда позволяет порядок параметров. Не сдвигать следующие значения на место пропущенного позиционного аргумента.
-- Добавить Current File, Absolute Path, Current Directory, Current Line, File and Line и Choose File…. Для Current File использовать путь относительно проекта. Пример для Elixir — `test/jason_test.exs:42`.
-- Показывать итоговую команду и аргументы перед запуском из формы. Передавать каждое значение отдельно, в том числе пути с пробелами. Для значений внутри shell-рецептов рекомендовать экспортируемые параметры и кавычки.
-- Проверять актуальность рецепта и параметров перед повтором команды. Не добавлять `--yes`. Предупреждать об ограничениях рецептов с `[confirm]` без интерактивного терминала.
-- Проверить клавиатурную навигацию, отмену, возврат фокуса, пустые поля, повтор и отсутствие открытого файла.
+- Support named parameters and flags when described by the installed version of just. Explain unsupported forms.
+- Leave default expressions unevaluated. Omit optional arguments when ordering permits. Never shift later values into a skipped positional slot.
+- Add **Current File**, **Absolute Path**, **Current Directory**, **Current Line**, **File and Line**, and **Choose File…**. Use project-relative paths for Current File. An Elixir example is `test/jason_test.exs:42`.
+- Preview the final command and arguments before running from the form. Pass each value separately, including paths with spaces. Recommend exported parameters and quoting for values in shell recipes.
+- Revalidate the recipe and parameters before repeating. Never add `--yes`. Warn about `[confirm]` limitations without an interactive terminal.
+- Test keyboard navigation, cancellation, focus restoration, empty fields, repeats, and no open file.
 
-## PC.6. Панель вывода
+## PC.6. Output panel
 
-1. В `Window.swift` поместить существующую область документа и `CommandPanel` в вертикально разделённую область `VSplitView`. Оставить дерево проекта слева или справа на всю высоту. Сохранить внешний вид строки состояния и панели специального сеанса.
-2. Использовать `NSTextView` только для чтения в `NSScrollView`. Поддержать выделение, копирование, поиск, моноширинный шрифт и обе темы Icy и Violet.
-3. Показывать команду, состояние, длительность и код выхода. Добавить повтор, остановку, очистку и скрытие. Скрытие панели не останавливает процесс. Индикатор в строке состояния открывает панель.
-4. Обрабатывать UTF-8 на границах блоков, неполные строки, возврат каретки, базовые ANSI-цвета. Удалять неподдерживаемые управляющие последовательности. Определять успех по завершению процесса. Наличие текста в stderr само по себе не означает ошибку.
-5. Добавлять текст порциями каждые 30–50 мс. Начальный лимит — 5 МБ. Удалять старые строки с отметкой об усечении, ограничивать также сверхдлинные строки. Продолжать читать процесс после достижения лимита.
-6. Прокручивать к концу, только если пользователь уже был внизу. При чтении предыдущих строк сохранять позицию и показывать кнопку перехода к концу.
-7. Проверить нагрузку, изменение высоты, скрытие активного запуска и повторное открытие без потери вывода.
+1. In `Window.swift`, place the existing document area and `CommandPanel` inside a `VSplitView`. Keep the project tree full height on either side. Preserve the status bar and special session panel.
+2. Use a read-only `NSTextView` inside an `NSScrollView`. Support selection, copy, search, a monospaced font, and all themes.
+3. Show command, state, duration, and exit code. Provide rerun, stop, clear, and hide. Hiding keeps the process running. A status bar indicator reopens the panel.
+4. Handle split UTF-8 sequences, partial lines, carriage returns, and basic ANSI colors. Strip unsupported control sequences. Determine success from process termination. Output on stderr alone is insufficient to indicate failure.
+5. Append batches every 30–50 ms. Start with a 5 MB limit. Trim old lines with a truncation marker, bound individual long lines, and keep draining output after reaching the limit.
+6. Follow output only when already at the bottom. Otherwise preserve the reading position and show a jump-to-end button.
+7. Test heavy output, resizing, hiding an active run, and reopening without losing output.
 
-## PC.7. Переход из вывода к коду
+## PC.7. Navigate from output to code
 
-Распознавать относительные и абсолютные пути в выводе pytest, Python, Ruff и Elixir.
+Recognize relative and absolute paths in pytest, Python, Ruff, and Elixir output.
 
 ```text
 file.py:12
@@ -136,122 +135,24 @@ lib/example.ex:42
 test/example_test.exs:15
 ```
 
-Разрешать ссылки только на существующие файлы внутри проекта с проверкой нормализованного пути и символических ссылок. Открывать по нажатию через существующий механизм навигации и добавлять исходную позицию в `NavigationHistory`. Проверить пути с пробелами, Unicode, ANSI-цветами, неверными координатами и возврат назад. Результаты команд хранить отдельно от диагностики LSP.
+Allow only existing files inside the project after normalizing paths and resolving symlinks. Open on click through existing navigation and add the origin to `NavigationHistory`. Test spaces, Unicode, ANSI colors, invalid coordinates, and back navigation. Keep command results separate from LSP diagnostics.
 
-## PC.8. Сохранение и внешние изменения
+## PC.8. Saving and external changes
 
-1. Перед запуском вызвать `Workspace.finish()`. При конфликте или неудачном сохранении остановить запуск. Не вызывать Format on Save повторно перед `just format`.
-2. Во время выполнения сохранить обычную проверку внешних изменений через `checkDisk()`. По завершении, ошибке и отмене проверить диск повторно. Команда могла успеть изменить часть файлов.
-3. Для чистого документа перечитать изменённый текст с сохранением курсора, выделения и прокрутки через `TextChangeMapping`. При параллельном вводе показать конфликт и сохранить черновик. Для удалённого файла показать отдельное состояние.
-4. Обновить дерево проекта, поиск и открытый документ LSP. Передать серверу сведения об обнаруженных изменениях файлов, где это поддерживается. Проверить создание, удаление и массовое форматирование.
-5. Внешние изменения не включать в Undo Project Edit. Edit заранее не знает полный набор операций команды. Для восстановления массовых правок использовать контроль версий.
+1. Call `Workspace.finish()` before running. Block launch on conflicts or save failure. Avoid repeating Format on Save before `just format`.
+2. Keep `checkDisk()` active during execution. Check again on completion, failure, or cancellation because partial changes may remain.
+3. Reload a clean document while preserving cursor, selection, and scroll through `TextChangeMapping`. On concurrent typing, show a conflict and keep the draft. Show a distinct state for deletion.
+4. Refresh the tree, search, and open LSP document. Notify the server of detected file changes when supported. Test creation, deletion, and bulk formatting.
+5. Exclude external changes from **Undo Project Edit** because edit cannot predict the command’s full effects. Use version control for bulk recovery.
 
-## PC.9. Завершение работы и ошибки
+## PC.9. Shutdown and errors
 
-- При смене проекта с активной командой предложить Cancel или Stop and Open. После подтверждения остановить процесс и только затем менять корень.
-- В `main.swift` согласовать закрытие окна и `applicationShouldTerminate` с существующим `finishLaunch()` и асинхронной остановкой LSP. Не допускать двойной остановки и зависания приложения.
-- Обработать пропавший исполняемый файл, изменения justfile во время запуска и ошибки чтения потоков. Не подменять состояние текущего запуска при обновлении рецептов.
-- Проверить специальные сеансы внешнего редактирования с отменой и сохранением. Не допускать автоматической записи поверх конфликтующего документа.
-- Проверить закрытие панели, файла, проекта, окна и приложения при работающем процессе. Убедиться, что обычные дочерние процессы завершены.
+- When changing projects during a run, offer **Cancel** or **Stop and Open**. Stop the process before switching roots.
+- In `main.swift`, coordinate window closing and `applicationShouldTerminate` with `finishLaunch()` and asynchronous LSP shutdown. Prevent double stops and hangs.
+- Handle missing executables, justfile changes during runs, and stream errors. Preserve active run state during recipe refresh.
+- Check external editing sessions with cancellation and saving. Prevent automatic writes over conflicting documents.
+- Test closing the panel, file, project, window, and app during execution. Verify normal child processes exit.
 
-## PC.10. Проверка на проектах и документация
+## PC.10. Project checks and documentation
 
-Работать на изолированных копиях доверенных проектов. Сравнить запуск из Edit и терминала, вывод, код выхода, содержимое файлов, навигацию, остановку и повтор. Проверить обе темы, горячие клавиши и большой объём вывода. Запустить тесты Edit, Swift lint, сборку release и проверку подписи. Описать управление и ограничения в документации.
-
-### Python — coloredstrings
-
-Подготовить окружение с pytest и Ruff. Использовать отдельные установки Black и Blue при несовместимых зависимостях.
-
-```just
-# Run tests
-test:
-    uv run pytest
-
-# Format with Black
-black:
-    black src tests
-
-# Format with Blue
-blue:
-    blue src tests
-
-# Format with Ruff
-format:
-    uv run ruff format .
-
-# Check code
-lint:
-    uv run ruff check .
-
-# Test a specific file
-test-file $path:
-    uv run pytest "$path"
-
-# Start HTTP server
-serve $port="8000":
-    uv run python -m http.server --bind 127.0.0.1 "$port"
-```
-
-Проверить ошибку теста с переходом к строке, аргументы с пробелами, изменения нескольких файлов, конфликт с ручным вводом и освобождение порта после Stop.
-
-### Elixir — Jason
-
-```just
-# Run all tests
-test:
-    mix test
-
-# Run a specific test
-test-at $location:
-    mix test "$location"
-
-# Format project
-format:
-    mix format
-
-# Check formatting
-check-format:
-    mix format --check-formatted
-
-# Compile project
-compile:
-    mix compile
-```
-
-Проверить переходы из mix test, подстановку файла и строки, изменения после mix format и синхронизацию с Expert.
-
-### Swift — Edit
-
-Предложение для проверки на самом редакторе. Решение о добавлении justfile в репозиторий принять при реализации.
-
-```just
-# Build editor
-build:
-    swift build
-
-# Run tests
-test:
-    swift test
-
-# Run selected tests
-test-filter $name:
-    swift test --filter "$name"
-
-# Build macOS application
-app:
-    ./scripts/build-app.sh
-
-# Check Swift formatting
-lint:
-    swift format lint --recursive Sources Tests
-```
-
-## За рамками первой версии
-
-- Интерактивный терминал, PTY, ввод паролей и интерактивные оболочки.
-- Параллельные запуски и вкладки процессов.
-- Автозапуск рецептов при открытии проекта или сохранении файла.
-- Редактор рецептов и персональные клавиши для каждой команды.
-- Обход нескольких вложенных justfile.
-- Другие источники команд, включая Makefile, package.json, mix и mise tasks.
-- История команд на диске и автоматическое преобразование вывода в диагностику LSP.
+Use isolated copies of trusted projects. Compare runs in edit and the terminal for output, exit code, file contents, navigation, stopping, and repeating. Check every theme, shortcuts, and large output. Run the editor tests, Swift lint, release build, and signature verification. Document controls and limitations.

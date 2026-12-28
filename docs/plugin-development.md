@@ -1,8 +1,8 @@
-# Расширения Edit · API 1
+# Plugins for edit · API 1
 
-## Добавить текстовый формат без пересборки
+## Add a text format without rebuilding
 
-Создайте файл `~/Library/Application Support/Edit/Plugins/Notes/manifest.json` и перезапустите Edit.
+Create `~/Library/Application Support/edit/Plugins/Notes/manifest.json` with the following contents and restart edit.
 
 ```json
 {
@@ -14,96 +14,96 @@
 }
 ```
 
-Откройте `example.note` через терминал или дерево. Внизу появится Notes. Проверьте создание через ⌘N, поиск по содержимому, сохранение и повторное открытие. Чтобы убрать формат, перенесите папку Notes за пределы Plugins и перезапустите Edit.
+Open `example.note` from the terminal or project tree. Look for **Notes** in the status bar. Try creating a file with ⌘N, searching its contents, saving, and reopening it. To remove the format, move the Notes directory outside Plugins and restart edit.
 
-Для встроенного плагина поместите тот же каталог в `Sources/edit/Plugins/` и пересоберите приложение. Примеры — [Text](../Sources/edit/Plugins/Text/manifest.json) и [Markdown](../Sources/edit/Plugins/Markdown/manifest.json).
+To bundle the plugin, put the same directory in `Sources/edit/Plugins/` and rebuild. See [Text](../Sources/edit/Plugins/Text/manifest.json) and [Markdown](../Sources/edit/Plugins/Markdown/manifest.json).
 
-## Контракт манифеста
+## Manifest rules
 
-| Поле | Ограничения |
+Provide `apiVersion`, `id`, `name`, exactly one file selector, and exactly one of `editor` and `viewer`. Unknown keys and null values are invalid.
+
+| Field | Requirements |
 | --- | --- |
-| `apiVersion` | Число 1 |
-| `id` | Уникальное имя по шаблону `[a-z][a-z0-9._-]*` |
-| `name` | Непустая подпись в интерфейсе |
-| `files.extensions` | Непустой список уникальных суффиксов без точки по шаблону `[a-z0-9][a-z0-9_+-]*`. Первое расширение используется при выборе формата в диалоге создания |
-| `files.names` | Вместо `files.extensions` можно задать непустой список уникальных имён без расширения по шаблону `\.?[a-zA-Z0-9_][a-zA-Z0-9_-]*`. Регистр важен. Такие форматы не добавляются в меню ⌘N. Пример — [Git](../Sources/edit/Plugins/Git/manifest.json) |
-| `editor` | Идентификатор редактора. Встроенный `core.text` работает с UTF-8 без нулевых байтов |
-| `preview` | Необязательный обработчик предпросмотра для редактора. Доступны `markdown.preview`, `html.preview` и `svg.preview` |
-| `syntax` | Необязательная подсветка исходника. Доступны `markdown.syntax`, `python.syntax`, `elixir.syntax`, `json.syntax`, `toml.syntax`, `html.syntax`, `swift.syntax`, `eiffel.syntax`, `xml.syntax`, `yaml.syntax`, `javascript.syntax`, `typescript.syntax`, `css.syntax`, `sql.syntax`, `diff.syntax`, `shell.syntax`, `git.message` и `git.rebase` |
-| `embeddedSyntax` | Необязательный словарь дополнительных меток блоков и идентификаторов обработчиков. Требует поле `syntax` |
-| `languageServer` | Необязательный объект для editor. Поле `languageId` задаёт идентификатор LSP, поле `default` может ссылаться на встроенный сервер для этого языка |
-| `session` | Необязательная панель действий при запуске с файлом. Требует `editor` |
-| `viewer` | Отдельный обработчик файла только для чтения. Исключает editor, preview и syntax. Пример — [`image.viewer`](../Sources/edit/Plugins/Image/manifest.json) |
+| `apiVersion` | Number `1` |
+| `id` | Unique identifier matching `[a-z][a-z0-9._-]*` |
+| `name` | Nonempty display label |
+| `files.extensions` | Nonempty list of unique suffixes without dots matching `[a-z0-9][a-z0-9_+-]*`. The first is used for new files. Matching ignores case. |
+| `files.names` | Alternative list of unique exact names matching `\.?[a-zA-Z0-9_][a-zA-Z0-9_-]*`. Must be nonempty. Matching is case-sensitive. These formats stay out of ⌘N. See [Git](../Sources/edit/Plugins/Git/manifest.json). |
+| `editor` | Editor ID. `core.text` handles UTF-8 without zero bytes. |
+| `preview` | Optional editor preview provider. Choose `markdown.preview`, `html.preview`, or `svg.preview`. |
+| `syntax` | Optional source highlighting provider. See [registered providers](../Sources/edit/BuiltinPlugins.swift) and [bundled manifests](../Sources/edit/Plugins). |
+| `embeddedSyntax` | Optional dictionary mapping extra block labels to providers. Requires `syntax`. |
+| `languageServer` | Optional editor settings with `languageId` and an optional matching built-in `default` server ID. |
+| `session` | Optional action bar for files passed at launch. Requires `editor`. |
+| `viewer` | Read-only handler, mutually exclusive with `editor`, `preview`, and `syntax`. See [image.viewer](../Sources/edit/Plugins/Image/manifest.json). |
 
-Обязательны `apiVersion`, `id`, `name`, ровно одно из полей `files.extensions` и `files.names` и ровно одно из полей `editor` и `viewer`. Неизвестные поля и значения null запрещены. При открытии регистр расширения файла игнорируется.
+The registry reads bundled manifests first, then user manifests, sorting subdirectories by path in each location. The first valid registration claims its entire list. A conflicting extension, filename, ID, or block label rejects the entire later manifest. Registration errors appear at startup. Other plugins remain available. Discovery skips the open project.
 
-Реестр сначала читает встроенные манифесты, затем пользовательские. В каждом каталоге папки обрабатываются по возрастанию пути. Первое успешное объявление получает весь список расширений или имён. Конфликт хотя бы одного расширения, имени файла или id отклоняет весь следующий манифест. Ошибки регистрации показываются при запуске. Остальные плагины остаются доступны. В папках открытого проекта Edit плагины не ищет.
+## Launch sessions
 
-## Действия при запуске
-
-Пример из [Git Rebase](../Sources/edit/Plugins/GitRebase/manifest.json) для API 1
+The [Git Rebase manifest](../Sources/edit/Plugins/GitRebase/manifest.json) includes this field.
 
 ```json
 "session": { "title": "Git Rebase", "actions": ["cancel", "saveAndClose"] }
 ```
 
-Поле `title` задаёт непустой заголовок. В `actions` укажите хотя бы одно действие без повторов в порядке отображения. Поддерживаются следующие действия.
+Supply a nonempty `title` and at least one unique action in display order.
 
-| Действие | Результат |
+| Action | Result |
 | --- | --- |
-| `save` | Сохранить исходный документ, оставив окно открытым |
-| `closeFile` | Закрыть документ и вернуться к проекту |
-| `cancel` | Отменить свои сохранения исходного файла с проверкой внешних изменений и завершить процесс с кодом 1 |
-| `saveAndClose` | Сохранить исходный документ и закрыть окно при успешной записи |
+| `save` | Save the original document and keep the window open |
+| `closeFile` | Close the document and return to the project |
+| `cancel` | Revert the editor’s saves to the original file after checking for external changes, then exit with status 1 |
+| `saveAndClose` | Close the window after successfully saving the original document |
 
-Панель привязана к файлу, переданному при запуске. Выбор языка и открытие файлов внутри проекта не меняют сессию. При переходе к другому файлу Edit автоматически показывает Return to File и оставляет Cancel, если он объявлен. Меню, сочетания клавиш и завершение процесса контролирует Edit. Манифесты без `session` работают как прежде.
+The session stays bound to the launch file when changing languages or opening other files. While away, edit shows **Return to File** and keeps **Cancel** if declared. The host manages menus, shortcuts, and process termination. Omit `session` for ordinary editing.
 
-## Добавить нативный обработчик
+## Add a native provider
 
-1. Создайте SwiftPM-цель с зависимостью от [PluginAPI](../Sources/PluginAPI/PluginAPI.swift). Подключите цель к `edit` в Package.swift.
-2. Реализуйте нужный протокол. Для примера см. [MarkdownPreview](../Sources/MarkdownPlugin/MarkdownPreview.swift).
-3. Зарегистрируйте обработчик в [BuiltinPlugins.swift](../Sources/edit/BuiltinPlugins.swift) и укажите его id в манифесте. Только скомпилированный код может предоставить новый обработчик.
-4. Добавьте тесты в Tests/EditTests. Выполните `swift test`, `swift format lint --strict --recursive Sources Tests Package.swift` и `scripts/build-app.sh`.
+1. Create a SwiftPM target depending on [PluginAPI](../Sources/PluginAPI/PluginAPI.swift). Add the target to the dependencies of `edit` in `Package.swift`.
+2. Implement the appropriate protocol. See [MarkdownPreview](../Sources/MarkdownPlugin/MarkdownPreview.swift).
+3. Register the compiled provider in [BuiltinPlugins.swift](../Sources/edit/BuiltinPlugins.swift) and reference its ID in the manifest. A manifest can only select existing providers.
+4. Add tests in `Tests/EditTests`. Run `swift test`, `swift format lint --strict --recursive Sources Tests Package.swift`, and `scripts/build-app.sh`.
 
-| Протокол | Что он делает |
+| Protocol | Responsibility |
 | --- | --- |
-| `EditorProvider` | Преобразует байты в общий текстовый буфер и обратно. Декодирование может выполняться в фоновом поиске. Возвращайте nil для неподходящего содержимого |
-| `PreviewProvider` | Строит SwiftUI-представление текущего буфера, включая несохранённые изменения |
-| `SyntaxProvider` | Возвращает диапазоны и смысловые роли для подсветки исходного текста |
-| `ViewerProvider` | Открывает URL и возвращает функцию построения представления. Для неподходящих данных возвращает nil, при ошибке ввода-вывода выбрасывает ошибку |
+| `EditorProvider` | Convert bytes to and from the shared text buffer. Decoding can run in background search. Return `nil` for unsupported input. |
+| `PreviewProvider` | Build a SwiftUI view of the current buffer, including unsaved edits. |
+| `SyntaxProvider` | Return source ranges and semantic roles for highlighting. |
+| `ViewerProvider` | Open a URL and return a view builder. Return `nil` for unsupported data and throw on I/O errors. |
 
-Контекст передаёт размер текста и акцент темы. Ядро управляет сессией, историей отмены, поиском, сохранением и конфликтами. Если ни один плагин не подходит по имени или расширению, ядро открывает UTF-8 как Unknown. Из управляющих символов C0 и C1 допускаются только табуляция, CR и LF. DEL также исключён. Автоматическая проверка ограничена 8 МиБ. Для остальных данных доступен Raw Bytes только для чтения. Оба режима работают с пустым реестром.
+The context supplies text size and theme accent. The host manages sessions, undo history, search, saves, and conflicts. Without a match, UTF-8 opens as **Unknown**. Of the C0 and C1 controls, only tab, CR, and LF are accepted. DEL is excluded. Automatic checks stop at 8 MiB. Read-only **Raw Bytes** handles other data. Both fallbacks work with an empty registry.
 
-В меню языка попадают все форматы с редактором, включая привязанные только к имени файла. Ручной выбор меняет подсветку и предпросмотр. Edit сохраняет идентификатор плагина для полного пути файла. Если плагин недоступен, действует автоопределение. Исходный обработчик чтения и записи сохраняется. Ошибка чтения показывается отдельно.
+All editable formats, including exact-name formats, appear in the language picker. A manual selection changes syntax and preview and stores the plugin ID by absolute path. Missing plugins fall back to automatic detection. The original reader and writer stay in place. Read errors appear separately.
 
-## Подсветка в Source
+## Source highlighting and previews
 
-В API 1 поле `syntax` можно опустить. Для повторного использования подсветки Python укажите `"syntax": "python.syntax"` вместе с `"editor": "core.text"`. Пример — [манифест Python](../Sources/edit/Plugins/Python/manifest.json).
+To reuse Python highlighting, set `"syntax": "python.syntax"` alongside `"editor": "core.text"` as in the [Python manifest](../Sources/edit/Plugins/Python/manifest.json).
 
-Новый обработчик реализует [SyntaxProvider](../Sources/PluginAPI/SyntaxProvider.swift). Метод `spans(in:)` работает с неизменяемым снимком текста в фоновом задании. Возвращайте `SyntaxSpan` с диапазоном NSRange в кодовых единицах UTF-16 исходного снимка и ролью, например `.heading` или `.keyword`. При длительном разборе проверяйте `Task.isCancelled`. Ядро отменяет устаревшие задания и применяет цвета и начертания на главном потоке.
+Implement [SyntaxProvider](../Sources/PluginAPI/SyntaxProvider.swift) for new syntax. `spans(in:)` runs on an immutable snapshot in a background task. Return `SyntaxSpan` values with an `NSRange` in UTF-16 code units of that snapshot and a role such as `.heading` or `.keyword`. Check `Task.isCancelled` during long parses. The host cancels stale tasks and styles text on the main thread.
 
-Для блока кода верните `.embedded("python")` с диапазоном тела без ограждений. Реестр ищет плагин по id или расширению. Ядро поддерживает один уровень вложенности, неизвестный язык получает обычный стиль кода. Смотрите [MarkdownSyntax](../Sources/MarkdownPlugin/MarkdownSyntax.swift), [PythonSyntax](../Sources/PythonPlugin/PythonSyntax.swift) и [ElixirSyntax](../Sources/ElixirPlugin/ElixirSyntax.swift).
+For a code block, return `.embedded("python")` over the body excluding fences. The registry looks up the plugin ID or extension. The host supports one nesting level and gives unknown languages plain code styling. See [MarkdownSyntax](../Sources/MarkdownPlugin/MarkdownSyntax.swift), [PythonSyntax](../Sources/PythonPlugin/PythonSyntax.swift), and [ElixirSyntax](../Sources/ElixirPlugin/ElixirSyntax.swift).
 
-Для дополнительных меток используйте `"embeddedSyntax": {"console": "shell.session"}`, как в [плагине Shell](../Sources/edit/Plugins/Shell/manifest.json). Метки указываются в нижнем регистре и не добавляют расширений файлов. Реестр отклоняет весь манифест, если имя обработчика неизвестно или метка уже занята другим обработчиком либо повторяет основную метку плагина.
+For extra lowercase labels use `"embeddedSyntax": {"console": "shell.session"}` as in [Shell](../Sources/edit/Plugins/Shell/manifest.json). Labels do not add file extensions. Unknown providers and labels already claimed by a plugin ID, extension, or another handler invalidate the manifest.
 
-Команда View → Toggle Preview (⇧⌘V) использует существующее поле `preview`. Она доступна только для документа с обработчиком предпросмотра.
+**View → Toggle Preview** (⇧⌘V) is available when the document declares a `preview` provider. `PluginContext` supplies theme colors, file and project URLs, the initial `fragment`, and the `remoteImages` preference. Call `highlight(language, code)` with a lowercase label. For local links, check that the destination stays inside the project after resolving symlinks, then call `openFile?(url, fragment)` on the main thread.
 
-Через `PluginContext` предпросмотр получает цвета темы, URL файла и корня проекта, начальный якорь `fragment` и настройку `remoteImages`. Для подсветки блока вызовите `highlight(language, code)` с меткой языка в нижнем регистре. Для перехода по локальной ссылке проверьте, что файл находится внутри проекта с учётом символических ссылок, затем вызовите `openFile?(url, fragment)` на главном потоке.
+## Language servers
 
-## Языковые серверы
-
-По умолчанию Edit использует `id` текстового плагина как `languageId`. Для общего с Python выбора сервера укажите в манифесте:
+By default, the plugin `id` becomes the LSP `languageId`. To share Python’s server selection, include this field.
 
 ```json
 "languageServer": { "languageId": "python", "default": "python.ty" }
 ```
 
-Значение `python.ty` зарегистрировано в [BuiltinPlugins.swift](../Sources/edit/BuiltinPlugins.swift). Неизвестный встроенный сервер или несовпадение языка приводит к отклонению манифеста. Сервер по умолчанию можно опустить. Путь к собственной программе и аргументы задаются через меню языка в Edit. Манифест не содержит команд запуска.
+[Built-in registration](../Sources/edit/BuiltinPlugins.swift) supplies `python.ty`. An unknown or mismatched server invalidates the manifest. The default is optional. Configure custom executables and arguments in **Settings → Language Servers**. Launch commands stay outside the manifest.
 
-## Инструменты встроенного плагина
+## Built-in tool profiles
 
-LanguageServerProvider задаёт команду и аргументы. Для выбора корня, окружения, файла конфигурации или SDK и форматтера этой информации недостаточно. Встроенный Swift-плагин может зарегистрировать ToolProfile из PluginAPI вместе с остальными провайдерами в BuiltinPlugins. API имеет видимость package. Схема внешнего manifest.json остаётся версии 1, исполняемые хуки из JSON не загружаются.
+`LanguageServerProvider` defines a command and arguments. Built-in Swift plugins can register a package-scoped [ToolProfile](../Sources/PluginAPI/ToolProfile.swift) in `BuiltinPlugins` for root, environment, configuration, SDK, and formatter selection. External JSON stays at API 1 and cannot load executable hooks.
 
-Укажите маркеры корня, дополнительные наблюдаемые пути, необязательный сервер и CLI-форматтеры. В prepare можно уточнить рабочий корень до загрузки окружения, например для общего workspace. Затем configure получает ToolContext с этим корнем, списком предков, выбором пользователя и копией окружения дочернего процесса. Если managed включён, используйте готовый PATH без самостоятельного выбора версий. Применяйте ограниченное чтение smallText и общие методы поиска. Задайте настройки конкретного сервера в options и ответы на workspace/configuration в configuration. Для отдельных расширений можно переопределить languageId документа. Примеры находятся в PythonPlugin/Tools.swift и SyntaxPlugins/EiffelTools.swift.
+Declare root markers, additional watched paths, an optional server, and CLI formatters. Use `prepare` to refine a shared workspace root before loading the environment. Then `configure` receives a `ToolContext` with the root, ancestors, user choices, and a copy of the child process environment. When `managed` is set, use the supplied PATH and leave version selection to the manager.
 
-Поиск вызывается в фоне, в том числе в ограниченном режиме. Не запускайте процессы, не пишите на диск и не загружайте зависимости из configure. Проверку версии можно объявить через versionArguments. Хост отвечает за разрешение запуска, передачу stdin, таймауты, настройки и отмену. В отчёт допустимо включать только безопасные подсказки, без полного окружения и произвольных аргументов.
+Use bounded `smallText` reads and shared discovery methods. Put server settings in `options` and `workspace/configuration` responses in `configuration`. Override the document `languageId` for individual extensions when needed. See [Python](../Sources/PythonPlugin/Tools.swift) and [Eiffel](../Sources/SyntaxPlugins/EiffelTools.swift).
+
+Discovery runs in the background, including in restricted mode. Never start processes, write files, or fetch dependencies in `configure`. Declare version checks with `versionArguments`. The host manages permissions, stdin, timeouts, settings, and cancellation. Limit reports to safe hints and exclude the full environment and arbitrary arguments.

@@ -135,7 +135,7 @@ extension ProjectTests {
     let actual = try String(contentsOf: file, encoding: .utf8)
     if actual != formatted {
       print("REAL7", scenario, "mismatch", actual.utf8.count, formatted.utf8.count)
-      Issue.record("Direct formatter differs from Edit for \(scenario)")
+      Issue.record("Direct formatter differs from edit for \(scenario)")
     }
     try Data(formatted.utf8).write(to: file)
     if let python = env["EDIT_REFACTOR_PYTHON"] {

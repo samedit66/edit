@@ -8,7 +8,7 @@ while let flag = args.first, flag.hasPrefix("-") {
   args = args.dropFirst()
   switch flag {
   case "-v", "--version":
-    print("EditorConfig Edit Version 0.17.2")
+    print("EditorConfig edit Version 0.17.2")
     exit(0)
   case "-f": filename = args.removeFirst()
   case "-b": legacy = args.removeFirst().compare("0.9.0", options: .numeric) == .orderedAscending

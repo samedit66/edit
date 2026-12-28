@@ -941,7 +941,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
       let reason =
         error as? EditError == .conflict ? "File changed on disk." : error.localizedDescription
       FileHandle.standardError.write(
-        Data("Edit: could not restore \(edit.saved.url.path): \(reason)\n".utf8)
+        Data("edit: could not restore \(edit.saved.url.path): \(reason)\n".utf8)
       )
     }
     return EXIT_FAILURE

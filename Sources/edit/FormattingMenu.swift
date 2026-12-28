@@ -31,35 +31,41 @@ struct FormatterPicker: View {
     Picker(
       "Formatter",
       selection: Binding(
-        get: { registry.choice },
+        get: {
+          if let settings = registry.settings {
+            return settings.stored(settings.folder)["formatter"]
+          }
+          return Optional(registry.choice)
+        },
         set: {
-          registry.choice = $0
+          if let choice = $0 {
+            registry.choice = choice
+          } else {
+            registry.settings?["formatter"] = nil
+          }
           model.formatterChanged(registry.language)
         })
     ) {
+      if let settings = registry.settings {
+        Text(settings.folder == settings.workspace ? "Use Global Setting" : "Inherit").tag(
+          nil as String?)
+      }
       Text(
         active && registry.choice == "auto"
-          ? "Automatic · " + (model.formatter?.name ?? "Unavailable") : "Automatic"
-      ).tag("auto")
+          ? "Automatic · " + (registry.resolve(server: server)?.name ?? "Unavailable") : "Automatic"
+      ).tag(Optional("auto"))
       Text(
         server.map { "Language Server · " + $0.name }
           ?? (active ? "Language Server (unavailable)" : "Language Server")
       )
-      .tag("server").disabled(active && server == nil)
+      .tag(Optional("server")).disabled(active && server == nil)
       ForEach(registry.tools) { tool in
-        Text(tool.url == nil ? "\(tool.name) (missing)" : tool.name).tag(tool.id).disabled(
-          tool.url == nil)
+        Text(tool.url == nil ? "\(tool.name) (missing)" : tool.name).tag(Optional(tool.id))
+          .disabled(
+            tool.url == nil)
       }
-      Text("None").tag("none")
+      Text("None").tag(Optional("none"))
     }
-    Toggle(
-      "Format on Save",
-      isOn: Binding(
-        get: { registry.onSave },
-        set: {
-          registry.onSave = $0
-          model.formatterChanged(registry.language)
-        }))
   }
 }
 
@@ -70,6 +76,14 @@ struct FormattingSettings: View {
   var body: some View {
     Section {
       FormatterPicker(model: model, registry: registry)
+      Toggle(
+        "Format on Save",
+        isOn: Binding(
+          get: { registry.onSave },
+          set: {
+            registry.onSave = $0
+            model.formatterChanged(registry.language)
+          }))
       let options = registry.options
       Picker(
         "Tab Size",

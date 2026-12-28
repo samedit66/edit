@@ -50,12 +50,30 @@ extension Workspace {
     objectWillChange.send()
   }
 }
-struct ToolMenu: View {
+extension View {
+  func projectTrustAlert(_ model: Workspace, presented: Binding<Bool>) -> some View {
+    self
+      .alert("Trust this project?", isPresented: presented) {
+        Button("Stay Restricted", role: .cancel) { model.trust.asked = true }
+        Button("Trust Until Closed") { model.trustProject() }
+        if model.trust.identity?.remember == true {
+          Button("Always Trust This Project") { model.trustProject(remember: true) }
+        }
+      } message: {
+        Text(
+          model.root.path
+            + "\n\nShell profiles, environment managers, language servers, formatters and commands can run project code with your permissions, access files and use the network."
+        )
+      }
+  }
+}
+
+private struct ProjectTools: View {
   @ObservedObject var model: Workspace
   let settings: ToolSettings
-  let showDetails: () -> Void
   var body: some View {
-    Menu("Project Tools") {
+    Section("Project Tools · " + (model.language?.manifest.name ?? settings.language)) {
+      Text(settings.folder.path).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
       let tools = model.tools
       Menu("Project Root · " + (tools?.root.lastPathComponent ?? model.root.lastPathComponent)) {
         Button("Automatic · " + (tools?.detected?.marker ?? "Workspace")) {
@@ -90,23 +108,26 @@ struct ToolMenu: View {
           }
         }
       }
-      Menu("Language Server") {
-        Button("Use Global Setting") {
-          settings["server"] = nil
-          model.updateTools()
-        }
-        ForEach(model.languageService.servers) { server in
-          Button(server.name) {
-            settings["server"] = server.id
+      Picker(
+        "Language Server",
+        selection: Binding(
+          get: { settings.stored(settings.folder)["server"] },
+          set: {
+            settings["server"] = $0
             model.updateTools()
           }
+        )
+      ) {
+        Text(settings.folder == settings.workspace ? "Use Global Setting" : "Inherit").tag(
+          nil as String?)
+        ForEach(model.languageService.servers) { server in
+          Text(server.name).tag(Optional(server.id))
         }
-        Button("None") {
-          settings["server"] = ""
-          model.updateTools()
-        }
+        Text("None").tag(Optional(""))
       }
-      if let reason = tools?.blocked { Text(reason) }
+      if let registry = model.formatters {
+        FormatterPicker(model: model, registry: registry)
+      }
       ForEach((tools?.values.keys.sorted() ?? []), id: \.self) { key in
         Menu(key + " · " + (settings[key] ?? "Default")) {
           Button("Default") {
@@ -170,25 +191,35 @@ struct ToolMenu: View {
           }
         }
       }
-      ForEach(tools?.notes ?? [], id: \.self) { Text($0) }
       Button("Reset Project Tools") {
         settings.defaults.removeObject(forKey: settings.key(settings.folder))
         model.updateTools()
       }
-      Button("Use Global Formatter") {
-        settings["formatter"] = nil
-        model.updateTools()
-      }
-      Button("Environment Details…", action: showDetails)
-      Button("Refresh Tools") { model.updateTools() }
     }
   }
 }
 struct ToolPreferences: View {
+  @State private var askTrust = false
   @ObservedObject var model: Workspace
   var body: some View {
     let defaults = model.languageService.registry.preferences
     let paths = defaults.stringArray(forKey: "toolDirectories") ?? []
+    if let identity = model.trust.identity {
+      Section("Current Project") {
+        LabeledContent(
+          model.root.lastPathComponent, value: model.trust.permit == nil ? "Restricted" : "Trusted"
+        )
+        .help(identity.path)
+        if model.trust.permit == nil {
+          Button("Trust Project…") { askTrust = true }
+        } else {
+          Button("Revoke Project Trust") { model.trust.forget(identity.path) }
+        }
+      }.projectTrustAlert(model, presented: $askTrust)
+    }
+    if let settings = model.toolSettings {
+      ProjectTools(model: model, settings: settings)
+    }
     if let tools = model.tools {
       ToolDetails(model: model, tools: tools).id(model.toolSnapshot)
     }

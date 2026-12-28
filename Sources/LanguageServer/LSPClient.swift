@@ -58,7 +58,7 @@ public actor LSPClient {
       } catch { await self?.fail(error) }
     }
     var params: [String: Any] = [
-      "processId": ProcessInfo.processInfo.processIdentifier, "clientInfo": ["name": "Edit"],
+      "processId": ProcessInfo.processInfo.processIdentifier, "clientInfo": ["name": "edit"],
       "rootUri": root.absoluteString,
       "workspaceFolders": [["uri": root.absoluteString, "name": root.lastPathComponent]],
       "capabilities": [
