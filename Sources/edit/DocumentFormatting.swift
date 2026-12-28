@@ -32,6 +32,7 @@ extension Workspace {
   }
 
   @discardableResult func formatDocument(selection: Bool = false) async throws -> Bool {
+    if tools == nil { await toolTask?.value }
     refreshEditorConfig()
     guard let permit = toolPermit, canFormat(selection: selection), let provider = formatter,
       let file = document

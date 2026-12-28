@@ -57,14 +57,16 @@ extension ProjectTests {
   }
 }
 extension ProjectTests {
-  @Test @MainActor func pinnedServerOptions() throws {
+  @Test @MainActor func pinnedServerOptions() async throws {
     defer { cleanup() }
     let defaults = UserDefaults(suiteName: root.lastPathComponent)!
     defer { defaults.removePersistentDomain(forName: root.lastPathComponent) }
     let model = Workspace(root: root, preferences: defaults)
     model.open(try fixture("main.py"))
+    await model.toolTask?.value
     model.toolSettings?.pin("python", "/usr/bin/python3")
     model.updateTools()
+    await model.toolTask?.value
     let options = try #require(model.tools?.options)
     let json = try #require(JSONSerialization.jsonObject(with: options) as? [String: Any])
     #expect(json["diagnosticMode"] as? String == "workspace")
@@ -75,7 +77,7 @@ extension ProjectTests {
   }
 }
 extension ProjectTests {
-  @Test @MainActor func builtinsByLanguage() throws {
+  @Test @MainActor func builtinsByLanguage() async throws {
     defer { cleanup() }
     let model = Workspace(root: root)
     for (ext, name) in [
@@ -84,25 +86,28 @@ extension ProjectTests {
       "e": "gelsp",
     ] {
       model.open(try fixture("sample." + ext))
+      await model.toolTask?.value
       #expect(model.languageService.servers.first?.executable == name)
       #expect(model.tools?.choices[name] != nil)
       #expect(!model.languageService.needsShutdown)
     }
   }
-  @Test @MainActor func nodeAndRustTools() throws {
+  @Test @MainActor func nodeAndRustTools() async throws {
     defer { cleanup() }
     let model = Workspace(root: root)
     _ = try fixture("package.json", "{}")
     let bin = try fakeTool("node_modules/.bin/prettier")
     let sdk = try fixture("node_modules/typescript/lib/tsserver.js")
     model.open(try fixture("index.ts"))
+    await model.toolTask?.value
     #expect(model.tools?.paths["prettier"] == bin.path)
     #expect(model.tools?.paths["TypeScript SDK"] == sdk.path)
     _ = try fixture("Cargo.toml", "[package]\nedition = \"2021\"")
     model.open(try fixture("main.rs"))
+    await model.toolTask?.value
     #expect(model.tools?.arguments["rustfmt"]?.last == "2021")
   }
-  @Test @MainActor func eiffelConfiguration() throws {
+  @Test @MainActor func eiffelConfiguration() async throws {
     defer { cleanup() }
     let defaults = UserDefaults(suiteName: root.lastPathComponent)!
     defer { defaults.removePersistentDomain(forName: root.lastPathComponent) }
@@ -110,13 +115,16 @@ extension ProjectTests {
     let a = try fixture("a.ecf", "<system><target name=\"test\"/><target name=\"app\"/></system>")
     let b = try fixture("b.ecf", "<!DOCTYPE system><system/>")
     model.open(try fixture("main.e"))
+    await model.toolTask?.value
     #expect(model.tools?.blocked != nil)
     model.toolSettings?.pin("ECF", a.path)
     model.toolSettings?["Target"] = "test"
     model.updateTools()
+    await model.toolTask?.value
     #expect(model.tools?.configuration["gobo-eiffel.workspaceEcfTarget"] == "test")
     model.toolSettings?.pin("ECF", b.path)
     model.updateTools()
+    await model.toolTask?.value
     #expect(model.tools?.blocked != nil)
   }
 }
@@ -141,7 +149,7 @@ extension ProjectTests {
   }
 }
 extension ProjectTests {
-  @Test @MainActor func sharedWorkspace() throws {
+  @Test @MainActor func sharedWorkspace() async throws {
     defer { cleanup() }
     let model = Workspace(root: root)
     _ = try fixture(
@@ -151,23 +159,49 @@ extension ProjectTests {
     for package in ["api", "lib"] {
       _ = try fixture("apps/" + package + "/pyproject.toml", "[project]")
       model.open(try fixture("apps/" + package + "/src/main.py"))
+      await model.toolTask?.value
       #expect((model.tools?.root.path == root.path) == (package == "api"))
       #expect((model.tools?.paths["python"] == python.path) == (package == "api"))
     }
     _ = try fixture("mix.exs", "[apps_path: \"apps\"]")
     _ = try fixture("apps/api/mix.exs")
     model.open(try fixture("apps/api/lib.ex"))
+    await model.toolTask?.value
     #expect(model.tools?.root.path == root.path)
     _ = try fixture(
       "Cargo.toml", "[workspace]\nmembers = ['apps/*']\n[workspace.package]\nedition = '2024'")
     _ = try fixture("apps/api/Cargo.toml", "[package]\nedition.workspace = true")
     model.open(try fixture("apps/api/src/main.rs"))
+    await model.toolTask?.value
     #expect(model.tools?.arguments["rustfmt"]?.last == "2024")
     #expect(model.tools?.root.path == root.path)
     _ = try fixture("package.json", #"{"workspaces":["apps/*"]}"#)
     _ = try fixture("apps/api/package.json", "{}")
     model.open(try fixture("apps/api/index.ts"))
+    await model.toolTask?.value
     #expect(model.tools?.root.path == root.path)
     #expect(model.root == root)
+  }
+}
+extension ProjectTests {
+  @Test @MainActor func refreshCreatedEnvironment() async throws {
+    defer { cleanup() }
+    let model = Workspace(root: root)
+    model.open(try fixture("app.py"))
+    await model.toolTask?.value
+    await model.toolTask?.value
+    _ = try fixture(".venv/pyvenv.cfg", "home = /usr/bin")
+    let python = try fakeTool(".venv/bin/python")
+    model.checkTools()
+    await model.toolTask?.value
+    await model.toolTask?.value
+    #expect(model.tools?.paths["python"] == python.path)
+    model.updateTools()
+    await model.toolTask?.value
+    model.open(try fixture("index.ts"))
+    await model.toolTask?.value
+    await model.toolTask?.value
+    #expect(model.tools?.choices["python"] == nil)
+    #expect(model.tools?.choices["node"] != nil)
   }
 }

@@ -10,7 +10,10 @@ private func nodeTools(_ language: String) -> ToolProfile {
   return ToolProfile(
     language, markers: ["package.json"],
     hints: js ? ["jsconfig.json", "tsconfig.json"] : ["tsconfig.json"],
-    documentIDs: js ? ["jsx": "javascriptreact"] : ["tsx": "typescriptreact"],
+    watched: [
+      "node_modules/.bin", "node_modules/typescript/lib/tsserver.js", "pnpm-workspace.yaml",
+      ".nvmrc", ".node-version", "biome.json", ".prettierrc",
+    ], documentIDs: js ? ["jsx": "javascriptreact"] : ["tsx": "typescriptreact"],
     server: .init(
       id: language + ".tsls", name: "TypeScript Language Server", languageID: language,
       executable: "typescript-language-server", arguments: ["--stdio"]),
@@ -82,6 +85,7 @@ private func nodeTools(_ language: String) -> ToolProfile {
 
 private let swiftTools = ToolProfile(
   "swift", markers: ["buildServer.json", "Package.swift"], suffixes: ["xcworkspace", "xcodeproj"],
+  watched: [".swift-format"],
   server: .init(
     id: "swift.sourcekit", name: "SourceKit-LSP", languageID: "swift", executable: "sourcekit-lsp",
     arguments: []),
@@ -110,6 +114,7 @@ private let swiftTools = ToolProfile(
 
 private let rustTools = ToolProfile(
   "rust", markers: ["Cargo.toml", "rust-project.json"],
+  watched: ["rust-toolchain.toml", "rust-toolchain", "Cargo.lock"],
   server: .init(
     id: "rust.analyzer", name: "rust-analyzer", languageID: "rust", executable: "rust-analyzer",
     arguments: []),

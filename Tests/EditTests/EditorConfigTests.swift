@@ -155,6 +155,7 @@ extension ProjectTests {
     let py = root.appendingPathComponent("file.py")
     try Data("a".utf8).write(to: py)
     model.open(py)
+    await model.toolTask?.value
     let registry = try #require(model.formatters)
     registry.store(
       CLIFormatter(

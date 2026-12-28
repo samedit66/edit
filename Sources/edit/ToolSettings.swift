@@ -41,39 +41,10 @@ extension Workspace {
       defaults: languageService.registry.preferences, workspace: root, language: lang,
       folder: tools?.detected?.package ?? root)
   }
-  func refreshTools() {
-    guard let settings = toolSettings else {
-      tools = nil
-      return
-    }
-    guard let file = document?.url, file.isInside(root) else {
-      tools = nil
-      return
-    }
-    let detected = ToolRoot.find(file, workspace: root, language: settings.language)
-    var local = settings
-    local.folder = detected.package
-    let choice = detected.ancestors.first { $0.path == local.path("root") }
-    var context = ToolContext(
-      root: choice ?? detected.package, detected: detected,
-      environment: Executable.environment(extra: settings.extra))
-    let profile = ToolProfile.builtin(settings.language)
-    let keys = Set(local.stored(root).keys).union(local.stored(local.folder).keys)
-    for key in keys {
-      context.pins[key] = local.path(key)
-      context.settings[key] = local[key]
-    }
-    profile.configure(&context)
-    let names = languageService.servers.map(\.executable) + profile.formatters.map(\.executable)
-    for name in names where !name.contains("/") && context.choices[name] == nil {
-      context.discover(name, pin: local.path(name))
-    }
-    tools = context
-  }
   func updateTools() {
     refreshTools()
     formatterChanged()
-    languageService.restart()
+
     objectWillChange.send()
   }
 }
@@ -176,6 +147,10 @@ struct ToolMenu: View {
         }
       }
       ForEach(tools?.notes ?? [], id: \.self) { Text($0) }
+      Button("Use Global Formatter") {
+        settings["formatter"] = nil
+        model.updateTools()
+      }
       Button("Refresh Tools") { model.updateTools() }
     }
   }

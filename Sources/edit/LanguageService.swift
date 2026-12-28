@@ -310,7 +310,6 @@ final class LanguageService {
     let language = manifest.languageServer?.languageId ?? manifest.id
     document = (url, language, manifest.languageServer?.default, root)
     editor.workspace?.refreshTools()
-    activate()
   }
 
   func select(_ id: String?) {
@@ -340,9 +339,30 @@ final class LanguageService {
     activate()
   }
 
+  func toolsReady(previous: ToolContext?) {
+    guard let workspace = editor.workspace, let tools = workspace.tools, let doc = document else {
+      return
+    }
+    if let previous {
+      let provider = registry.selected(
+        doc.language, fallback: doc.fallback, override: workspace.toolSettings?["server"])
+      let executable = provider?.executable ?? ""
+      if previous.root != tools.root || previous.environment != tools.environment
+        || previous.options != tools.options || previous.configuration != tools.configuration
+        || previous.blocked != tools.blocked
+        || previous.command(executable) != tools.command(executable)
+        || current?.provider != provider || current?.ready == false
+      {
+        restart()
+      }
+      return
+    }
+    activate()
+  }
   private func activate() {
     defer { refresh() }
-    guard let permit = editor.workspace?.toolPermit, let doc = document,
+    guard editor.workspace?.tools != nil, let permit = editor.workspace?.toolPermit,
+      let doc = document,
       let provider = registry.selected(
         doc.language, fallback: doc.fallback, override: editor.workspace?.toolSettings?["server"])
     else { return }
@@ -668,6 +688,10 @@ final class LanguageService {
   }
 
   func close() {
+    editor.workspace?.toolTask?.cancel()
+    editor.workspace?.toolTask = nil
+    editor.workspace?.toolSnapshot = nil
+    editor.workspace?.tools = nil
     discardProvisionalDiagnostics()
     if ready, let client = current?.client { enqueue { await client.close() } }
     clear()

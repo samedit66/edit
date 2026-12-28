@@ -165,6 +165,7 @@ extension ProjectTests {
     service.registry.select(broken.id, language: "python")
     model.open(file)
     model.selectLanguage(model.registry.resolve(URL(fileURLWithPath: "a.py")))
+    await model.toolTask?.value
     #expect(service.status.hasPrefix("Unavailable"))
     #expect(model.canSave && model.warning == nil)
     model.resetLanguage()

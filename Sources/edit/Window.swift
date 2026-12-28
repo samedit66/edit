@@ -217,7 +217,10 @@ struct EditWindow: View {
     .tint(theme.accent)
     .preferredColorScheme(.dark)
     .onChange(of: theme, initial: true) { model.editor.apply(theme) }
-    .onReceive(tick) { _ in model.checkDisk() }
+    .onReceive(tick) { _ in
+      model.checkDisk()
+      model.checkTools()
+    }
     .onChange(of: model.activeURL, initial: true) {
       askTrust =
         !model.trust.asked && !model.isDraft

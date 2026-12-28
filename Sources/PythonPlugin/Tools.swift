@@ -70,7 +70,9 @@ extension CLIFormatter {
 
 package let pythonTools = ToolProfile(
   "python", markers: ["pyproject.toml", "setup.py", "setup.cfg"],
-  hints: [".venv/pyvenv.cfg", "requirements.txt", ".python-version"], server: pythonServer,
+  hints: [".venv/pyvenv.cfg", "requirements.txt", ".python-version"],
+  watched: [".venv/bin", "venv/bin", ".env/bin", "env/bin", "ty.toml", "uv.lock"],
+  server: pythonServer,
   formatters: CLIFormatter.python, automatic: ["ruff"],
   weak: { dir, marker in
     guard marker == "pyproject.toml", let config = dir.smallText(marker) else { return false }

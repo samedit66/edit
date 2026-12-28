@@ -3,6 +3,7 @@ import PluginAPI
 
 package let elixirTools = ToolProfile(
   "elixir", markers: ["mix.exs"],
+  watched: ["mix.lock", ".formatter.exs"],
   server: .init(
     id: "elixir.expert", name: "Expert", languageID: "elixir", executable: "expert",
     arguments: ["--stdio"]),
