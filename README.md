@@ -28,6 +28,11 @@ I should still be able to find it.
 
 For my day-to-day work, edit is a **drop-in replacement** for VS Code and Zed.
 
+> [!IMPORTANT]
+> edit is under active development. I use it daily, but I haven’t had a chance to put every feature through its paces in real-world projects yet. Expect a few rough edges and the occasional bug.
+>
+> If something breaks, feels awkward, or could be simpler, I’d love to hear about it. [Issues](https://github.com/samedit66/edit/issues), feature requests, and [pull requests](https://github.com/samedit66/edit/pulls) are always welcome.
+
 ## Installation
 
 You'll need **macOS 14 or later**. To build from source, install Apple's developer tools with Swift 6 or later and the macOS SDK.
