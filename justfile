@@ -1,3 +1,5 @@
+test_flags := ""
+
 default:
     @just --list
 
@@ -11,7 +13,7 @@ lint:
     swift format lint --strict --recursive Sources Tests Package.swift
 
 test:
-    swift test
+    swift test {{test_flags}}
 
 build:
     scripts/build-app.sh

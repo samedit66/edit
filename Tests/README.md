@@ -98,7 +98,7 @@ Install [just](https://just.systems/) with `brew install just` and run `just set
 
 - `just format` formats Swift sources, tests, and the package manifest. The pre-commit hook formats and lints staged Swift content while preserving unstaged edits.
 - `just lint` and `just test` run on an archive of each pushed commit tip in the pre-push hook.
-- `just check` also builds the app and DMG, verifies the checksum and ad hoc signature, and tests the CLI and resources in a temporary installation. GitHub Actions runs it on pushes and pull requests.
+- `just check` also builds the app and DMG, verifies the checksum and ad hoc signature, and tests the CLI and resources in a temporary installation. GitHub Actions runs `just test_flags=--no-parallel check` on pushes and pull requests to avoid starting all test servers at once.
 
 Use CalVer in the root `VERSION` file. The format is `YYYY.M.PATCH` with no leading zeros. Start each month at zero and increment the last number for subsequent releases, for example `2026.12.0`, `2026.12.1`, then `2027.1.0`. Keep the patch number within 0–99 for the bundle build number.
 

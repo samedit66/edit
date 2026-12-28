@@ -25,7 +25,8 @@ jobs:
       - run: |
           swift --version
           command -v just || brew install just
-          just check
+          # Avoid starting dozens of Python LSP peers at once on a cold runner.
+          just test_flags=--no-parallel check
       - name: Validate release tag and architecture
         if: inputs.release_tag != ''
         env:
