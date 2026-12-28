@@ -12,7 +12,7 @@ final class TextEditor: NSTextView {
 
   override func insertText(_ string: Any, replacementRange: NSRange) {
     let value = (string as? NSAttributedString)?.string ?? string as? String
-    let automatic = value?.count == 1 && !hasMarkedText() && selectedRange().length == 0
+    let automatic = value?.count == 1 && !hasMarkedText()
     completions.input = true
     super.insertText(string, replacementRange: replacementRange)
     completions.input = false

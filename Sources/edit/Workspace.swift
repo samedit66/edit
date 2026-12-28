@@ -263,6 +263,8 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
 
   var toolTask: Task<Void, Never>?
   var toolSnapshot: ToolSnapshot?
+  var checkingTools: Bool { toolTask != nil && toolSnapshot == nil }
+  var toolsCheckedAt: Date?
   var projectEnvironment: ProjectEnvironment?
   var tools: ToolContext?
   let trust: ProjectTrust

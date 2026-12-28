@@ -6,6 +6,16 @@ import Testing
 @testable import edit
 
 extension ProjectTests {
+  @Test @MainActor func failedShellCanRetry() async throws {
+    let shell = ShellEnvironment()
+    shell.task = Task { throw EnvironmentFailure("Timed out · zsh") }
+    await #expect(throws: EnvironmentFailure.self) { try await shell.variables() }
+    #expect(shell.task == nil)
+    shell.task = Task { ["PATH": "/terminal/bin"] }
+    #expect(try await shell.variables()["PATH"] == "/terminal/bin")
+    #expect(shell.task != nil)
+  }
+
   @Test func shellEnvironmentOutput() async throws {
     defer { cleanup() }
     let env = try await EnvironmentProcess.read(

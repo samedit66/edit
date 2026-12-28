@@ -44,7 +44,7 @@ extension ExtensionRegistry {
       Bundle.main.bundleIdentifier == "local.edit.texteditor" ? Bundle.main : Bundle.module
     return ExtensionRegistry(
       directories: [bundle.resourceURL!.appendingPathComponent("Plugins")],
-      servers: ToolProfile.all.compactMap(\.server),
+      servers: ToolProfile.all.compactMap(\.server) + [tyServer],
       previews: [MarkdownPreview(), HTMLPreview(), SVGPreview()],
       syntaxes: [
         TokenSyntax.rust, TokenSyntax.swift, TokenSyntax.eiffel, XMLSyntax(), TokenSyntax.yaml,

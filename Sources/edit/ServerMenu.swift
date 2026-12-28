@@ -6,6 +6,7 @@ struct ServerSettings: View {
   let language: String
   let fallback: String?
   @State private var draft: LanguageServerProvider?
+  @State private var removal: LanguageServerProvider?
 
   var body: some View {
     let service = model.languageService
@@ -20,19 +21,12 @@ struct ServerSettings: View {
           set: { if selected?.id != $0 { service.select($0, for: language) } }
         )
       ) {
-        ForEach(servers) { server in Text(server.name).tag(Optional(server.id)) }
+        ForEach(servers) { server in Text(registry.displayName(server)).tag(Optional(server.id)) }
         Text("None").tag(nil as String?)
       }
-      if language == service.language, selected != nil {
-        HStack {
-          Text(service.status)
-          Spacer()
-          if service.state == .unavailable {
-            Button("Refresh Tools") { model.updateTools() }
-          } else {
-            Button("Restart Server", action: service.restart).disabled(service.state == .restarting)
-          }
-        }
+      if language == service.language {
+        ServerStatus(model: model, showCheckTime: true)
+        ServerAction(model: model)
         if let advice = service.guidance { Text(advice).foregroundStyle(.secondary) }
       }
     }
@@ -50,12 +44,29 @@ struct ServerSettings: View {
           }
           Spacer()
           Button("Edit…") { draft = server }
-          Button("Remove", role: .destructive) {
-            registry.remove(server)
-            if selected == server { service.restart(language) } else { service.refresh() }
-          }
+          Button("Remove…") { removal = server }
         }
       }
+    }
+    .alert(
+      "Remove “\(removal?.name ?? "")”?",
+      isPresented: Binding(get: { removal != nil }, set: { if !$0 { removal = nil } }),
+      presenting: removal
+    ) { server in
+      Button("Cancel", role: .cancel) {}
+      Button("Remove", role: .destructive) {
+        let active = service.configuredServer == server
+        registry.remove(server)
+        if active || selected == server {
+          service.restart(server.languageID)
+        } else {
+          service.refresh()
+        }
+      }
+    } message: { server in
+      Text(
+        "This removes the configuration for \(server.languageID) from edit. The executable stays on disk."
+      )
     }
     .sheet(item: $draft) { ServerForm(service: service, server: $0) }
   }
@@ -81,9 +92,11 @@ struct ServerForm: View {
     if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
       return "Enter a server name."
     }
-    if service.registry.servers(server.languageID).contains(where: {
-      $0.id != server.id && $0.name == name
-    }) {
+    if name != server.name,
+      service.registry.servers(server.languageID).contains(where: {
+        $0.id != server.id && $0.name == name
+      })
+    {
       return "That name is already in use."
     }
     if !path.hasPrefix("/") || LanguageServerRegistry.executable(path) == nil {

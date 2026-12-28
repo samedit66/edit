@@ -104,5 +104,6 @@ package let pythonTools = ToolProfile(
       if Executable.candidates(path).isEmpty { context.blocked = "Missing Python · " + path }
       options["configuration"] = ["environment": ["python": path]]
     }
-    context.options = try? JSONSerialization.data(withJSONObject: options, options: .sortedKeys)
+    context.serverOptions[tyServer.id] = try? JSONSerialization.data(
+      withJSONObject: options, options: .sortedKeys)
   })

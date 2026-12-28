@@ -338,6 +338,11 @@ final class LanguageService {
   var needsShutdown: Bool { !sessions.isEmpty || stopping != nil }
   var language: String? { document?.language }
   var selected: LanguageServerProvider? { current?.provider }
+  var configuredServer: LanguageServerProvider? {
+    guard let doc = document else { return nil }
+    return registry.selected(
+      doc.language, fallback: doc.fallback, override: editor.workspace?.toolSettings?["server"])
+  }
   var state: ServerState {
     if let current { return current.state }
     if document != nil, editor.workspace?.toolPermit == nil { return .restricted }
@@ -420,12 +425,11 @@ final class LanguageService {
   }
 
   func toolsReady(previous: ToolContext?) {
-    guard let workspace = editor.workspace, let tools = workspace.tools, let doc = document else {
+    guard let workspace = editor.workspace, let tools = workspace.tools, document != nil else {
       return
     }
     if let previous {
-      let provider = registry.selected(
-        doc.language, fallback: doc.fallback, override: workspace.toolSettings?["server"])
+      let provider = configuredServer
       let executable = provider?.executable ?? ""
       if !previous.matches(tools, server: executable)
         || current?.provider != provider || current?.state == .unavailable
@@ -440,8 +444,7 @@ final class LanguageService {
     defer { refresh() }
     guard let permit = editor.workspace?.toolPermit,
       let doc = document,
-      let provider = registry.selected(
-        doc.language, fallback: doc.fallback, override: editor.workspace?.toolSettings?["server"])
+      let provider = configuredServer
     else { return }
     guard let tools = editor.workspace?.tools else { return }
     if let previous {
@@ -489,11 +492,13 @@ final class LanguageService {
       unavailable("Missing component · " + provider.executable)
       return
     }
-    let builtin = ToolProfile.builtin(doc.language).server
-    let configured =
-      builtin?.id == provider.id
-      || (builtin?.executable == (provider.executable as NSString).lastPathComponent
-        && builtin?.arguments == provider.arguments)
+    let builtin = registry.builtins.first {
+      $0.languageID == doc.language
+        && ($0.id == provider.id
+          || ($0.executable == (provider.executable as NSString).lastPathComponent
+            && $0.arguments == provider.arguments))
+    }
+    let configured = builtin != nil
     if configured, let message = tools.blocked {
       unavailable(message)
       return
@@ -512,11 +517,13 @@ final class LanguageService {
       await stopping?.value
       guard let session, self?.sessions[doc.language] === session else { return }
       do {
-        let options = try detached?.options(session.detachedPaths) ?? tools.options
+        let options =
+          try detached?.options(session.detachedPaths)
+          ?? builtin.flatMap { tools.serverOptions[$0.id] }
         let version = try await client.start(
           executable: file, arguments: provider.arguments, root: tools.root,
           environment: tools.environment, permit: permit,
-          options: configured ? options : nil,
+          options: options,
           configuration: configured && tools.configuration.isEmpty == false
             ? tools.configuration : nil, configurationSection: detached?.section)
         let support = await client.support
@@ -899,6 +906,7 @@ final class LanguageService {
     editor.workspace?.toolTask?.cancel()
     editor.workspace?.toolTask = nil
     editor.workspace?.toolSnapshot = nil
+    editor.workspace?.toolsCheckedAt = nil
     editor.workspace?.tools = nil
     if let current, current.state == .restarting {
       sessions.removeValue(forKey: current.provider.languageID)

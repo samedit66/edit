@@ -259,10 +259,10 @@ extension ProjectTests {
     model.trustProject()
     service.registry.select("test", language: "python")
     let py = root.appendingPathComponent("main.py")
-    try Data("obj".utf8).write(to: py)
+    try Data("obj.old".utf8).write(to: py)
     model.open(py)
     for _ in 0..<200 where !service.ready { try await Task.sleep(for: .milliseconds(15)) }
-    editor.setSelectedRange(NSRange(location: 3, length: 0))
+    editor.setSelectedRange(NSRange(location: 3, length: 4))
     func type(_ ch: String) { editor.insertText(ch, replacementRange: editor.selectedRange()) }
     func waitForList() async throws {
       for _ in 0..<160 where controller.rows.isEmpty {

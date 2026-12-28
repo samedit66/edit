@@ -147,8 +147,23 @@ struct EnvironmentFailure: Error {
   init(_ message: String) { self.message = message }
 }
 
+@MainActor final class ShellEnvironment {
+  var task: Task<[String: String], Error>?
+
+  func variables() async throws -> [String: String] {
+    let task = self.task ?? EnvironmentProcess.loadShell()
+    self.task = task
+    do {
+      return try await task.value
+    } catch {
+      if self.task == task { self.task = nil }
+      throw error
+    }
+  }
+}
+
 enum EnvironmentProcess {
-  @MainActor static var shell = loadShell()
+  @MainActor static let shell = ShellEnvironment()
 
   static func loadShell() -> Task<[String: String], Error> {
     Task.detached {

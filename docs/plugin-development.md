@@ -95,10 +95,10 @@ For extra lowercase labels use `"embeddedSyntax": {"console": "shell.session"}` 
 By default, the plugin `id` becomes the LSP `languageId`. To share Python’s server selection, include this field.
 
 ```json
-"languageServer": { "languageId": "python", "default": "python.ty" }
+"languageServer": { "languageId": "python", "default": "python.basedpyright" }
 ```
 
-[Built-in registration](../Sources/edit/BuiltinPlugins.swift) supplies `python.ty`. An unknown or mismatched server invalidates the manifest. The default is optional. Configure custom executables and arguments in **Settings → Language Servers**. Launch commands stay outside the manifest.
+[Built-in registration](../Sources/edit/BuiltinPlugins.swift) supplies `python.basedpyright`. An unknown or mismatched server invalidates the manifest. The default is optional. Configure custom executables and arguments in **Settings → Language Servers**. Launch commands stay outside the manifest.
 
 ## Built-in tool profiles
 

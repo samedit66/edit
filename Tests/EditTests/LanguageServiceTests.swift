@@ -141,9 +141,9 @@ extension ProjectTests {
     #expect(log.contains("\"text\": \"a = 2\""))
     #expect(log.components(separatedBy: "second initialize ").count == 2)
     #expect(log.components(separatedBy: " exit ").count == 3)
-    #expect(registry.selected("python", fallback: "python.ty") == nil)
+    #expect(registry.selected("python", fallback: "python.basedpyright") == nil)
     registry.remove(registry.servers("python").last!)
-    #expect(registry.servers("python").count == 2)
+    #expect(registry.servers("python").map(\.id) == ["python.basedpyright", "python.ty", "first"])
   }
 
   @Test(.enabled(if: ProcessInfo.processInfo.environment["EDIT_TEST_TY"] == "1"))
@@ -154,6 +154,7 @@ extension ProjectTests {
     let prefs = UserDefaults(suiteName: suite)!
     defer { prefs.removePersistentDomain(forName: suite) }
     let model = Workspace(root: root, preferences: prefs)
+    model.languageService.registry.select("python.ty", language: "python")
     model.trustProject()
     let py = root.appendingPathComponent("a.py")
     try Data("a: int = 1\r\n".utf8).write(to: py)
@@ -232,6 +233,7 @@ extension ProjectTests {
       UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
     }
     let model = Workspace(root: root, preferences: UserDefaults(suiteName: root.lastPathComponent)!)
+    model.languageService.registry.select("python.ty", language: "python")
     model.trustProject()
     let py = root.appendingPathComponent("hover.py")
     let doc = (1...80).map { "Paragraph \($0) with documentation." }.joined(separator: "\n\n")

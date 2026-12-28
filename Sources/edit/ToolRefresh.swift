@@ -86,12 +86,14 @@ extension Workspace {
       tools = nil
       return
     }
+    objectWillChange.send()
     let permit = toolPermit
     let cached = projectEnvironment
     let workspace = root
     let language = settings.language
     let profile = ToolProfile.builtin(language)
-    let names = languageService.servers.map(\.executable) + profile.formatters.map(\.executable)
+    let servers = languageService.servers.map(\.executable)
+    let names = servers + profile.formatters.map(\.executable)
     toolTask = Task { [weak self] in
       let detected = await Task.detached(priority: .userInitiated) {
         ToolRoot.find(file, workspace: workspace, language: language)
@@ -116,7 +118,7 @@ extension Workspace {
       var resolved: ProjectEnvironment?
       if let permit {
         do {
-          let base = try await EnvironmentProcess.shell.value
+          let base = try await EnvironmentProcess.shell.variables()
           try Task.checkCancellation()
           input.environment = Executable.environment(base, extra: settings.extra)
           let result = try await ProjectEnvironment.resolve(input, permit: permit, cached: cached)
@@ -144,8 +146,9 @@ extension Workspace {
           context.discover(name, pin: context.pins[name])
         }
         context.environmentWarning = resolved?.warning(for: context)
-        if let name = profile.server?.executable, let path = context.paths[name] {
-          context.serverStamp = ToolSnapshot.fingerprint([
+        for name in servers {
+          guard let path = context.paths[name] else { continue }
+          context.serverStamps[name] = ToolSnapshot.fingerprint([
             path, URL(fileURLWithPath: path).resolvingSymlinksInPath().path,
           ])
         }
@@ -159,6 +162,7 @@ extension Workspace {
       self.tools = context
       self.toolTask = nil
       self.toolSnapshot = snapshot
+      self.toolsCheckedAt = .now
       self.languageService.toolsReady(previous: previous)
       self.objectWillChange.send()
     }

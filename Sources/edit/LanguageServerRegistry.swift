@@ -15,6 +15,15 @@ struct LanguageServerRegistry {
     }
   }
 
+  func displayName(_ server: LanguageServerProvider) -> String {
+    if builtins.contains(where: {
+      $0.languageID == server.languageID && $0.name == server.name && $0.id != server.id
+    }) {
+      return server.name + " (Custom)"
+    }
+    return server.name
+  }
+
   func servers(_ language: String) -> [LanguageServerProvider] {
     (builtins + custom).filter { $0.languageID == language }
   }

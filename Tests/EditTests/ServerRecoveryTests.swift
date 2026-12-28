@@ -12,6 +12,30 @@ extension ProjectTests {
     try #require(condition())
   }
 
+  @MainActor @Test func serverToolRefresh() async throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture("warning")
+    let service = model.languageService
+    #expect(service.configuredServer?.id == "nav")
+    let previous = try #require(model.toolsCheckedAt)
+    model.updateTools()
+    #expect(model.checkingTools)
+    await model.toolTask?.value
+    #expect(!model.checkingTools)
+    #expect(try #require(model.toolsCheckedAt) > previous)
+    model.toolSettings?["server"] = ""
+    model.updateTools()
+    await model.toolTask?.value
+    #expect(service.configuredServer == nil)
+    #expect(service.selected == nil)
+    service.close()
+    #expect(model.toolsCheckedAt == nil)
+    await service.shutdown()
+  }
+
   @MainActor @Test func recoverUnsavedBuffer() async throws {
     defer { cleanup() }
     let model = try await openNavigationFixture("recover")
@@ -152,6 +176,7 @@ extension ProjectTests {
     case "revoke":
       model.trust.forget(try #require(model.trust.identity?.path))
       #expect(service.state == .restricted)
+      #expect(service.configuredServer?.id == "nav")
     case "disable": service.select(nil)
     default: service.close()
     }

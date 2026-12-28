@@ -61,6 +61,7 @@ extension ProjectTests {
       prefs.removePersistentDomain(forName: root.lastPathComponent)
     }
     let model = Workspace(root: root, preferences: prefs)
+    model.languageService.registry.select("python.ty", language: "python")
     let file = try fixture(
       "main.py", "import fixture_only_module\nprint(fixture_only_module.answer)\n")
     let version = try await Task.detached { [root] in

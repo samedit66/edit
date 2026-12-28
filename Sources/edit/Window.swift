@@ -41,7 +41,7 @@ struct HoverButton: ButtonStyle {
   }
 }
 
-private struct SessionButton: ButtonStyle {
+struct AccentButton: ButtonStyle {
   let theme: Theme
   @Environment(\.isEnabled) private var enabled
 
@@ -50,15 +50,16 @@ private struct SessionButton: ButtonStyle {
       .fontWeight(.medium)
       .foregroundStyle(theme.background)
       .padding(.horizontal, 12).frame(height: 24)
-      .background(theme.accent, in: RoundedRectangle(cornerRadius: 6))
       .contentShape(Rectangle())
-      .modifier(HoverFeedback(pressed: configuration.isPressed))
+      .modifier(HoverFeedback(pressed: configuration.isPressed, color: theme.background))
+      .background(theme.accent, in: RoundedRectangle(cornerRadius: 6))
       .opacity(enabled ? 1 : 0.5)
   }
 }
 
 private struct HoverFeedback: ViewModifier {
   var pressed = false
+  var color = Color.white
   @State private var hovered = false
   @Environment(\.isEnabled) private var enabled
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -66,7 +67,7 @@ private struct HoverFeedback: ViewModifier {
   func body(content: Content) -> some View {
     content
       .background(
-        .white.opacity(enabled ? (pressed ? 0.16 : hovered ? 0.09 : 0) : 0),
+        color.opacity(enabled ? (pressed ? 0.24 : hovered ? 0.09 : 0) : 0),
         in: RoundedRectangle(cornerRadius: 8)
       )
       .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)
@@ -450,7 +451,7 @@ struct EditWindow: View {
             Button("Cancel", action: cancelSession).help("Cancel \(configuration.title) (⌘.)")
           case .saveAndClose:
             Button("Save & Close", action: closeWindow)
-              .buttonStyle(SessionButton(theme: theme))
+              .buttonStyle(AccentButton(theme: theme))
               .disabled(model.warning != nil).help("Save & Close (⌘W)")
           }
         }
@@ -459,7 +460,7 @@ struct EditWindow: View {
           Button("Cancel", action: cancelSession).help("Cancel \(configuration.title) (⌘.)")
         }
         Button("Return to File", action: model.returnToFile)
-          .buttonStyle(SessionButton(theme: theme))
+          .buttonStyle(AccentButton(theme: theme))
       }
     }
     .buttonStyle(.bordered)

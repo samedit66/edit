@@ -64,10 +64,16 @@ extension ProjectTests {
     let model = Workspace(root: root, preferences: defaults)
     model.open(try fixture("main.py"))
     await model.toolTask?.value
+    let service = model.languageService
+    #expect(service.configuredServer?.id == "python.basedpyright")
+    #expect(service.configuredServer?.arguments == ["--stdio"])
+    service.select("python.ty")
+    #expect(service.configuredServer?.executable == "ty")
     model.toolSettings?.pin("python", "/usr/bin/python3")
     model.updateTools()
     await model.toolTask?.value
-    let options = try #require(model.tools?.options)
+    #expect(model.tools?.serverOptions["python.basedpyright"] == nil)
+    let options = try #require(model.tools?.serverOptions["python.ty"])
     let json = try #require(JSONSerialization.jsonObject(with: options) as? [String: Any])
     #expect(json["diagnosticMode"] as? String == "workspace")
     #expect(
@@ -81,7 +87,7 @@ extension ProjectTests {
     defer { cleanup() }
     let model = Workspace(root: root)
     for (ext, name) in [
-      "py": "ty", "ex": "expert", "js": "typescript-language-server",
+      "py": "basedpyright-langserver", "ex": "expert", "js": "typescript-language-server",
       "tsx": "typescript-language-server", "swift": "sourcekit-lsp", "rs": "rust-analyzer",
       "e": "gelsp",
     ] {

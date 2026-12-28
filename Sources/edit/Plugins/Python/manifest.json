@@ -4,6 +4,6 @@
   "name": "Python",
   "files": { "extensions": ["py", "pyi", "pyw"] },
   "editor": "core.text",
-  "languageServer": { "languageId": "python", "default": "python.ty" },
+  "languageServer": { "languageId": "python", "default": "python.basedpyright" },
   "syntax": "python.syntax"
 }

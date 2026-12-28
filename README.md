@@ -212,7 +212,7 @@ Only allow tools to run in projects you trust.
 
 | Language | Default server | Formatter options |
 | --- | --- | --- |
-| Python | ty | Ruff, Black, Blue |
+| Python | basedpyright (also supports ty) | Ruff, Black, Blue |
 | Elixir | Expert | Mix |
 | JavaScript, JSX | typescript-language-server | Prettier, Biome |
 | TypeScript, TSX | typescript-language-server | Prettier, Biome |

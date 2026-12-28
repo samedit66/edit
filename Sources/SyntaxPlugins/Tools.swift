@@ -47,7 +47,9 @@ private func nodeTools(_ language: String) -> ToolProfile {
         }.map(\.path)
       context.fileChoice("TypeScript SDK", candidates: sdk)
       if let path = context.paths["TypeScript SDK"] {
-        context.options = try? JSONSerialization.data(withJSONObject: ["tsserver": ["path": path]])
+        context.serverOptions[language + ".tsls"] = try? JSONSerialization.data(withJSONObject: [
+          "tsserver": ["path": path]
+        ])
       }
       for folder in folders {
         if context.preferredFormatter == nil {

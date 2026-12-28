@@ -244,6 +244,10 @@ do {
     try cli.detach(target)
     exit(EXIT_SUCCESS)
   }
+  // The detached command inherits the terminal environment even after closing its TTY.
+  if !finder {
+    EnvironmentProcess.shell.task = Task { ProcessInfo.processInfo.environment }
+  }
   let application = NSApplication.shared
   let delegate = Delegate(target: target, registry: registry, wait: wait)
   application.setActivationPolicy(.regular)

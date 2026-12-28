@@ -121,7 +121,7 @@ private struct ProjectTools: View {
         Text(settings.folder == settings.workspace ? "Use Global Setting" : "Inherit").tag(
           nil as String?)
         ForEach(model.languageService.servers) { server in
-          Text(server.name).tag(Optional(server.id))
+          Text(model.languageService.registry.displayName(server)).tag(Optional(server.id))
         }
         Text("None").tag(Optional(""))
       }
@@ -217,6 +217,7 @@ struct ToolPreferences: View {
         }
       }.projectTrustAlert(model, presented: $askTrust)
     }
+    if let tools = model.tools { ServerDetails(model: model, tools: tools) }
     if let settings = model.toolSettings {
       ProjectTools(model: model, settings: settings)
     }

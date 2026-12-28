@@ -65,6 +65,9 @@ struct LanguagePicker: View {
         action("Reset to Automatic", icon: "arrow.counterclockwise", perform: model.resetLanguage)
       }
       action("Raw Bytes", icon: "number", perform: { model.viewBytes() })
+      Divider()
+      ServerStatus(model: model)
+        .padding(8).background(theme.panel, in: RoundedRectangle(cornerRadius: 8))
       action("Tools & Trust…", icon: "gearshape", perform: showSettings)
     }.padding(10).frame(width: 254).font(.body).foregroundStyle(theme.text)
       .background(theme.background, in: RoundedRectangle(cornerRadius: 14))

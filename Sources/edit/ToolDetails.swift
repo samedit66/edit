@@ -34,32 +34,28 @@ extension ToolContext {
   func matches(_ other: Self, server: String) -> Bool {
     root == other.root && environment == other.environment
       && environmentStamp == other.environmentStamp && environmentSource == other.environmentSource
-      && environmentError == other.environmentError && options == other.options
+      && environmentError == other.environmentError && serverOptions == other.serverOptions
       && detachedFiles == other.detachedFiles
       && configuration == other.configuration && blocked == other.blocked
-      && command(server) == other.command(server) && serverStamp == other.serverStamp
+      && command(server) == other.command(server)
+      && serverStamps[server] == other.serverStamps[server]
   }
 }
 
-struct ToolDetails: View {
+struct ServerDetails: View {
   @ObservedObject var model: Workspace
   let tools: ToolContext
-  @State private var versions: [String: String] = [:]
   var body: some View {
-    if let server = model.languageService.selected {
+    if let server = model.languageService.configuredServer {
       let service = model.languageService
       Section("Language Server") {
-        LabeledContent(server.name, value: service.status)
+        ServerStatus(model: model, showCheckTime: true)
         if let advice = service.guidance { Text(advice).foregroundStyle(.secondary) }
         if let message = service.serverMessage, service.ready {
           Text("Server message · " + message).lineLimit(3).textSelection(.enabled)
         }
         HStack {
-          if service.state == .unavailable {
-            Button("Refresh Tools") { model.updateTools() }
-          } else {
-            Button("Restart Server", action: service.restart).disabled(service.state == .restarting)
-          }
+          ServerAction(model: model)
           if let file = LanguageServerRegistry.executable(tools.command(server.executable)) {
             Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
           }
@@ -81,6 +77,14 @@ struct ToolDetails: View {
         }
       }
     }
+  }
+}
+
+struct ToolDetails: View {
+  @ObservedObject var model: Workspace
+  let tools: ToolContext
+  @State private var versions: [String: String] = [:]
+  var body: some View {
     Section("Environment Details") {
       Text(tools.summary).textSelection(.enabled).font(.system(.caption, design: .monospaced))
       if let blocked = tools.blocked { Text(blocked).foregroundStyle(.secondary) }
@@ -90,7 +94,7 @@ struct ToolDetails: View {
           NSPasteboard.general.setString(tools.summary, forType: .string)
         }
         Button("Reload Environment") {
-          EnvironmentProcess.shell = EnvironmentProcess.loadShell()
+          EnvironmentProcess.shell.task = EnvironmentProcess.loadShell()
           model.updateTools()
         }.disabled(model.toolPermit == nil)
       }

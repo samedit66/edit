@@ -246,6 +246,7 @@ extension ProjectTests {
       UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
     }
     let model = navigationWorkspace()
+    model.languageService.registry.select("python.ty", language: "python")
     model.trustProject()
     let module = root.appendingPathComponent("helper.py")
     let entry = root.appendingPathComponent("main.py")

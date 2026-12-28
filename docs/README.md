@@ -172,14 +172,14 @@ The window root bounds trust and discovery. edit checks ancestors of the file up
 
 ### Environment selection
 
-After trust, edit starts an interactive login shell in your home directory and keeps exported variables in memory. An existing terminal may have additional variables. Tools launch directly without shell aliases or functions.
+When launched from the command line, edit uses the environment it inherited from the terminal. When opened from Finder, edit loads exported variables from an interactive login shell in your home directory after you trust the project. **Refresh Tools** retries failed environment loads. Tools launch directly without shell aliases or functions.
 
 Choose **Project Tools → Environment** for the package and language.
 
 | Choice | How it works |
 | --- | --- |
 | Automatic | Checks from the working root up to the search boundary. Uses mise for `mise.toml`, `.mise.toml`, their local variants, and `.config/mise/config.toml`. For `.tool-versions`, considers installed managers, shim order on PATH, and active mise. Choose manually if ambiguous. Defaults to Shell without configuration. |
-| Shell | Keeps the login shell environment, including active shims. |
+| Shell | Keeps the inherited or loaded shell environment, including active shims. |
 | mise | Runs `mise exec -- /usr/bin/env -0` in the working root with automatic installation disabled. edit never runs `mise trust`. Check mise configuration and trust in your terminal if loading fails. |
 | asdf | Prepends `$ASDF_DATA_DIR/shims` or `~/.asdf/shims` to PATH. The shim selects the version at launch. |
 
@@ -191,7 +191,9 @@ Files in one working root share an environment. About once a second, edit checks
 
 ### Language-specific discovery
 
-- **Python** checks `pyproject.toml`, `setup.py`, `setup.cfg`, uv workspaces, and `.venv`, `venv`, `env`, or `.env` directories with `pyvenv.cfg`. Simple numeric `requires-python` constraints apply when the version is known. **Choose Environment Folder…** preserves virtual environment symlinks and sets `configuration.environment.python` for ty. In Automatic mode, ty can use its own configuration. A local Ruff can work alongside a global ty.
+- **Python** defaults to **basedpyright**. Install it separately with `uv tool install basedpyright` or make `basedpyright-langserver` available on PATH. edit passes `--stdio`. You can also select **ty** in **Language Servers**.
+
+  edit checks `pyproject.toml`, `setup.py`, `setup.cfg`, uv workspaces, and `.venv`, `venv`, `env`, or `.env` directories with `pyvenv.cfg`. Simple numeric `requires-python` constraints apply when the version is known. **Choose Environment Folder…** preserves virtual environment symlinks and sets `configuration.environment.python` for ty. In Automatic mode, ty can use its own configuration. A local Ruff can work alongside a global ty.
 - **Elixir** uses the nearest `mix.exs` and literal `apps_path` in umbrellas. For dynamic settings, select the shared root manually. Discovery never evaluates `mix.exs`.
 - **JavaScript and TypeScript** use Node, local `node_modules/.bin`, and the TypeScript SDK. Discovery understands `workspaces` arrays in `package.json` and simple `packages` lists in `pnpm-workspace.yaml`. It skips execution of PnP and bundler configuration.
 - **Swift** checks SwiftPM, BSP, Xcode, and installed toolchains. Full Xcode indexing may require a separate build server.
@@ -202,7 +204,9 @@ Discovery handles simple literals and one wildcard per path segment. For complex
 
 ## Language servers
 
-Choose a server or **None** under **Settings → Language Servers**. **Add Server…** activates a custom server. Pick an executable and enter one argument per line without shell quotes, for example `pyright-langserver` with `--stdio`. Paths containing spaces stay together. Edit or remove entries under **Custom Servers**. Removing the active one restores the language default.
+Open the language picker in the status bar to see the current server and its status. **No LSP** means no server is selected. If the server is unavailable, choose **Tools & Trust → Refresh Tools**. The status shows when edit checks tools, starts the server, or reconnects. If the server remains unavailable, check the time of the last check and the reason shown below the server name.
+
+Choose a server or **None** under **Settings → Language Servers**. **Add Server…** activates a custom server. Pick an executable and enter one argument per line without shell quotes, for example `pyright-langserver` with `--stdio`. Paths containing spaces stay together. Edit or remove entries under **Custom Servers**. Confirm **Remove** to delete the configuration and keep the executable on disk. Removing the global selection restores the language default.
 
 Servers receive document text and must support stdio and UTF-16 positions. edit uses one active server per language and shares a process among compatible documents. Changing the root, server, or environment may restart it. Both push and pull diagnostics are supported.
 
@@ -214,7 +218,7 @@ In **Language Servers**, toggle **Semantic Highlighting**. Under **Inlay Hints**
 
 ### Completions and signatures
 
-Suggestions appear after two name characters or a server trigger such as a dot. Press **⌃Space** or choose **Edit → Show Completions** if macOS uses the shortcut. Browse with arrows or Page Up/Down, scroll documentation with ⇧Page Up/Down, and accept with Return, Tab, or a click. Esc dismisses.
+Suggestions appear after two name characters or a server trigger such as a dot, including when you type it over selected text. Press **⌃Space** or choose **Edit → Show Completions** if macOS uses the shortcut. Browse with arrows or Page Up/Down, scroll documentation with ⇧Page Up/Down, and accept with Return, Tab, or a click. Esc dismisses.
 
 An offered import is applied with the completion, such as `defaultdict` from `collections`. ⌘Z undoes both. In snippets, Tab and ⇧Tab move between fields and Esc exits. Try `Enum.ma` in a Mix project with Expert (`--stdio`) and select `map(enumerable, fun)`.
 
