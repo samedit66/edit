@@ -99,3 +99,128 @@ extension ProjectTests {
     await service.shutdown()
   }
 }
+
+extension ProjectTests {
+  @Test(
+    .enabled(if: ProcessInfo.processInfo.environment["EDIT_TEST_SERVERS"] == "1"),
+    arguments: ["js", "ts", "rs", "swift"])
+  @MainActor func realLanguageFeatures(_ ext: String) async throws {
+    let prefs = UserDefaults(suiteName: root.lastPathComponent)!
+    defer {
+      cleanup()
+      prefs.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let env = ProcessInfo.processInfo.environment
+    let model = Workspace(root: root, preferences: prefs)
+    var body = ""
+    var path = "demo." + ext
+    switch ext {
+    case "js", "ts":
+      _ = try fixture("package.json", "{\"private\":true}")
+      _ = try fixture(
+        ext + "config.json",
+        "{\"compilerOptions\":{\"allowJs\":true,\"checkJs\":true,\"strict\":true,\"noEmit\":true}}")
+      if let modules = env["EDIT_NODE_MODULES"] {
+        try FileManager.default.copyItem(
+          at: URL(fileURLWithPath: modules), to: root.appendingPathComponent("node_modules"))
+      }
+      body =
+        ext == "js"
+        ? "function doubleIt(value) { return value * 2; }\nconst answer = doubleIt(21);\n"
+        : "function doubleIt(value: number): number { return value * 2; }\nconst answer = doubleIt(21);\n"
+    case "rs":
+      if let analyzer = env["EDIT_RUST_ANALYZER"] {
+        prefs.set(
+          [URL(fileURLWithPath: analyzer).deletingLastPathComponent().path],
+          forKey: "toolDirectories")
+      }
+      _ = try fixture(
+        "Cargo.toml", "[package]\nname=\"example\"\nversion=\"0.1.0\"\nedition=\"2021\"\n")
+      path = "src/main.rs"
+      body =
+        "fn double_it(value: i32) -> i32 { value * 2 }\nfn main() { let answer = double_it(21); }\n"
+    default:
+      _ = try fixture(
+        "Package.swift",
+        "// swift-tools-version: 6.0\nimport PackageDescription\nlet package = Package(name:\"Example\",targets:[.executableTarget(name:\"Example\")])\n"
+      )
+      path = "Sources/Example/main.swift"
+      body = "func doubleIt(_ value: Int) -> Int { value * 2 }\nlet answer = doubleIt(21)\n"
+    }
+    let name = ext == "rs" ? "double_it" : "doubleIt"
+    let file = try fixture(path, body)
+    model.open(file)
+    await model.toolTask?.value
+    let service = model.languageService
+    #expect(!service.needsShutdown)
+    model.trustProject()
+    for _ in 0..<160
+    where !service.ready && service.state != .stopped && service.state != .unavailable {
+      try await Task.sleep(for: .milliseconds(75))
+    }
+    guard service.ready else {
+      Issue.record("Startup \(ext) · \(service.status)")
+      await service.shutdown()
+      return
+    }
+    let offset = (body as NSString).range(of: name, options: .backwards).location + 2
+    do {
+      // Indexing may finish after initialize, especially for Cargo and SwiftPM.
+      let initialRevision = service.revision
+      var found = false
+      var lastError: Error?
+      for _ in 0..<20 {
+        do {
+          let hover = try await service.hover(at: offset)
+          let targets = try await service.definition(at: offset)
+          if hover?.contents.isEmpty == false,
+            targets.contains(where: {
+              $0.selectionRange.start.line == 0
+                && $0.url.resolvingSymlinksInPath() == file.resolvingSymlinksInPath()
+            })
+          {
+            found = true
+            break
+          }
+        } catch {
+          // A server can cancel a read while indexing. Never retry a cancelled
+          // task, a disconnected session or a different document revision.
+          try Task.checkCancellation()
+          guard service.ready, service.revision == initialRevision else { throw error }
+          lastError = error
+        }
+        try await Task.sleep(for: .milliseconds(400))
+      }
+      try #require(
+        found,
+        "Hover or definition unavailable · \(lastError?.localizedDescription ?? service.status)")
+      func symbolNames() async throws -> [String] {
+        let revision = service.revision
+        for _ in 0..<20 {
+          do {
+            let names = try await service.documentSymbols().map(\.name)
+            if !names.isEmpty { return names }
+          } catch is CancellationError {
+            try Task.checkCancellation()
+            guard service.ready, service.revision == revision else { throw CancellationError() }
+          }
+          try await Task.sleep(for: .milliseconds(100))
+        }
+        return []
+      }
+      let original = try await symbolNames()
+      #expect(original.contains { $0.contains(name) })
+      let changed = body.replacingOccurrences(of: name, with: "tripleIt")
+      model.editor.insertText(
+        changed, replacementRange: NSRange(location: 0, length: body.utf16.count))
+      model.pauseForReview()
+      let symbols = try await symbolNames()
+      #expect(symbols.contains { $0.contains("tripleIt") })
+      #expect(!symbols.contains { $0.contains(name) })
+    } catch {
+      await service.shutdown()
+      throw error
+    }
+    await service.shutdown()
+  }
+}
