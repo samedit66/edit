@@ -87,6 +87,7 @@ final class TextEditor: NSTextView {
   var definitionLink: NSRange?
   var diagnosticTip: DiagnosticTip?
   var diagnosticDelay: Task<Void, Never>?
+  var hoverExit: Task<Void, Never>?
   private var diagnosticTracking: NSTrackingArea?
 
   override func updateTrackingAreas() {
@@ -216,7 +217,10 @@ final class TextEditor: NSTextView {
       clearLink()
       let point = convert(event.locationInWindow, from: nil)
       // AppKit can send mouseExited when the pointer enters the tip’s scroll view.
-      if diagnosticTip?.pinned != true, diagnosticTip?.frame.contains(point) != true {
+      if diagnosticTip?.contains(point) == true {
+        hoverExit?.cancel()
+        hoverExit = nil
+      } else if diagnosticTip?.pinned != true {
         hideDiagnostic()
       }
     }

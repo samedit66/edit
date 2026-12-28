@@ -38,7 +38,23 @@ extension TextEditor {
   }
 
   func trackSymbol(at point: NSPoint, modifiers: NSEvent.ModifierFlags) {
-    guard diagnosticTip?.pinned != true, diagnosticTip?.contains(point) != true else { return }
+    hoverExit?.cancel()
+    hoverExit = nil
+    if let tip = diagnosticTip {
+      guard !tip.pinned, !tip.contains(point) else { return }
+      // Allow a slight detour around the word on the way to the popup controls.
+      if !modifiers.contains(.command),
+        tip.frame.union(tip.sourceRect).insetBy(dx: -18, dy: -18).contains(point)
+      {
+        hoverExit = Task { [weak self, weak tip] in
+          do { try await Task.sleep(for: .milliseconds(160)) } catch { return }
+          guard let self, let tip, self.diagnosticTip === tip, !tip.pinned else { return }
+          self.hideDiagnostic()
+          self.scheduleDiagnostic(at: point)
+        }
+        return
+      }
+    }
     if modifiers.contains(.command), hintAt(point) != nil {
       clearLink()
       NSCursor.pointingHand.set()
@@ -69,6 +85,8 @@ extension TextEditor {
   }
 
   func hideDiagnostic() {
+    hoverExit?.cancel()
+    hoverExit = nil
     diagnosticDelay?.cancel()
     diagnosticDelay = nil
     diagnosticTip?.fixRequest?.cancel()

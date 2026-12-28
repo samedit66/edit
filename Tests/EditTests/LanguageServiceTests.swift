@@ -214,6 +214,12 @@ extension ProjectTests {
       editor.trackSymbol(at: point, modifiers: [])
     }
     try #require(editor.diagnosticTip === tip)
+    // Briefly cross the punctuation next to the word before entering the scroll view.
+    editor.trackSymbol(at: NSPoint(x: tip.sourceRect.maxX + 13, y: end.y), modifiers: [])
+    let exit = try #require(editor.hoverExit)
+    editor.trackSymbol(at: NSPoint(x: tip.frame.midX, y: tip.frame.midY), modifiers: [])
+    await exit.value
+    try #require(editor.diagnosticTip === tip)
     let body = try #require(tip.scroll.documentView as? NSTextView)
     #expect(tip.frame.height <= 220)
     let target = NSPoint(x: tip.frame.midX, y: tip.frame.midY)
