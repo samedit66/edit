@@ -27,6 +27,14 @@ extension EditorConfig {
       spaces: spaces, size: useTab ? width : size ?? defaults.tabSize, width: width)
   }
 
+  var utf8BOM: Bool? {
+    switch values["charset"] {
+    case "utf-8-bom": true
+    case "utf-8": false
+    default: nil
+    }
+  }
+
   var newline: String? {
     switch values["end_of_line"] {
     case "lf": "\n"

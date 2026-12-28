@@ -202,6 +202,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
   private func cleanupIfNeeded() {
     guard needsCleanup, canSave, !paused, !dialog, !editor.hasMarkedText() else { return }
     refreshEditorConfig()
+    if let bom = editorConfig.utf8BOM, document?.hasBOM != bom { dirty = true }
     let plan = editorConfig.cleanup(editor.string)
     if let last = plan.changes.last {
       // Saving at EOF should leave the caret on the line being edited.
@@ -247,7 +248,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
   struct LaunchSession {
     let configuration: FormatManifest.Session
     var saved: Document
-    var baseline: String
+    var baseline: Document
   }
   @Published private(set) var launchSession: LaunchSession?
   var atLaunchFile: Bool {
@@ -596,12 +597,12 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     guard canSave, dirty, !paused, !dialog, var file = document else { return }
     do {
       let previous = file
-      try file.save(editor.string)
+      try file.save(editor.string, bom: editorConfig.utf8BOM)
       if previous.isNew { includeNewFile(file.url) }
       languageService.save()
       if var edit = launchSession, edit.saved.url == file.url {
         // An external reload starts a new baseline for our subsequent writes.
-        if edit.saved.original != previous.original { edit.baseline = previous.text }
+        if edit.saved.original != previous.original { edit.baseline = previous }
         edit.saved = file
         launchSession = edit
       }
@@ -705,7 +706,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     case .alertSecondButtonReturn:
       guard let url = chooseDestination(copyOf: file) else { return false }
       do {
-        let copy = try writeNewFile(editor.string, to: url, asUnknown: file.format == nil)
+        let copy = try writeNewFile(editor.string, to: url, copying: file)
         includeNewFile(url)
         load(.text(copy), at: position)
         return true
@@ -777,13 +778,17 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     panel.nameFieldStringValue =
       (panel.nameFieldStringValue as NSString).deletingPathExtension + "." + suffix
   }
-  private func writeNewFile(_ source: String, to url: URL, asUnknown: Bool = false) throws
+  private func writeNewFile(_ source: String, to url: URL, copying sourceFile: Document? = nil)
+    throws
     -> Document
   {
+    let asUnknown = sourceFile != nil && sourceFile?.format == nil
     let format = asUnknown ? nil : registry.resolve(url)
     guard asUnknown || format?.editable == true else { throw EditError.format }
-    let editor = format?.editor ?? UTF8Editor.fallback
-    try editor.encode(source).write(to: url, options: .withoutOverwriting)
+    var resolver = EditorConfigResolver()
+    let bom = resolver.resolve(url).utf8BOM ?? sourceFile?.hasBOM ?? false
+    let data = try Document.encode(source, using: format?.editor ?? UTF8Editor.fallback, bom: bom)
+    try data.write(to: url, options: .withoutOverwriting)
     return try Document(url, format: format)
   }
   func create() { create(in: focusedFolder) }
@@ -835,7 +840,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     guard let file = document, !file.isNew, let configuration = file.format?.manifest.session else {
       return false
     }
-    launchSession = LaunchSession(configuration: configuration, saved: file, baseline: file.text)
+    launchSession = LaunchSession(configuration: configuration, saved: file, baseline: file)
     return true
   }
 
@@ -872,7 +877,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     saveTask?.cancel()
     do {
       // Document.save checks the last saved bytes before replacing anything.
-      try edit.saved.save(edit.baseline)
+      try edit.saved.save(edit.baseline.text, bom: edit.baseline.hasBOM)
     } catch {
       let reason =
         error as? EditError == .conflict ? "File changed on disk." : error.localizedDescription

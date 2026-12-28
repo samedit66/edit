@@ -62,6 +62,17 @@ struct Document {
   static let automaticTextLimit = 8 * 1024 * 1024
   let format: FileFormat?
   private let editor: any EditorProvider
+  private static let bom = Data([0xef, 0xbb, 0xbf])
+  var hasBOM: Bool { editor is UTF8Editor && original.starts(with: Self.bom) }
+
+  private func encoded(_ value: String, bom: Bool? = nil) throws -> Data {
+    try Self.encode(value, using: editor, bom: bom ?? hasBOM)
+  }
+
+  static func encode(_ value: String, using editor: any EditorProvider, bom: Bool) throws -> Data {
+    let bytes = try editor.encode(value)
+    return editor is UTF8Editor && bom ? Self.bom + bytes : bytes
+  }
   let url: URL
   private(set) var isNew = false
   init(new url: URL, registry: ExtensionRegistry) throws {
@@ -100,7 +111,10 @@ struct Document {
     self.format = format
     if format == nil { modified = try Self.modificationDate(url) }
     original = try Data(contentsOf: url)
-    guard let decoded = editor.decode(original) else { throw EditError.format }
+    let content =
+      editor is UTF8Editor && original.starts(with: Self.bom)
+      ? original.dropFirst(Self.bom.count) : original
+    guard let decoded = editor.decode(content) else { throw EditError.format }
     text = decoded
   }
 
@@ -115,13 +129,13 @@ struct Document {
 
   func replacingText(_ value: String) throws -> Self {
     var copy = self
-    copy.original = try editor.encode(value)
+    copy.original = try encoded(value)
     copy.text = value
     copy.modified = nil
     return copy
   }
-  mutating func save(_ value: String) throws {
-    let bytes = try editor.encode(value)
+  mutating func save(_ value: String, bom: Bool? = nil) throws {
+    let bytes = try encoded(value, bom: bom)
     if isNew {
       try bytes.write(to: url, options: .withoutOverwriting)
       isNew = false
