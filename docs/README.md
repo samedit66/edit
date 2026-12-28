@@ -1,8 +1,27 @@
 # Using edit
 
-[Installation](../README.md#installation) · [Command line](#command-line) · [Git](#git-sessions) · [Files](#files-and-drafts) · [Search](#search-and-history) · [Previews](#previews-and-images) · [Settings](#settings) · [Tools](#project-tools-and-trust) · [LSP](#language-servers) · [Shortcuts](#code-navigation) · [Formatting](#formatting) · [EditorConfig](#editorconfig)
+[Installation](#installation-and-updates) · [Command line](#command-line) · [Git](#git-sessions) · [Files](#files-and-drafts) · [Search](#search-and-history) · [Previews](#previews-and-images) · [Settings](#settings) · [Tools](#project-tools-and-trust) · [LSP](#language-servers) · [Shortcuts](#code-navigation) · [Formatting](#formatting) · [EditorConfig](#editorconfig)
 
 Open edit from Finder and press **⌘O** to choose a file or folder, or **⌘N** to start a draft. Picking a file in this dialog opens its parent folder in the sidebar. Each window holds one project and one open file.
+
+## Installation and updates
+
+Download `edit.dmg` and `edit.dmg.sha256` from the same [GitHub release](https://github.com/samedit66/edit/releases).
+The prebuilt app requires Apple Silicon and macOS 14 or later. To check for download errors, run this in the folder containing both files.
+
+```sh
+shasum -a 256 -c edit.dmg.sha256
+```
+
+Expect `edit.dmg: OK`. If it fails, discard the download. The checksum verifies the bytes against the release file. It cannot verify the developer’s identity.
+
+Open the DMG, drag **edit.app** to **Applications**, eject the image, then launch edit from Applications.
+The disk image is unsigned. The app is ad hoc signed without an Apple Developer ID or Apple notarization.
+
+If macOS cannot verify the developer, first confirm that you trust the source. After trying to open edit, go to **System Settings → Privacy & Security**, choose **Open Anyway** for edit if available, and confirm.
+Stop if macOS reports malware or damage. See [Apple’s guide to opening downloaded apps](https://support.apple.com/en-us/102445).
+
+To update, quit edit and replace the old app in Applications with the new copy. Check the installed version with `/Applications/edit.app/Contents/MacOS/edit --version`. For terminal setup or a source build, see the [README](../README.md#installation).
 
 ## Command line
 

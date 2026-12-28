@@ -11,7 +11,11 @@ import Testing
   #expect(try CLI(["-"]).stdin)
   #expect(try CLI(["--foreground"]).foreground)
   #expect(try CLI(["--help"]).output == CLI.help)
-  #expect(try CLI(["-v"]).output?.hasPrefix("edit ") == true)
+  let version = try String(contentsOfFile: "VERSION", encoding: .utf8).trimmingCharacters(
+    in: .newlines)
+  for flag in ["-v", "--version"] {
+    #expect(try CLI([flag]).output == "edit \(version)")
+  }
   for args in [["--bad"], ["a", "b"], ["-g"], ["+0", "a"], ["+42"], ["-", "a"]] {
     #expect(throws: CLI.UsageError.self) { try CLI(args) }
   }

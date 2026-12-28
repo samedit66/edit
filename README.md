@@ -7,7 +7,7 @@ I designed edit around a simple idea. **You should be able to find a feature eve
 Open a project from your terminal. Change the theme or text size right in the status bar.
 Click the file path to switch between recent files. edit remembers where you left off in each one.
 
-[Install](#installation) · [Quick start](#quick-start) · [Features](#designed-for-everyday-use) · [Languages](#language-support) · [User guide](docs/README.md)
+**[Releases](https://github.com/samedit66/edit/releases)** · [Install](#installation) · [Quick start](#quick-start) · [Features](#designed-for-everyday-use) · [Languages](#language-support) · [User guide](docs/README.md)
 
 ![Changing the text size and theme, then returning to the original file through Recent Files](docs/assets/overview.gif)
 
@@ -35,7 +35,23 @@ For my day-to-day work, edit is a **drop-in replacement** for VS Code and Zed.
 
 ## Installation
 
-You'll need **macOS 14 or later**. To build from source, install Apple's developer tools with Swift 6 or later and the macOS SDK.
+### Download for macOS
+
+The prebuilt app runs on **Apple Silicon** with **macOS 14 or later**. No developer tools are required.
+If the releases page is empty, the first build is still in review. You can build from source below.
+
+1. Download [edit.dmg](https://github.com/samedit66/edit/releases/latest/download/edit.dmg) from the [latest published release](https://github.com/samedit66/edit/releases).
+2. Open the disk image and drag **edit.app** into **Applications**.
+3. Eject the image and open edit from Applications.
+
+> [!IMPORTANT]
+> The app has an ad hoc signature and hasn’t been notarized by Apple. macOS may block the first launch.
+> Read the [verification and first launch instructions](docs/README.md#installation-and-updates) before opening it.
+
+<details>
+<summary>Build from source</summary>
+
+Install Apple’s developer tools with Swift 6 or later and the macOS SDK.
 
 ```sh
 git clone https://github.com/samedit66/edit.git
@@ -44,28 +60,27 @@ scripts/build-app.sh
 open .build/edit.app
 ```
 
-To install it in Applications, run `scripts/build-dmg.sh`, open `.build/edit.dmg`, and drag `edit.app` to **Applications**.
+Run `scripts/build-dmg.sh` to create `.build/edit.dmg` and its SHA-256 checksum.
 
-The app is locally signed (ad hoc). The disk image is unsigned and the app hasn't been notarized by Apple.
-macOS may block a downloaded copy.
+</details>
 
 ## Quick start
 
-From the repository root, add the release build to your current shell's path.
+Open edit from Finder and press **⌘O** to pick a file or folder, or **⌘N** to start a draft.
+
+For terminal access, add the following line to your shell profile and open a new terminal.
 
 ```sh
-export PATH="$PWD/.build/release:$PATH"
+export PATH="/Applications/edit.app/Contents/MacOS:$PATH"
+```
 
+For a local source build, run `export PATH="$PWD/.build/release:$PATH"` from the repository root instead.
+
+```sh
 edit .                              # Open the current project
 edit README.md                      # Open a file
 edit Sources/edit/main.swift:42:8   # Jump to a line and column
 git diff | edit -                   # Read a diff from stdin
-```
-
-If you installed the app in Applications, add this line to your shell profile instead.
-
-```sh
-export PATH="/Applications/edit.app/Contents/MacOS:$PATH"
 ```
 
 To use edit with programs that wait for an editor, set `EDITOR` and `VISUAL`.
@@ -74,8 +89,6 @@ To use edit with programs that wait for an editor, set `EDITOR` and `VISUAL`.
 export EDITOR="edit --wait"
 export VISUAL="edit --wait"
 ```
-
-Prefer Finder? Open edit and press **⌘O** to pick a file or folder, or **⌘N** to start a draft.
 
 ## Designed for everyday use
 

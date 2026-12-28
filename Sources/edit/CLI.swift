@@ -41,8 +41,18 @@ struct CLI {
           output = Self.help
           return
         case "-v", "--version":
-          let version =
-            Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
+          let version: String
+          if let release = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString")
+            as? String,
+            Bundle.main.bundleIdentifier == "local.edit.texteditor"
+          {
+            version = release
+          } else {
+            guard let url = Bundle.module.url(forResource: "VERSION", withExtension: nil) else {
+              throw UsageError(message: "Missing VERSION resource")
+            }
+            version = try String(contentsOf: url, encoding: .utf8).trimmingCharacters(in: .newlines)
+          }
           output = "edit \(version)"
           return
         case "-w", "--wait":

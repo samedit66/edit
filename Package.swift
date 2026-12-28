@@ -31,7 +31,10 @@ let package = Package(
         "LanguageServer", "SyntaxPlugins", "JSONPlugin", "TOMLPlugin", "HTMLPlugin", "ImagePlugin",
         "PluginAPI", "GitPlugin", "MarkdownPlugin", "PythonPlugin", "ElixirPlugin", "ShellPlugin",
       ],
-      resources: [.copy("caret.icns"), .copy("Fonts"), .copy("Icons"), .copy("Plugins")]),
+      resources: [
+        .copy("../../VERSION"), .copy("caret.icns"), .copy("Fonts"), .copy("Icons"),
+        .copy("Plugins"),
+      ]),
     .testTarget(
       name: "EditTests",
       dependencies: [

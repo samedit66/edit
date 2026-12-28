@@ -91,3 +91,18 @@ This creates separate JavaScript, TypeScript, Rust, and Swift projects. Install 
 Run `scripts/test-editorconfig.sh` with Swift, Git, CMake, and CTest. The first run downloads a pinned revision of [editorconfig-core-test](https://github.com/editorconfig/editorconfig-core-test) into `.build`. Subsequent runs work offline.
 
 For a manual preview check, open the repository in edit, select the [Markdown fixture](Fixtures/markdown-preview.md), and press **⇧⌘V**.
+
+## Local checks and releases
+
+Install [just](https://just.systems/) with `brew install just` and run `just setup` once per clone. This enables the repository’s Git hooks. Setup stops if another hook configuration is active.
+
+- `just format` formats Swift sources, tests, and the package manifest. The pre-commit hook formats and lints staged Swift content while preserving unstaged edits.
+- `just lint` and `just test` run on an archive of each pushed commit tip in the pre-push hook.
+- `just check` also builds the app and DMG, verifies the checksum and ad hoc signature, and tests the CLI and resources in a temporary installation. GitHub Actions runs it on pushes and pull requests.
+
+Use CalVer in the root `VERSION` file. The format is `YYYY.M.PATCH` with no leading zeros. Start each month at zero and increment the last number for subsequent releases, for example `2026.12.0`, `2026.12.1`, then `2027.1.0`. Keep the patch number within 0–99 for the bundle build number.
+
+1. Commit the new version and run `just check`. Push main and wait for CI to pass.
+2. Run `just release 2026.12.0` with the exact version from a clean main branch. This requires an authenticated GitHub CLI. The script checks for existing tags and releases and pushes an annotated tag.
+3. The **Draft release** workflow checks the tagged source, validates the version and arm64 architecture, and attaches `edit.dmg` and `edit.dmg.sha256` to a draft. To retry a failed build, run the workflow manually for the existing tag after checking for a partial draft.
+4. Download both draft assets and run `scripts/check-package.sh /path/to/downloads` from the same checkout after `just check`. Test first launch and review the release notes before manually publishing. Keep the asset names stable for the README download link.
