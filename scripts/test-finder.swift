@@ -1,6 +1,4 @@
 import AppKit
-import CoreServices
-import UniformTypeIdentifiers
 
 let workspace = NSWorkspace.shared
 let manager = FileManager.default
@@ -21,24 +19,13 @@ func handler(_ url: URL) -> String {
 
 func file(_ ext: String) -> URL { folder.appendingPathComponent("sample." + ext) }
 
-func prepare() throws {
+@MainActor func prepare() async throws {
   guard workspace.urlForApplication(withBundleIdentifier: bundleID) == nil else {
     print("Unexpected existing installation of edit")
     exit(2)
   }
   let explicit = ["txt", "swift", "json"]
-  if args[3] == "explicit" {
-    for ext in explicit {
-      let type = UTType(filenameExtension: ext)!
-      let status = LSSetDefaultRoleHandlerForContentType(
-        type.identifier as CFString, .all, code as CFString)
-      guard status == noErr else {
-        print("Cannot set fixture default for .\(ext) (\(status))")
-        exit(2)
-      }
-    }
-  }
-
+  let editor = URL(fileURLWithPath: "/Applications/Visual Studio Code.app")
   let plugins = URL(fileURLWithPath: "Sources/edit/Plugins", isDirectory: true)
   var before: [String: String] = [:]
   for plugin in try manager.contentsOfDirectory(
@@ -51,6 +38,9 @@ func prepare() throws {
       let url = file(ext)
       // Launch Services needs an existing file. No application decodes its contents.
       try Data().write(to: url, options: .withoutOverwriting)
+      if args[3] == "explicit", explicit.contains(ext) {
+        try await workspace.setDefaultApplication(at: editor, toOpenFileAt: url)
+      }
       before[ext] = handler(url)
     }
   }
@@ -92,4 +82,4 @@ func verify() throws {
   if missing + changed > 0 { exit(1) }
 }
 
-if args[1] == "before" { try prepare() } else { try verify() }
+if args[1] == "before" { try await prepare() } else { try verify() }
