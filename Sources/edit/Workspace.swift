@@ -194,6 +194,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     let next = document.map { configResolver.resolve($0.url) } ?? EditorConfig()
     if next != editorConfig {
       if next.newline == nil { originalNewline = Self.detectNewline(editor.string) }
+      if next.maxLineLength != editorConfig.maxLineLength { editor.needsDisplay = true }
       editorConfig = next
       editor.updateTabStops()
     }

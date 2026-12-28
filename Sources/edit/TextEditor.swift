@@ -416,8 +416,22 @@ final class TextEditor: NSTextView {
     drawWhitespace(in: dirtyRect, color: gutterColor)
     inlays.draw(self, dirty: dirtyRect)
   }
+  var guideX: CGFloat? {
+    guard let workspace, let limit = workspace.editorConfig.maxLineLength, let textContainer else {
+      return nil
+    }
+    let advance = (" " as NSString).size(withAttributes: [
+      .font: Typography.font(workspace.fontSize)
+    ]).width
+    return textContainerOrigin.x + textContainer.lineFragmentPadding + CGFloat(limit) * advance
+  }
+
   override func drawBackground(in rect: NSRect) {
     super.drawBackground(in: rect)
+    if let x = guideX, x >= rect.minX && x < rect.maxX {
+      gutterColor.withAlphaComponent(0.35).setFill()
+      NSRect(x: floor(x), y: rect.minY, width: 1, height: rect.height).fill()
+    }
     highlights.draw(in: self, dirty: rect)
     let origin = textContainerOrigin
     let attributes: [NSAttributedString.Key: Any] = [

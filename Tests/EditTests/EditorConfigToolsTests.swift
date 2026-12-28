@@ -111,3 +111,37 @@ extension ProjectTests {
     #expect(try Data(contentsOf: url) == Data([0xef, 0xbb, 0xbf]) + Data("abc".utf8))
   }
 }
+
+@Test func missingLineLength() {
+  let url = URL(fileURLWithPath: "/sample.txt")
+  let request = FormattingRequest(
+    source: "", file: url, project: url.deletingLastPathComponent(), selection: nil,
+    options: FormattingOptions(tabSize: 4, insertSpaces: true))
+  let tool = CLIFormatter(
+    id: "echo", name: "Echo", language: "text", executable: "/bin/echo",
+    arguments: ["--width={maxLineLength}"], selectionArguments: [])
+  #expect(throws: RefactorError.self) { try request.arguments(for: tool) }
+}
+
+extension ProjectTests {
+  @MainActor @Test func lineLengthGuide() throws {
+    defer { cleanup() }
+    let rules = root.appendingPathComponent(".editorconfig")
+    let prefs = try #require(UserDefaults(suiteName: root.lastPathComponent))
+    defer { prefs.removePersistentDomain(forName: root.lastPathComponent) }
+    let model = Workspace(root: root, preferences: prefs)
+    model.open(file)
+    for value in ["50", "unset", "0", "-1", "off"] {
+      try Data("root=true\n[*]\nmax_line_length=\(value)".utf8).write(to: rules, options: .atomic)
+      model.checkDisk()
+      if value == "50" {
+        let x = try #require(model.editor.guideX)
+        model.resizeFont(by: 2)
+        #expect(try #require(model.editor.guideX) > x)
+        model.resizeFont(by: -2)
+      } else {
+        #expect(model.editor.guideX == nil)
+      }
+    }
+  }
+}

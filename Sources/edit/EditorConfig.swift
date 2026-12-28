@@ -27,6 +27,11 @@ extension EditorConfig {
       spaces: spaces, size: useTab ? width : size ?? defaults.tabSize, width: width)
   }
 
+  var maxLineLength: Int? {
+    guard let value = values["max_line_length"], let n = Int(value), n > 0 else { return nil }
+    return n
+  }
+
   var utf8BOM: Bool? {
     switch values["charset"] {
     case "utf-8-bom": true

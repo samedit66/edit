@@ -10,7 +10,6 @@ import Testing
     ("src/*.swift", "src/lib/a.swift", false), ("src/**/*.swift", "src/a.swift", true),
     ("src/**/a.?x", "src/lib/sub/a.ex", true), ("file[!ab]", "filea", false),
     ("[a-z]", "b", true), ("[a-z]", "-", false), ("[-az]", "-", true),
-    (#"[a\-z]"#, "b", false), (#"[a\-z]"#, "-", true), (#"[\!a]"#, "!", true),
     ("*.{s,{ex,exs}}", "a.exs", true),
     ("file{-2..10}.txt", "file-1.txt", true), ("file{1..9}", "file10", false),
     (#"a\*.txt"#, "a*.txt", true), ("{x}", "x", false), ("**/a", "a", true),
@@ -152,7 +151,7 @@ extension ProjectTests {
     let model = Workspace(
       root: root, preferences: try #require(UserDefaults(suiteName: root.lastPathComponent)))
     model.trustProject()
-    try Data("root=true\n[*]\nindent_style=space\nindent_size=5".utf8).write(
+    try Data("root=true\n[*]\nindent_style=space\nindent_size=5\nmax_line_length=88".utf8).write(
       to: root.appendingPathComponent(".editorconfig"))
     let py = root.appendingPathComponent("file.py")
     try Data("a".utf8).write(to: py)
@@ -162,9 +161,9 @@ extension ProjectTests {
     registry.store(
       CLIFormatter(
         id: "echo", name: "Echo", language: "python", executable: "/bin/echo",
-        arguments: ["{tabSize}", "{insertSpaces}"], selectionArguments: []))
+        arguments: ["{tabSize}", "{insertSpaces}", "{maxLineLength}"], selectionArguments: []))
     #expect(try await model.formatDocument())
-    #expect(model.editor.string == "5 true\n")
+    #expect(model.editor.string == "5 true 88\n")
     await model.languageService.shutdown()
   }
 

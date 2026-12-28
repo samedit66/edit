@@ -60,7 +60,7 @@ extension Workspace {
     let request = FormattingRequest(
       source: editor.string, file: file.url, project: root,
       selection: selection ? editor.selectedRange() : nil,
-      options: indentation.options)
+      options: indentation.options, maxLineLength: editorConfig.maxLineLength)
     let revision = languageService.revision
     let result: String
     switch provider {
@@ -90,6 +90,7 @@ extension Workspace {
     try Task.checkCancellation()
     guard context == tools, permit === toolPermit, formattingID == id, provider == formatter,
       indentation.options == request.options,
+      request.maxLineLength == editorConfig.maxLineLength,
       let current = document, current.url == request.file,
       request.source.utf8.elementsEqual(editor.string.utf8), revision == languageService.revision,
       canFormat(selection: selection), !selection || request.selection == editor.selectedRange()

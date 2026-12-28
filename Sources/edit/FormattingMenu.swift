@@ -159,7 +159,7 @@ struct FormatterForm: View {
         field("Selection arguments (optional)", $tool.selectionArguments)
       }
       Text(
-        "{file}  {filename}  {directory}  {project}  {tabSize}  {insertSpaces}\n{startLine}  {startColumn}  {endLine}  {endColumn}  {lastLine}"
+        "{file}  {filename}  {directory}  {project}  {tabSize}  {insertSpaces}  {maxLineLength}\n{startLine}  {startColumn}  {endLine}  {endColumn}  {lastLine}"
       ).font(.caption).textSelection(.enabled)
       let name = tool.name.trimmingCharacters(in: .whitespacesAndNewlines)
       let duplicate = registry.tools.contains {
@@ -236,6 +236,7 @@ struct IndentationMenu: View {
     Menu {
       IndentationControls(model: model)
       Text("Tab Width: \(indent.width)")
+      if let limit = model.editorConfig.maxLineLength { Text("Line Guide: \(limit)") }
       Text("Line Ending: \(ending)")
       if !sources.isEmpty {
         Divider()

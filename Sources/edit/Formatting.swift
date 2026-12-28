@@ -10,6 +10,7 @@ struct FormattingRequest: Sendable {
   let project: URL
   let selection: NSRange?
   let options: FormattingOptions
+  var maxLineLength: Int? = nil
 
   func arguments(for formatter: CLIFormatter) throws -> [String] {
     var values = [
@@ -17,6 +18,7 @@ struct FormattingRequest: Sendable {
       "{directory}": file.deletingLastPathComponent().path, "{project}": project.path,
       "{tabSize}": String(options.tabSize), "{insertSpaces}": String(options.insertSpaces),
     ]
+    if let maxLineLength { values["{maxLineLength}"] = String(maxLineLength) }
     var args = formatter.arguments
     if let selection {
       guard !formatter.selectionArguments.isEmpty, selection.length > 0,
@@ -35,11 +37,14 @@ struct FormattingRequest: Sendable {
       }
     }
     // A filename may itself contain a placeholder. Substitute only once.
-    return args.map { argument in
+    return try args.map { argument in
       var result = ""
       var rest = argument[...]
       while let open = rest.firstIndex(of: "{"), let end = rest[open...].firstIndex(of: "}") {
         let token = String(rest[open...end])
+        if token == "{maxLineLength}" && maxLineLength == nil {
+          throw RefactorError("Set max_line_length in .editorconfig to use {maxLineLength}")
+        }
         result += rest[..<open] + (values[token] ?? token)
         rest = rest[rest.index(after: end)...]
       }

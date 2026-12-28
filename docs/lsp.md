@@ -107,6 +107,7 @@ Edit проверяет возможности documentFormattingProvider и doc
 |---|---|
 | `{file}`, `{filename}`, `{directory}`, `{project}` | Полный путь, имя файла, каталог файла, корень проекта |
 | `{tabSize}`, `{insertSpaces}` | Размер табуляции и флаг true или false |
+| `{maxLineLength}` | Значение `max_line_length` из EditorConfig. Если оно не задано, Edit сообщает об ошибке и не запускает команду с этой подстановкой. |
 | `{startLine}`, `{startColumn}` | Начало выделения |
 | `{endLine}`, `{endColumn}` | Конец выделения, не входит в диапазон |
 | `{lastLine}` | Последняя затронутая строка включительно |
