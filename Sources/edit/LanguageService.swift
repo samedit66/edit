@@ -161,7 +161,7 @@ final class LanguageService {
   var revision: Int { version }
 
   func complete(at offset: Int, trigger: String?, incomplete: Bool) async throws -> CompletionList {
-    try await query {
+    try await query(allowCompletionPreview: true) {
       try await $0.completion(offset: offset, version: $1, trigger: trigger, incomplete: incomplete)
     }
   }
@@ -243,7 +243,9 @@ final class LanguageService {
   var canDefine: Bool { ready && current?.support.definition == true }
 
   // Wait for didOpen/didChange, but never put a round trip on the notification queue.
-  private func query<T: Sendable>(_ request: (LSPClient, Int) async throws -> T) async throws -> T {
+  private func query<T: Sendable>(
+    allowCompletionPreview: Bool = false, _ request: (LSPClient, Int) async throws -> T
+  ) async throws -> T {
     guard let session = current, session.ready else { throw CancellationError() }
     let revision = version
     flush()
@@ -252,7 +254,9 @@ final class LanguageService {
     guard session === current, revision == version else { throw CancellationError() }
     let result = try await request(session.client, revision)
     try Task.checkCancellation()
-    guard session === current, revision == version else { throw CancellationError() }
+    guard session === current, revision == version || allowCompletionPreview else {
+      throw CancellationError()
+    }
     return result
   }
 

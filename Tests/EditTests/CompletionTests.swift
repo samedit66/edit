@@ -373,3 +373,85 @@ extension ProjectTests {
     await model.languageService.shutdown()
   }
 }
+
+extension ProjectTests {
+  @MainActor @Test func continuousCompletionAndSignature() async throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let model = try await openNavigationFixture("typing")
+    let editor = model.editor
+    let controller = editor.completions
+    editor.setSelectedRange(NSRange(location: 5, length: 0))
+    func type(_ ch: String) { editor.insertText(ch, replacementRange: editor.selectedRange()) }
+    type("(")
+    for _ in 0..<150 where controller.signatureHelp == nil {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    try #require(controller.signatureHelp != nil)
+    let down = try #require(
+      NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: [],
+        timestamp: 0, windowNumber: 0, context: nil, characters: "",
+        charactersIgnoringModifiers: "",
+        isARepeat: false, keyCode: 125))
+    #expect(controller.handle(down))
+    #expect(controller.overload == 1)
+    var appeared = false
+    for ch in "alphabe" {
+      type(String(ch))
+      #expect(controller.signatureHelp != nil)
+      try await Task.sleep(for: .milliseconds(40))
+      appeared = appeared || !controller.rows.isEmpty
+    }
+    #expect(appeared)
+    #expect(controller.overload == 1)
+    for _ in 0..<150 where controller.rows.isEmpty {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    try #require(controller.rows.first?.label == "alphabetical")
+    type("t")
+    #expect(controller.rows.map(\.label) == ["alphabetical"])
+    #expect(controller.signatureHelp != nil)
+    controller.accept(0)
+    #expect(editor.string == "alpha(alphabet = 2")
+    for _ in 0..<150 where editor.string != "alpha(alphabetical = 2" {
+      try await Task.sleep(for: .milliseconds(10))
+    }
+    #expect(editor.string == "alpha(alphabetical = 2")
+    #expect(controller.signatureHelp != nil)
+    #expect(controller.rows.isEmpty)
+    type(",")
+    #expect(controller.signatureHelp != nil)
+    type(")")
+    #expect(!controller.active)
+    await model.languageService.shutdown()
+  }
+}
+
+@Test func pairedCompletionGeometry() throws {
+  for width in [340, 860] {
+    let viewport = NSRect(x: 100, y: 120, width: CGFloat(width), height: 240)
+    let text = NSAttributedString(string: String(repeating: "parameter\n", count: 100))
+    for y in [125, 226, 334] {
+      let caret = NSRect(x: viewport.maxX - 5, y: CGFloat(y), width: 0, height: 20)
+      let signature = try #require(
+        CompletionLayout(
+          viewport: viewport, caret: caret,
+          listWidth: 0, listHeight: 0, text: text, paired: true))
+      let completion = try #require(
+        CompletionLayout(
+          viewport: viewport, caret: caret,
+          listWidth: 338, listHeight: 230, text: text, paired: true))
+      #expect(viewport.contains(signature.frame))
+      #expect(viewport.contains(completion.frame))
+      #expect(!signature.frame.intersects(completion.frame))
+      #expect(!completion.list.intersects(completion.help))
+      if y == 226 {
+        #expect(signature.frame.minY > caret.maxY)
+        #expect(completion.frame.maxY < caret.minY)
+      }
+    }
+  }
+}

@@ -57,8 +57,8 @@ while line := stream.readline():
         if mode == "symbols":
             capabilities.update(referencesProvider=True, typeDefinitionProvider=True, documentHighlightProvider=True, documentSymbolProvider=True,
                                 workspaceSymbolProvider=dict(resolveProvider=True))
-        if mode == "complete":
-            capabilities.update(completionProvider=dict(resolveProvider=True, triggerCharacters=["."]),
+        if mode in ("complete", "typing"):
+            capabilities.update(completionProvider=dict(resolveProvider=mode == "complete", triggerCharacters=["."]),
                                 signatureHelpProvider=dict(triggerCharacters=["(", ","]))
         if mode in ("native", "fallback", "stub"):
             capabilities["definitionProvider"] = True
@@ -177,6 +177,13 @@ while line := stream.readline():
         send(id=packet["id"], result=dict(uri=params["textDocument"]["uri"], range=dict(start=start, end=end)))
     elif method == "textDocument/documentHighlight":
         send(id=packet["id"], result=[dict(range=dict(start=start, end=end), kind=3)])
+    elif method == "textDocument/completion" and mode == "typing":
+        time.sleep(0.10)
+        end = params["position"]
+        start = dict(line=end["line"], character=6)
+        items = [dict(label=name, textEdit=dict(range=dict(start=start, end=end), newText=name))
+                 for name in ("alphabetical", "alpine", "atom")]
+        send(id=packet["id"], result=dict(items=items, isIncomplete=True))
     elif method == "textDocument/completion":
         item = dict(label="alpha", kind=3, data={"opaque": [None, 42]}, extension=True)
         if params["context"]["triggerKind"] == 2:
@@ -190,6 +197,9 @@ while line := stream.readline():
         point = dict(line=0, character=0)
         edit = dict(range=dict(start=point, end=point), newText="import example\n")
         send(id=packet["id"], result=dict(documentation="Example", additionalTextEdits=[edit]))
+    elif method == "textDocument/signatureHelp" and mode == "typing":
+        send(id=packet["id"], result=dict(signatures=[dict(label="alpha(one)"),
+             dict(label="alpha(one, two)")], activeParameter=0))
     elif method == "textDocument/signatureHelp":
         send(id=packet["id"], result=dict(signatures=[dict(label="alpha(one, two)",
              parameters=[dict(label="one"), dict(label=[11, 14])])], activeParameter=1))

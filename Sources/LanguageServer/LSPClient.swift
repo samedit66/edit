@@ -220,7 +220,10 @@ public actor LSPClient {
     for (key, value) in extra { params[key] = value }
     let data = try await request(method, params, timeout)
     try Task.checkCancellation()
-    guard document?.version == version, document?.uri == doc.uri, !stopping else {
+    // Only completion can use a late result as a filtered, non-committable preview.
+    guard document?.uri == doc.uri, !stopping,
+      document?.version == version || method == "textDocument/completion"
+    else {
       throw CancellationError()
     }
     return data

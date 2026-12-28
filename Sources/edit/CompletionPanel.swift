@@ -61,13 +61,16 @@ final class CompletionPanel: NSObject, NSTableViewDataSource, NSTableViewDelegat
   }
   func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
 
-  func pending() {
-    table.isEnabled = false
-    panel.alphaValue = 0.78
+  func reposition() {
+    guard panel.parent != nil else { return }
+    let offset = help.contentView.bounds.origin
+    display(lastText)
+    help.contentView.scroll(to: offset)
+    help.reflectScrolledClipView(help.contentView)
   }
 
   func pageHelp(up: Bool) -> Bool {
-    guard !help.isHidden, panel.parent != nil else { return false }
+    guard !help.isHidden, panel.isVisible else { return false }
     help.pageDocumentation(up: up)
     return true
   }
@@ -120,8 +123,6 @@ final class CompletionPanel: NSObject, NSTableViewDataSource, NSTableViewDelegat
     self.editor = editor
     theme = editor.diagnosticTheme
     size = min(22, max(12, Int(editor.font?.pointSize ?? 16) - 1))
-    table.isEnabled = true
-    panel.alphaValue = 1
     rows = items
     self.prefix = prefix
     self.selected = selected
@@ -143,11 +144,8 @@ final class CompletionPanel: NSObject, NSTableViewDataSource, NSTableViewDelegat
   }
 
   func fitViewport() {
-    guard let editor, panel.isVisible, editor.visibleRect.size != viewportSize else { return }
-    let offset = help.contentView.bounds.origin
-    display(lastText)
-    help.contentView.scroll(to: offset)
-    help.reflectScrolledClipView(help.contentView)
+    guard let editor, panel.parent != nil, editor.visibleRect.size != viewportSize else { return }
+    reposition()
   }
 
   func display(_ text: NSAttributedString?) {
@@ -165,9 +163,14 @@ final class CompletionPanel: NSObject, NSTableViewDataSource, NSTableViewDelegat
       let layout = CompletionLayout(
         viewport: viewport, caret: caret,
         listWidth: rows.isEmpty ? 0 : CGFloat(size) * 26,
-        listHeight: CGFloat(min(10, rows.count)) * table.rowHeight, text: text)
+        listHeight: CGFloat(min(10, rows.count)) * table.rowHeight, text: text,
+        paired: !editor.completions.rows.isEmpty && editor.completions.signatureHelp != nil)
     else {
-      editor.completions.dismiss()
+      if rows.isEmpty {
+        panel.orderOut(nil)
+      } else {
+        editor.completions.closeList()
+      }
       return
     }
 
@@ -218,11 +221,27 @@ struct CompletionLayout {
 
   init?(
     viewport: NSRect, caret: NSRect, listWidth: CGFloat, listHeight: CGFloat,
-    text: NSAttributedString?
+    text: NSAttributedString?, paired: Bool = false
   ) {
     let below = caret.minY - viewport.minY - 4
     let above = viewport.maxY - caret.maxY - 4
-    let available = max(below, above)
+    let signature = listWidth == 0
+    var useBelow = below >= above
+    var gap: CGFloat = 0
+    var available = max(below, above)
+    if paired {
+      if min(above, below) >= 40 {
+        useBelow = !signature
+        available = useBelow ? below : above
+      } else if available >= 84 {
+        // Keep the signature nearest the caret when both panels share a side.
+        let reserve = min(96, floor(available * 0.4) + 4)
+        gap = signature ? 0 : reserve + 6
+        available = signature ? reserve : available - gap
+      } else if signature {
+        return nil
+      }
+    }
     guard viewport.width >= 100, available >= 36, caret.midY >= viewport.minY,
       caret.midY <= viewport.maxY
     else { return nil }
@@ -247,12 +266,12 @@ struct CompletionLayout {
     let height = stacked ? listH + docHeight : max(listH, docHeight)
     let total = stacked ? docWidth : width + docWidth
     let x = max(viewport.minX, min(caret.minX - 24, viewport.maxX - total))
-    let y = below >= above ? caret.minY - 4 - height : caret.maxY + 4
+    let y = useBelow ? caret.minY - 4 - gap - height : caret.maxY + 4 + gap
     frame = NSRect(x: x, y: y, width: total, height: height)
-    let listY = stacked && below >= above ? docHeight : 0
+    let listY = stacked && useBelow ? docHeight : 0
     list = NSRect(x: 0, y: listY, width: stacked ? total : width, height: stacked ? listH : height)
     help = NSRect(
-      x: stacked ? 0 : width, y: stacked && below < above ? listH : 0,
+      x: stacked ? 0 : width, y: stacked && !useBelow ? listH : 0,
       width: docWidth, height: stacked ? docHeight : height)
     divider =
       stacked

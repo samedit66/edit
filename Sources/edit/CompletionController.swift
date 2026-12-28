@@ -55,7 +55,7 @@ extension SignatureHelp.Signature {
   private var resolve: Task<Void, Never>?
   private var cache: [Int: CompletionItem] = [:]
   private(set) var selected = 0
-  private var preferred: CompletionItem?
+  private var provisional = false
   private var resolving: Int?
   private var revision = 0
   private var prefix = NSRange()
@@ -64,14 +64,21 @@ extension SignatureHelp.Signature {
   private(set) var rows: [CompletionItem] = []
   private(set) var snippet: SnippetSession?
   private(set) var signatureHelp: SignatureHelp?
-  private var signaturePending = false
-  private var overload = 0
+  private var signaturePanel: CompletionPanel?
+  private var signatureRequest: Task<Void, Never>?
+  private var signatureCursor = NSRange()
+  private var selectedOverload: String?
+  private var showingSignature: Bool { signatureHelp != nil || signatureRequest != nil }
+  private(set) var overload = 0
   private var confirming = false
-  var active: Bool { request != nil || !rows.isEmpty || signatureHelp != nil }
+  var active: Bool { request != nil || !rows.isEmpty || showingSignature }
   var input = false
   init(_ editor: TextEditor) { self.editor = editor }
 
-  func fitViewport() { panel?.fitViewport() }
+  func fitViewport() {
+    panel?.fitViewport()
+    signaturePanel?.fitViewport()
+  }
 
   private func showPanel(prefix: String) {
     guard editor.window != nil else { return }
@@ -82,7 +89,22 @@ extension SignatureHelp.Signature {
     panel?.show(rows, prefix: prefix, selected: selected, editor: editor)
   }
 
-  func dismiss(reset: Bool = false, keepPanel: Bool = false) {
+  func dismiss(reset: Bool = false) {
+    closeSignature()
+    closeList()
+    if reset { snippet = nil }
+  }
+
+  private func closeSignature() {
+    signatureRequest?.cancel()
+    signatureRequest = nil
+    selectedOverload = nil
+    signatureHelp = nil
+    signaturePanel?.hide()
+    if !rows.isEmpty { panel?.reposition() }
+  }
+
+  private func cancelListRequests() {
     request?.cancel()
     request = nil
     resolve?.cancel()
@@ -90,26 +112,26 @@ extension SignatureHelp.Signature {
     resolving = nil
     confirming = false
     cache.removeAll()
+  }
+
+  func closeList() {
+    cancelListRequests()
+    let wasVisible = list != nil
     list = nil
+    provisional = false
     rows = []
-    signatureHelp = nil
-    signaturePending = false
-    if reset { snippet = nil }
-    if keepPanel {
-      panel?.pending()
-    } else {
-      preferred = nil
-      panel?.hide()
-    }
+    panel?.hide()
+    if wasVisible { signaturePanel?.reposition() }
   }
 
   func selectionChanged() {
     guard !input else { return }
-    if active
-      && (NSMaxRange(prefix) != editor.selectedRange().location
-        || (editor.selectedRange().length > 0 && snippet?.current != editor.selectedRange()))
+    let cursor = editor.selectedRange()
+    if showingSignature && cursor != signatureCursor { closeSignature() }
+    if (request != nil || !rows.isEmpty)
+      && (NSMaxRange(prefix) != cursor.location || cursor.length > 0)
     {
-      dismiss()
+      closeList()
     }
     if let field = snippet?.current {
       let r = editor.selectedRange()
@@ -127,12 +149,11 @@ extension SignatureHelp.Signature {
       return
     }
     let signatures = service.signature
-    if signatures?.triggerCharacters?.contains(character) == true
+    let trigger =
+      signatures?.triggerCharacters?.contains(character) == true
       || signatures?.retriggerCharacters?.contains(character) == true
-    {
-      signature()
-      return
-    }
+    if character == ")" || character == "(" || character == "\n" { closeSignature() }
+    if trigger || showingSignature { signature() }
     if service.completion?.triggerCharacters?.contains(character) == true {
       complete(trigger: character)
       return
@@ -140,13 +161,13 @@ extension SignatureHelp.Signature {
     let position = editor.selectedRange().location
     let word = service.completion != nil && position > 0 ? editor.word(at: position - 1) : nil
     if let word, position - word.location >= 2 || list != nil,
+      !showingSignature
+        || !(editor.string as NSString).substring(with: word).allSatisfy(\.isNumber),
       !deleting || list != nil
     {
       complete(automatic: true)
-    } else if (signatureHelp != nil || signaturePending) && character != ")" && character != "\n" {
-      signature()
     } else {
-      dismiss()
+      closeList()
     }
   }
 
@@ -155,42 +176,69 @@ extension SignatureHelp.Signature {
     guard let service, let options = service.completion, editor.isEditable,
       cursor.length == 0, !editor.hasMarkedText()
     else {
-      dismiss()
+      closeList()
       return
     }
     let offset = cursor.location
     let start = offset > 0 ? editor.word(at: offset - 1)?.location ?? offset : offset
     let range = NSRange(location: start, length: offset - start)
     let value = (editor.string as NSString).substring(with: range)
-    let refining = automatic && start == prefix.location && (list != nil || preferred != nil)
+    let refining = automatic && start == prefix.location
     let previous = refining ? list : nil
-    let base = initialPrefix
-    if refining, rows.indices.contains(selected) { preferred = rows[selected] }
-    dismiss(keepPanel: refining)
+    // Keep one request in flight as a word grows, even when typing outruns the server.
+    let waiting = refining && request != nil && range.length > prefix.length
+    if waiting {
+      confirming = false
+    } else if previous != nil {
+      cancelListRequests()
+    } else {
+      closeList()
+    }
     editor.hideDiagnostic()
     prefix = range
     revision = service.revision
-    // Only reuse items whose insertion does not depend on old document positions.
-    if let previous, !previous.isIncomplete, value.hasPrefix(base), options.resolveProvider != true,
-      previous.items.allSatisfy({ $0.textEdit == nil && $0.additionalTextEdits == nil })
-    {
-      present(previous, value: value)
-      return
+    if let previous {
+      // Only position-independent, complete lists can be committed without a refresh.
+      let local =
+        !provisional && !previous.isIncomplete && value.hasPrefix(initialPrefix)
+        && options.resolveProvider != true
+        && previous.items.allSatisfy { $0.textEdit == nil && $0.additionalTextEdits == nil }
+      present(previous, value: value, provisional: !local)
+      if local { return }
     }
-    initialPrefix = value
+    if request == nil {
+      requestList(
+        trigger: trigger, automatic: automatic, incomplete: previous?.isIncomplete == true)
+    }
+  }
+
+  private func requestList(trigger: String?, automatic: Bool, incomplete: Bool) {
+    guard let service else { return }
     request = Task { [weak self] in
-      defer { if !Task.isCancelled { self?.request = nil } }
-      do {
-        if automatic { try await Task.sleep(for: .milliseconds(100)) }
-        let response = try await service.complete(
-          at: offset, trigger: trigger, incomplete: previous?.isIncomplete == true)
-        guard let self, !Task.isCancelled, self.valid else { return }
-        self.present(response, value: value)
-      } catch {
-        if !Task.isCancelled { self?.dismiss() }
-        if !Task.isCancelled && !automatic && trigger == nil {
-          self?.editor.workspace?.notice("Completion unavailable")
+      guard !Task.isCancelled, let prefix = self?.prefix, let version = self?.revision else {
+        return
+      }
+      let response = try? await service.complete(
+        at: NSMaxRange(prefix), trigger: trigger, incomplete: incomplete)
+      guard let self, !Task.isCancelled else { return }
+      self.request = nil
+      guard self.valid else {
+        self.closeList()
+        return
+      }
+      let value = (self.editor.string as NSString).substring(with: self.prefix)
+      if version != self.revision {
+        // A shorter prefix can seed the UI, never resolve or insert its old edits.
+        if self.rows.isEmpty, let response {
+          self.present(response, value: value, provisional: true)
         }
+        self.requestList(trigger: nil, automatic: true, incomplete: response?.isIncomplete == true)
+      } else if let response {
+        self.initialPrefix = value
+        self.present(response, value: value)
+      } else {
+        self.closeList()
+        if !automatic && trigger == nil { self.editor.workspace?.notice("Completion unavailable") }
       }
     }
   }
@@ -201,13 +249,16 @@ extension SignatureHelp.Signature {
       && !editor.hasMarkedText()
   }
 
-  private func present(_ response: CompletionList, value: String) {
+  private func present(_ response: CompletionList, value: String, provisional: Bool = false) {
+    let preferred = rows.indices.contains(selected) ? rows[selected] : nil
+    let opening = rows.isEmpty
+    self.provisional = provisional
     rows = CompletionItem.matching(response.items, prefix: value).filter {
       $0.insertTextFormat != 2
         || Snippet($0.textEdit?.newText ?? $0.insertText ?? $0.label, enabled: true) != nil
     }
     guard !rows.isEmpty else {
-      dismiss()
+      closeList()
       return
     }
     list = response
@@ -217,10 +268,16 @@ extension SignatureHelp.Signature {
           && $0.labelDetails?.description == old.labelDetails?.description
       }
     }
-    preferred = nil
+    let commit = confirming
+    confirming = false
     selected = retained ?? rows.firstIndex { $0.preselect == true } ?? 0
+    if opening { signaturePanel?.reposition() }
     showPanel(prefix: value)
-    describe()
+    if commit, retained != nil {
+      accept(selected)
+    } else {
+      describe()
+    }
   }
 
   private func documentation(_ item: CompletionItem) {
@@ -244,7 +301,7 @@ extension SignatureHelp.Signature {
     resolve?.cancel()
     resolving = nil
     documentation(cache[selected] ?? rows[selected])
-    guard rows.indices.contains(selected), cache[selected] == nil,
+    guard rows.indices.contains(selected), !provisional, cache[selected] == nil,
       service?.completion?.resolveProvider == true
     else { return }
     resolveItem(selected, commit: false)
@@ -268,7 +325,7 @@ extension SignatureHelp.Signature {
         guard !Task.isCancelled else { return }
         self?.resolving = nil
         if self?.confirming == true {
-          self?.dismiss()
+          self?.closeList()
           self?.editor.workspace?.notice("Completion unavailable")
         }
       }
@@ -277,7 +334,14 @@ extension SignatureHelp.Signature {
 
   func accept(_ index: Int) {
     guard rows.indices.contains(index), valid else {
-      dismiss()
+      closeList()
+      return
+    }
+    // A provisional row can be navigated, but only its fresh counterpart may edit text.
+    if provisional {
+      selected = index
+      panel?.select(index)
+      confirming = true
       return
     }
     if resolving == index {
@@ -297,11 +361,12 @@ extension SignatureHelp.Signature {
 
   private func insert(_ item: CompletionItem) {
     guard valid, let plan = CompletionEdits(item, in: editor.string, prefix: prefix) else {
-      dismiss()
+      closeList()
       editor.workspace?.notice("Cannot apply completion")
       return
     }
-    dismiss()
+    let inCall = showingSignature
+    closeList()
     // Bulk changes bypass the single-range NSTextView delegate. Track an
     // ordinary completion inside a field, or start a fresh snippet.
     var outer = snippet
@@ -316,33 +381,46 @@ extension SignatureHelp.Signature {
     defer { input = false }
     guard editor.applyCompletion(plan) else { return }
     snippet = plan.stops.count > 1 ? SnippetSession(stops: plan.stops) : outer
-    if snippet != nil || (item.textEdit?.newText ?? item.insertText)?.hasSuffix("(") == true {
+    if inCall || snippet != nil
+      || (item.textEdit?.newText ?? item.insertText)?.hasSuffix("(") == true
+    {
       signature()
     }
   }
 
   func signature() {
-    dismiss()
-    guard let service, service.signature != nil, !editor.hasMarkedText() else { return }
+    guard let service, service.signature != nil, !editor.hasMarkedText() else {
+      closeSignature()
+      return
+    }
+    signatureRequest?.cancel()
     editor.hideDiagnostic()
     let cursor = editor.selectedRange()
-    prefix = NSRange(location: cursor.location, length: 0)
-    revision = service.revision
-    signaturePending = true
-    request = Task { [weak self] in
-      defer {
-        if !Task.isCancelled {
-          self?.request = nil
-          self?.signaturePending = false
-        }
+    signatureCursor = cursor
+    signaturePanel?.reposition()
+    signatureRequest = Task { [weak self] in
+      let result = try? await service.signature(at: cursor.location)
+      guard !Task.isCancelled, let self else { return }
+      self.signatureRequest = nil
+      guard self.editor.selectedRange() == cursor, let result, !result.signatures.isEmpty else {
+        self.closeSignature()
+        return
       }
-      guard let result = try? await service.signature(at: cursor.location), !Task.isCancelled,
-        let self, self.editor.selectedRange() == cursor, !result.signatures.isEmpty
-      else { return }
+      let opening = self.signatureHelp == nil
       self.signatureHelp = result
       let i = result.activeSignature ?? 0
-      self.overload = result.signatures.indices.contains(i) ? i : 0
-      self.showPanel(prefix: "")
+      if let label = self.selectedOverload,
+        let match = result.signatures.firstIndex(where: { $0.label == label })
+      {
+        self.overload = match
+      } else {
+        self.selectedOverload = nil
+        self.overload = result.signatures.indices.contains(i) ? i : 0
+      }
+      guard self.editor.window != nil else { return }
+      if self.signaturePanel == nil { self.signaturePanel = CompletionPanel() }
+      self.signaturePanel?.show([], prefix: "", selected: 0, editor: self.editor)
+      if opening { self.panel?.reposition() }
       self.renderSignature()
     }
   }
@@ -374,7 +452,7 @@ extension SignatureHelp.Signature {
       text.append(NSAttributedString(string: "\n\n"))
       text.append(DocumentationRenderer.render(message: nil, contents: [doc], theme: theme))
     }
-    panel?.display(text)
+    signaturePanel?.display(text)
   }
 
   func advance(backwards: Bool) -> Bool {
@@ -396,7 +474,7 @@ extension SignatureHelp.Signature {
     else { return false }
     let key = event.keyCode
     if event.modifierFlags.contains(.shift), key == 116 || key == 121,
-      panel?.pageHelp(up: key == 116) == true
+      panel?.pageHelp(up: key == 116) == true || signaturePanel?.pageHelp(up: key == 116) == true
     {
       return true
     }
@@ -422,6 +500,7 @@ extension SignatureHelp.Signature {
     if key == 48 { return advance(backwards: event.modifierFlags.contains(.shift)) }
     if let signatures = signatureHelp?.signatures, signatures.count > 1, key == 125 || key == 126 {
       overload = (overload + signatures.count + (key == 125 ? 1 : -1)) % signatures.count
+      selectedOverload = signatures[overload].label
       renderSignature()
       return true
     }
