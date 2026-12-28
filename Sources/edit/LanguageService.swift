@@ -9,6 +9,7 @@ final class LanguageService {
     var context: ToolContext?
     let provider: LanguageServerProvider
     var state = ServerState.starting
+    var retryAfter: ContinuousClock.Instant?
     var serverVersion: String?
     var history = ServerHistory()
     var issue: ServerIssue? {
@@ -433,7 +434,7 @@ final class LanguageService {
     }
     activate()
   }
-  private func activate() {
+  private func activate(replacing previous: Session? = nil) {
     defer { refresh() }
     guard let permit = editor.workspace?.toolPermit,
       let doc = document,
@@ -441,6 +442,13 @@ final class LanguageService {
         doc.language, fallback: doc.fallback, override: editor.workspace?.toolSettings?["server"])
     else { return }
     guard let tools = editor.workspace?.tools else { return }
+    if let previous {
+      guard current === previous, sessions[doc.language] === previous,
+        previous.provider == provider,
+        previous.context?.matches(tools, server: provider.executable) == true
+      else { return }
+      sessions.removeValue(forKey: doc.language)
+    }
     if let old = sessions[doc.language],
       old.provider != provider || old.context?.matches(tools, server: provider.executable) != true
     {
@@ -457,6 +465,12 @@ final class LanguageService {
     sessions[doc.language] = session
     current = session
     session.context = tools
+    if let previous {
+      session.issue = previous.issue
+      session.history = previous.history
+      session.state = .restarting
+      session.retryAfter = .now.advanced(by: .seconds(60))
+    }
     session.history.record(session.state.rawValue)
     func unavailable(_ reason: String) {
       session.state = .unavailable
@@ -499,6 +513,7 @@ final class LanguageService {
         let support = await client.support
         guard self?.sessions[doc.language] === session else { return }
         session.support = support
+        if session.retryAfter != nil { session.retryAfter = .now.advanced(by: .seconds(60)) }
         session.serverVersion = version
         session.state = .running
         session.history.record("Initialization completed")
@@ -644,6 +659,27 @@ final class LanguageService {
     session.projectError = nil
     let issue = ServerIssue(error)
     session.issue = issue
+    if current === session, issue.canReconnect, session.state != .restarting,
+      session.retryAfter.map({ $0 <= .now }) ?? true, let permit = editor.workspace?.toolPermit
+    {
+      session.state = .restarting
+      let stale = editor.diagnostics.map { $0.provisional(at: $0.range, range: $0.problem.range) }
+      problems.markStale(session.provider.languageID)
+      clear()
+      editor.diagnostics = stale
+      refresh()
+      Task { [weak self, weak session] in
+        guard let session else { return }
+        await session.client.stop(graceful: false)
+        try? await Task.sleep(for: .milliseconds(350))
+        guard let self, self.current === session, self.editor.workspace?.toolPermit === permit
+        else { return }
+        await self.editor.workspace?.toolTask?.value
+        guard self.current === session, self.editor.workspace?.toolPermit === permit else { return }
+        self.activate(replacing: session)
+      }
+      return
+    }
     problems.clear(session.provider.languageID)
     session.state = .stopped
     session.history.record("Server stopped")
@@ -739,6 +775,11 @@ final class LanguageService {
   }
 
   func update() {
+    if state == .restarting {
+      clear(editing: true)
+      refresh()
+      return
+    }
     guard ready else { return }
     clear(editing: true)
     refreshDiagnostics()
@@ -789,6 +830,10 @@ final class LanguageService {
     editor.workspace?.toolTask = nil
     editor.workspace?.toolSnapshot = nil
     editor.workspace?.tools = nil
+    if let current, current.state == .restarting {
+      sessions.removeValue(forKey: current.provider.languageID)
+      retire([current])
+    }
     discardProvisionalDiagnostics()
     if ready, let client = current?.client { enqueue { await client.close() } }
     clear()

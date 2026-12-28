@@ -15,6 +15,11 @@ package struct Problem: Sendable {
   package let related: [Related]
   fileprivate var raw: Data?
   package var provisional: Bool { raw == nil }
+  package func stale() -> Self {
+    var copy = self
+    copy.raw = nil
+    return copy
+  }
 
   init?(_ value: [String: Any]) {
     struct Payload: Decodable {

@@ -26,6 +26,10 @@ while line := stream.readline():
     params = packet.get("params")
     with open("events", "a") as log:
         print(os.getpid(), mode, method, json.dumps(params), file=log)
+    if mode == "recover" and method == "textDocument/didChange" and not os.path.exists("interrupted"):
+        open("interrupted", "w").close()
+        print("bad\r\n\r\n", flush=True)
+        continue
     if method == "initialize":
         if mode == "settings":
             send(id=42, method="workspace/configuration", params=dict(items=[dict(section="file"),dict(section="unknown"),dict(section="file",scopeUri="file:///outside")]))

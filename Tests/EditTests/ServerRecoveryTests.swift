@@ -12,8 +12,53 @@ extension ProjectTests {
     try #require(condition())
   }
 
+  @MainActor @Test func recoverUnsavedBuffer() async throws {
+    defer { cleanup() }
+    let model = try await openNavigationFixture("recover")
+    let service = model.languageService
+    try await waitUntil { !model.editor.diagnostics.isEmpty }
+    model.editor.insertText("x", replacementRange: NSRange(location: 9, length: 0))
+    try await waitUntil { service.state == .restarting }
+    #expect(service.diagnosticStatus?.contains("out of date") == true)
+    #expect(model.filteredProblems.first?.item.provisional == true)
+    #expect(model.editor.diagnostics.first?.problem.provisional == true)
+    model.editor.insertText("y", replacementRange: NSRange(location: 0, length: 0))
+    // Hold autosave while the replacement server starts, even on a busy runner.
+    model.pauseForReview()
+    try await waitUntil {
+      service.ready && self.log.contains("yalpha = 2x")
+        && model.editor.diagnostics.first?.problem.provisional == false
+    }
+    #expect(model.dirty)
+    #expect(log.components(separatedBy: " initialize ").count == 3)
+    #expect(
+      log.split(separator: "\n").last(where: { $0.contains("textDocument/didOpen") })?.contains(
+        "yalpha = 2x") == true)
+    #expect(
+      try String(contentsOf: root.appendingPathComponent("test.py"), encoding: .utf8)
+        != "yalpha = 2x")
+    await service.shutdown()
+  }
+
   private var log: String {
     (try? String(contentsOf: root.appendingPathComponent("events"), encoding: .utf8)) ?? ""
+  }
+
+  @MainActor @Test func stopRepeatedFailures() async throws {
+    defer { cleanup() }
+    let model = try await openNavigationFixture("bad")
+    let service = model.languageService
+    try await waitUntil { service.state == .stopped }
+    #expect(log.components(separatedBy: " initialize ").count == 3)
+    #expect(service.guidance?.contains("edit and save") == true)
+    #expect(service.status == "Needs Attention")
+    #expect(service.diagnosticReport.contains("Content-Length"))
+    #expect(!service.diagnosticReport.contains("server.py"))
+    #expect(!service.diagnosticReport.contains(root.path))
+    #expect(!service.diagnosticReport.contains("bad"))
+    #expect(service.diagnosticStatus?.contains("unavailable") == true)
+    #expect(model.editor.diagnostics.isEmpty)
+    await service.shutdown()
   }
 }
 
@@ -44,6 +89,26 @@ extension ProjectTests {
     #expect(service.ready)
     #expect(!service.diagnosticReport.contains("private"))
     #expect(try await !service.definition(at: 1).isEmpty)
+    #expect(log.components(separatedBy: " initialize ").count == 2)
+    await service.shutdown()
+  }
+
+  @MainActor @Test(arguments: ["revoke", "close", "disable"])
+  func cancelReconnect(_ action: String) async throws {
+    defer { cleanup() }
+    let model = try await openNavigationFixture("recover")
+    let service = model.languageService
+    model.editor.insertText("x", replacementRange: NSRange(location: 9, length: 0))
+    try await waitUntil { service.state == .restarting }
+    switch action {
+    case "revoke":
+      model.trust.forget(try #require(model.trust.identity?.path))
+      #expect(service.state == .restricted)
+    case "disable": service.select(nil)
+    default: service.close()
+    }
+    try await Task.sleep(for: .milliseconds(500))
+    #expect(!service.ready)
     #expect(log.components(separatedBy: " initialize ").count == 2)
     await service.shutdown()
   }

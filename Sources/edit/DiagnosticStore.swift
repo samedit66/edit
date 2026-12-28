@@ -38,6 +38,12 @@ import LanguageServer
     sequence += 1
     return sequence
   }
+  func markStale(_ language: String) {
+    for (url, entry) in entries[language] ?? [:] {
+      invalidate(url, language: language, retaining: entry.items.map { $0.stale() })
+    }
+  }
+
   func clear(_ language: String) {
     if let removed = entries.removeValue(forKey: language) {
       for (url, entry) in removed { adjust(entry.items, at: url, sign: -1) }
