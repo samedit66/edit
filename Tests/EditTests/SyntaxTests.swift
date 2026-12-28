@@ -79,9 +79,12 @@ extension ProjectTests {
     let storage = try #require(editor.textStorage)
     func firstFont() -> NSFont? { storage.attribute(.font, at: 0, effectiveRange: nil) as? NSFont }
     editor.setSelectedRange(NSRange(location: 3, length: 0))
-    for _ in 0..<100 where firstFont()?.fontName != "FiraCode-Bold" {
-      try await Task.sleep(for: .milliseconds(10))
+    func waitForFont(_ name: String) async throws {
+      for _ in 0..<100 where firstFont()?.fontName != name {
+        try await Task.sleep(for: .milliseconds(10))
+      }
     }
+    try await waitForFont("FiraCode-Bold")
     #expect(firstFont()?.fontName == "FiraCode-Bold")
     editor.apply(.violet)
     editor.resizeText(to: 20)
@@ -91,7 +94,7 @@ extension ProjectTests {
     #expect(!model.dirty)
     #expect(editor.string == original)
     editor.insertText("", replacementRange: NSRange(location: 0, length: 2))
-    try await Task.sleep(for: .milliseconds(250))
+    try await waitForFont("FiraCode-Regular")
     #expect(firstFont()?.fontName == "FiraCode-Regular")
     model.closeFile()
     #expect(try Document(url).text == "Title\n**bold**\n")
@@ -100,7 +103,7 @@ extension ProjectTests {
     model.open(py)
     #expect(model.document?.format?.syntax?.id == "python.syntax")
     model.open(file)
-    try await Task.sleep(for: .milliseconds(150))
+    try await waitForFont("FiraCode-Regular")
     #expect(firstFont()?.fontName == "FiraCode-Regular")
     #expect(!model.dirty)
   }

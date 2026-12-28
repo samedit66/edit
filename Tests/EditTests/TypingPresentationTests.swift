@@ -95,9 +95,15 @@ extension ProjectTests {
     let model = try await openNavigationFixture("pull")
     let editor = model.editor
     let service = model.languageService
-    for _ in 0..<200 where editor.diagnostics.isEmpty {
+    // Document diagnostics include related.py. The independent workspace pull adds closed.py.
+    let closed = root.appendingPathComponent("closed.py")
+    for _ in 0..<300
+    where editor.diagnostics.isEmpty
+      || service.problems.items(closed, language: "python").isEmpty
+    {
       try await Task.sleep(for: .milliseconds(15))
     }
+    try #require(service.problems.totals.errors == 3)
     let url = try #require(model.document?.url)
     let id = try #require(model.filteredProblems.first { $0.url == url }?.id)
     model.selectedProblem = id
@@ -106,7 +112,7 @@ extension ProjectTests {
     #expect(model.filteredProblems.first?.item.range.start.character == 3)
     #expect(editor.diagnostic(at: 3)?.problem.provisional == true)
     #expect(service.problems.entries["python"]?[url]?.resultID == nil)
-    #expect(service.problems.totals.errors == 2)
+    #expect(service.problems.totals.errors == 3)
     editor.insertText("", replacementRange: NSRange(location: 0, length: 3))
     for _ in 0..<200 where editor.diagnostics.first?.problem.provisional != false {
       try await Task.sleep(for: .milliseconds(10))
