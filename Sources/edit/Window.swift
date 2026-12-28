@@ -293,16 +293,6 @@ struct EditWindow: View {
     Button("New Folder…", systemImage: "folder.badge.plus") { model.createFolder(in: folder) }
   }
 
-  var visible: [Entry] {
-    model.entries.filter { entry in
-      var path = entry.url.deletingLastPathComponent()
-      while path.pathComponents.count > model.root.pathComponents.count {
-        if !model.expanded.contains(path) { return false }
-        path = path.deletingLastPathComponent()
-      }
-      return true
-    }
-  }
   var tree: some View {
     VStack(spacing: 0) {
       HStack {
@@ -344,7 +334,7 @@ struct EditWindow: View {
   }
   private var treeRows: some View {
     LazyVStack(spacing: 1) {
-      ForEach(visible) { entry in
+      ForEach(model.visibleEntries) { entry in
         let active = entry.url == model.activeURL
         if renaming == entry.url {
           FileNameField(url: entry.url) { name in

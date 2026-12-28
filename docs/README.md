@@ -76,6 +76,8 @@ Canceling the initial plan prevents Git from starting the rewrite. During an ong
 
 Without a project, **⌘N** starts an Untitled draft backed by a temporary file. Press **⌘S** to choose a permanent location. When leaving a draft, save it, return to editing, or choose **Don’t Save** to remove the temporary copy.
 
+The project tree lists folders before files at every level. Each group is sorted by name, ignoring case and comparing numbers by value (for example, `file2` comes before `file10`).
+
 In a project, use the pencil button or the context menu on a folder or tree header. The circular arrow refreshes the tree. The active file has a stripe on the left. Error and warning counts appear separately on the right.
 
 | Action | Control |

@@ -27,6 +27,26 @@ struct ProjectTests {
     #expect(t.root.path == root.path)
     #expect(try Target(root.path).file == nil)
   }
+  @Test @MainActor func foldersFirstAtEachLevel() throws {
+    defer { cleanup() }
+    _ = NSApplication.shared
+    for path in ["Sources", "notes/zebra", "notes/archive"] {
+      try FileManager.default.createDirectory(
+        at: root.appendingPathComponent(path), withIntermediateDirectories: true)
+    }
+    for path in ["apple.txt", "README.md", "notes/file10.txt", "notes/file2.txt"] {
+      try Data().write(to: root.appendingPathComponent(path))
+    }
+    let model = Workspace(root: root)
+    model.entries = Entry.list(root)
+    #expect(model.visibleEntries.map(\.path) == ["notes", "Sources", "apple.txt", "README.md"])
+    model.reveal(file)
+    #expect(
+      model.visibleEntries.map(\.path) == [
+        "notes", "notes/archive", "notes/zebra", "notes/file2.txt", "notes/file10.txt",
+        "notes/server.txt", "Sources", "apple.txt", "README.md",
+      ])
+  }
   @Test func search() throws {
     defer { cleanup() }
     let other = root.appendingPathComponent("secret.bin")

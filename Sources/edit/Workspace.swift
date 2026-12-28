@@ -63,7 +63,33 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
   var focusedFolder: URL?
   var creationFolder: URL { focusedFolder ?? root }
   @Published var root: URL
-  @Published var entries: [Entry] = []
+  @Published var entries: [Entry] = [] {
+    didSet {
+      children = Dictionary(grouping: entries) { $0.url.deletingLastPathComponent().path }
+        .mapValues { siblings in
+          siblings.sorted {
+            if $0.folder != $1.folder { return $0.folder }
+            return $0.name.localizedStandardCompare($1.name) == .orderedAscending
+          }
+        }
+    }
+  }
+  private var children: [String: [Entry]] = [:]
+
+  var visibleEntries: [Entry] {
+    var rows: [Entry] = []
+    func appendChildren(of folder: URL) {
+      for entry in children[folder.path] ?? [] {
+        rows.append(entry)
+        if entry.folder && expanded.contains(entry.url) {
+          appendChildren(of: entry.url)
+        }
+      }
+    }
+    appendChildren(of: root)
+    return rows
+  }
+
   @Published var expanded: Set<URL> = []
   let registry: ExtensionRegistry
   @Published private var session: DocumentSession?
