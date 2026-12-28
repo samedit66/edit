@@ -24,7 +24,10 @@ private func nodeTools(_ language: String) -> ToolProfile {
     ], automatic: ["prettier", "biome"],
     configure: { context in
       context.nodeInstallation()
-      let folders = context.detected?.ancestors ?? [context.root]
+      context.nodeGroup()
+      let folders = context.folders.filter {
+        $0.pathComponents.starts(with: context.root.pathComponents)
+      }
       let bins = folders.map { $0.appendingPathComponent("node_modules/.bin") }.filter {
         $0.isInside(folders.last ?? context.root) && FileManager.default.fileExists(atPath: $0.path)
       }
@@ -117,7 +120,18 @@ private let rustTools = ToolProfile(
   ], automatic: ["rustfmt"],
   configure: { context in
     context.rustInstallation()
-    if let manifest = context.root.smallText("Cargo.toml"),
+    var source = context.root.smallText("Cargo.toml")
+    if let workspace = context.group(file: "Cargo.toml", section: "workspace") {
+      context.root = workspace
+      if source?.contains("edition.workspace") == true,
+        let data = workspace.smallText("Cargo.toml"), data.contains("[workspace.package]")
+      {
+        source =
+          "\n"
+          + data.components(separatedBy: "[workspace.package]")[1].components(separatedBy: "\n[")[0]
+      }
+    }
+    if let manifest = source,
       let edition = manifest.firstMatch(of: /[\n\r]\s*edition\s*=\s*["'](2015|2018|2021|2024)["']/)
     {
       context.arguments["rustfmt"] = ["--emit", "stdout", "--edition", String(edition.1)]

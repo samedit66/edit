@@ -140,3 +140,34 @@ extension ProjectTests {
     #expect(context.version("elixir") == "1.19")
   }
 }
+extension ProjectTests {
+  @Test @MainActor func sharedWorkspace() throws {
+    defer { cleanup() }
+    let model = Workspace(root: root)
+    _ = try fixture(
+      "pyproject.toml", "[tool.uv.workspace]\nmembers = [\"apps/*\"]\nexclude = [\"apps/lib\"]")
+    _ = try fixture(".venv/pyvenv.cfg", "home = /usr/bin")
+    let python = try fakeTool(".venv/bin/python")
+    for package in ["api", "lib"] {
+      _ = try fixture("apps/" + package + "/pyproject.toml", "[project]")
+      model.open(try fixture("apps/" + package + "/src/main.py"))
+      #expect((model.tools?.root.path == root.path) == (package == "api"))
+      #expect((model.tools?.paths["python"] == python.path) == (package == "api"))
+    }
+    _ = try fixture("mix.exs", "[apps_path: \"apps\"]")
+    _ = try fixture("apps/api/mix.exs")
+    model.open(try fixture("apps/api/lib.ex"))
+    #expect(model.tools?.root.path == root.path)
+    _ = try fixture(
+      "Cargo.toml", "[workspace]\nmembers = ['apps/*']\n[workspace.package]\nedition = '2024'")
+    _ = try fixture("apps/api/Cargo.toml", "[package]\nedition.workspace = true")
+    model.open(try fixture("apps/api/src/main.rs"))
+    #expect(model.tools?.arguments["rustfmt"]?.last == "2024")
+    #expect(model.tools?.root.path == root.path)
+    _ = try fixture("package.json", #"{"workspaces":["apps/*"]}"#)
+    _ = try fixture("apps/api/package.json", "{}")
+    model.open(try fixture("apps/api/index.ts"))
+    #expect(model.tools?.root.path == root.path)
+    #expect(model.root == root)
+  }
+}

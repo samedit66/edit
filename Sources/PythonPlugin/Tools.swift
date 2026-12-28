@@ -79,7 +79,9 @@ package let pythonTools = ToolProfile(
         where: config.contains)
   }, environmentFolder: "python", interpreter: ToolContext.interpreter
 ) { context in
-  context.python(pin: context.pins["python"])
+  let shared = context.group(file: "pyproject.toml", section: "tool.uv.workspace")
+  context.python(pin: context.pins["python"], shared: shared)
+  if let shared { context.root = shared }
   context.discover("uv", pin: context.pins["uv"])
   var options: [String: Any] = ["diagnosticMode": "workspace"]
   if context.pins["python"] == nil

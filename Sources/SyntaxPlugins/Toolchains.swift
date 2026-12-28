@@ -83,3 +83,38 @@ extension ToolContext {
     }
   }
 }
+extension ToolContext {
+  mutating func nodeGroup() {
+    for parent in parents {
+      var patterns: [String] = []
+      if let source = parent.smallText("package.json"),
+        let json = try? JSONSerialization.jsonObject(with: Data(source.utf8)) as? [String: Any]
+      {
+        patterns =
+          json["workspaces"] as? [String] ?? (json["workspaces"] as? [String: Any])?["packages"]
+          as? [String] ?? []
+      }
+      if let data = parent.smallText("pnpm-workspace.yaml") {
+        var packages = false
+        for line in data.components(separatedBy: .newlines) {
+          let value = line.trimmingCharacters(in: .whitespaces)
+          if value.isEmpty || value.hasPrefix("#") { continue }
+          if value == "packages:" {
+            packages = true
+            continue
+          }
+          if packages {
+            guard value.hasPrefix("- ") else { break }
+            patterns.append(
+              String(value.dropFirst(2)).trimmingCharacters(in: CharacterSet(charactersIn: " '\"")))
+          }
+        }
+      }
+      if !patterns.isEmpty {
+        let excluded = patterns.filter { $0.hasPrefix("!") }.map { String($0.dropFirst()) }
+        if belongs(to: parent, include: patterns, exclude: excluded) { root = parent }
+        return
+      }
+    }
+  }
+}

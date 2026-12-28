@@ -12,6 +12,18 @@ package let elixirTools = ToolProfile(
       arguments: ["format", "--stdin-filename", "{file}", "-"])
   ], automatic: ["mix"],
   configure: { context in
+    for parent in context.parents {
+      guard let source = parent.smallText("mix.exs") else { continue }
+      if let apps = source.firstMatch(of: /apps_path:\s*"([^"]+)"/), !source.contains("apps:"),
+        context.root.deletingLastPathComponent().path
+          == parent.appendingPathComponent(String(apps.1)).path
+      {
+        context.root = parent
+      } else {
+        context.notes.append("Check umbrella root · " + parent.lastPathComponent)
+      }
+      break
+    }
     for (name, tool) in [("elixir", "elixir"), ("erl", "erlang")] {
       let options = context.installed(
         name, bins: context.installs(tool), request: context.version(tool))
