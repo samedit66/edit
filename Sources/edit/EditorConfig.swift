@@ -7,6 +7,11 @@ extension EditorConfig {
     return n
   }
 
+  var hasIndentationRules: Bool {
+    fixesStyle || columns("indent_size") != nil || values["indent_size"] == "tab"
+      || columns("tab_width") != nil
+  }
+
   var fixesStyle: Bool { ["tab", "space"].contains(values["indent_style"] ?? "") }
   func fixesSize(spaces: Bool) -> Bool {
     columns("indent_size") != nil

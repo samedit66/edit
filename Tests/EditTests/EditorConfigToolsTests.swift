@@ -145,3 +145,54 @@ extension ProjectTests {
     }
   }
 }
+
+@Test func detectedIndentation() {
+  #expect(Indentation.detect("a\n  b\n    c\n  d\nend") == .init(spaces: true, size: 2))
+  #expect(Indentation.detect("a\r\n    b\r\n    c\r\nend") == .init(spaces: true, size: 4))
+  #expect(Indentation.detect("a\n\tb\n\t\tc\nend") == .init(spaces: false, size: nil))
+  #expect(Indentation.detect("x\n  one") == nil)
+  #expect(Indentation.detect("a\n\tb\n  c\n\td\n  e") == nil)
+  #expect(Indentation.detect("a\n  b\n      c\n  d\ne") == nil)
+}
+
+extension ProjectTests {
+  @MainActor @Test func indentationPrecedence() throws {
+    defer {
+      cleanup()
+      UserDefaults.standard.removePersistentDomain(forName: root.lastPathComponent)
+    }
+    let rules = root.appendingPathComponent(".editorconfig")
+    try Data("root=true\n".utf8).write(to: rules)
+    try Data("a\n   b\n      c\nend".utf8).write(to: file)
+    let prefs = try #require(UserDefaults(suiteName: root.lastPathComponent))
+    let model = Workspace(root: root, preferences: prefs)
+    model.open(file)
+    #expect(model.indentation.size == 3)
+    let registry = try #require(model.formatters)
+    model.setIndentation(spaces: false)
+    #expect(!model.indentation.spaces && model.indentation.size == 3)
+    registry.resetIndentation()
+    try Data("root=true\n[*]\nindent_size=unset\nindent_style=unset\ntab_width=invalid".utf8)
+      .write(to: rules, options: .atomic)
+    model.checkDisk()
+    #expect(model.usesDetectedIndentation)
+    model.setIndentation(size: 4)
+    #expect(model.indentation.size == 4)
+    registry.resetIndentation()
+    #expect(model.usesDetectedIndentation && model.indentation.size == 3)
+    registry.options = FormattingOptions(tabSize: 4, insertSpaces: true)
+    try Data("root=true\n[*]\nindent_size=2\nindent_style=space\n".utf8).write(
+      to: rules, options: .atomic)
+    model.checkDisk()
+    #expect(model.indentation.size == 2)
+    registry.resetIndentation()
+    #expect(!model.usesDetectedIndentation && model.indentation.size == 2)
+    try Data("root=true\n".utf8).write(to: rules, options: .atomic)
+    let tabs = root.appendingPathComponent("tabs.txt")
+    try Data("a\n\tb\n\t\tc".utf8).write(to: tabs)
+    model.open(tabs)
+    #expect(model.usesDetectedIndentation && !model.indentation.spaces)
+    model.setIndentation(size: 8)
+    #expect(!model.indentation.spaces && model.indentation.size == 8)
+  }
+}

@@ -183,6 +183,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
   private var configResolver = EditorConfigResolver()
   // Timer saves clear dirty, but a later close must still finish the edited file.
   private var needsCleanup = false
+  private(set) var detectedIndentation: Indentation.Detection?
   private var originalNewline = "\n"
   var newline: String { editorConfig.newline ?? originalNewline }
 
@@ -495,6 +496,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     editor.resetHistory()
     editor.string = document?.text ?? ""
     originalNewline = Self.detectNewline(editor.string)
+    detectedIndentation = Indentation.detect(editor.string)
     bindServer()
     editorConfig = document.map { configResolver.resolve($0.url) } ?? EditorConfig()
     editor.updateTabStops()
@@ -580,6 +582,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
       session = .text(current.after)
       editor.string = current.after.text
       originalNewline = Self.detectNewline(current.after.text)
+      detectedIndentation = Indentation.detect(current.after.text)
       editor.updateTabStops()
       needsCleanup = false
       editor.highlighting.update(

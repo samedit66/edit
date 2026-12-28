@@ -80,7 +80,7 @@ struct FormattingSettings: View {
             model.formatterChanged(registry.language)
           })
       ) {
-        ForEach([2, 4, 8], id: \.self) { Text(String($0)).tag($0) }
+        ForEach(Set([2, 4, 8, options.tabSize]).sorted(), id: \.self) { Text(String($0)).tag($0) }
       }
       Toggle(
         "Insert Spaces",
@@ -204,11 +204,7 @@ private struct IndentationControls: View {
         "Indent Size",
         selection: Binding(
           get: { indent.size },
-          set: {
-            registry.options = FormattingOptions(
-              tabSize: $0, insertSpaces: registry.options.insertSpaces)
-            model.formatterChanged()
-          })
+          set: { model.setIndentation(size: $0) })
       ) {
         ForEach(Set([2, 4, 8, indent.size]).sorted(), id: \.self) { Text(String($0)).tag($0) }
       }.disabled(model.editorConfig.fixesSize(spaces: indent.spaces))
@@ -216,12 +212,14 @@ private struct IndentationControls: View {
         "Insert Spaces",
         isOn: Binding(
           get: { indent.spaces },
-          set: {
-            registry.options = FormattingOptions(
-              tabSize: registry.options.tabSize, insertSpaces: $0)
-            model.formatterChanged()
-          })
+          set: { model.setIndentation(spaces: $0) })
       ).disabled(model.editorConfig.fixesStyle)
+      if registry.hasIndentationPreference && !model.editorConfig.hasIndentationRules {
+        Button("Reset Language Indentation") {
+          registry.resetIndentation()
+          model.formatterChanged()
+        }
+      }
     }
   }
 }
@@ -234,6 +232,7 @@ struct IndentationMenu: View {
     let ending = model.newline == "\r\n" ? "CRLF" : model.newline == "\r" ? "CR" : "LF"
     let sources = Set(model.editorConfig.origins.values).sorted { $0.path < $1.path }
     Menu {
+      if model.usesDetectedIndentation { Text("Detected from File") }
       IndentationControls(model: model)
       Text("Tab Width: \(indent.width)")
       if let limit = model.editorConfig.maxLineLength { Text("Line Guide: \(limit)") }

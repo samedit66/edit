@@ -6,6 +6,41 @@ struct Indentation: Equatable {
   let size: Int
   let width: Int
 
+  struct Detection: Equatable {
+    let spaces: Bool
+    let size: Int?
+  }
+
+  // Sample once per load. Changes in indentation are better evidence than
+  // absolute widths, which often include several nesting levels.
+  static func detect(_ source: String) -> Detection? {
+    var tabs = 0
+    var spaces = 0
+    var previous = 0
+    var votes = [Int: Int]()
+    let sample = String(decoding: source.utf8.prefix(65536), as: UTF8.self)
+    for line in sample.split(maxSplits: 500, whereSeparator: \.isNewline).prefix(500) {
+      let prefix = line.prefix { $0 == " " || $0 == "\t" }
+      guard prefix.count != line.count else { continue }
+      if prefix.first == "\t" {
+        tabs += 1
+        previous = 0
+        continue
+      }
+      guard !prefix.contains("\t") else { continue }
+      let depth = prefix.count
+      if depth > 0 { spaces += 1 }
+      let delta = abs(depth - previous)
+      previous = depth
+      if (1...8).contains(delta) { votes[delta, default: 0] += 1 }
+    }
+    if tabs >= 2 && tabs >= 2 * spaces { return Detection(spaces: false, size: nil) }
+    guard spaces >= 2, spaces >= 2 * tabs, let best = votes.max(by: { $0.value < $1.value }),
+      best.value >= 2, best.value * 2 > votes.values.reduce(0, +)
+    else { return nil }
+    return Detection(spaces: true, size: best.key)
+  }
+
   var options: FormattingOptions { FormattingOptions(tabSize: size, insertSpaces: spaces) }
 
   func columns(_ text: Substring) -> Int {
@@ -61,6 +96,7 @@ extension TextEditor {
         .paragraphStyle, value: style, range: NSRange(location: 0, length: storage.length))
     }
     inlays.layout(self)
+    needsDisplay = true
   }
 
   func shiftIndentation(backwards: Bool) {

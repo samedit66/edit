@@ -97,7 +97,7 @@ swift test --filter realRefactoring
 
 ## Форматирование
 
-Edit проверяет возможности documentFormattingProvider и documentRangeFormattingProvider по отдельности. Запросы textDocument/formatting и textDocument/rangeFormatting передают tabSize и insertSpaces из меню Formatter. Поддержка documentOnTypeFormattingProvider учитывается при чтении возможностей сервера. Форматирование при вводе не запускается.
+Edit проверяет возможности documentFormattingProvider и documentRangeFormattingProvider по отдельности. Запросы textDocument/formatting и textDocument/rangeFormatting передают tabSize и insertSpaces с учётом EditorConfig, настроек языка и автоопределения отступов. Поддержка documentOnTypeFormattingProvider учитывается при чтении возможностей сервера. Форматирование при вводе не запускается.
 
 Сервер получает текущую версию документа и координаты UTF-16. Ответ null означает отсутствие правок. Так отвечает Ruff при повторном запросе. Expert может вернуть null во время загрузки проекта. После индексации повторите команду. Edit не переключает инструмент по пустому ответу.
 

@@ -111,12 +111,20 @@ struct FormatterRegistry {
     get { preferences.bool(forKey: key + ".save") }
     nonmutating set { preferences.set(newValue, forKey: key + ".save") }
   }
+  var hasIndentationPreference: Bool {
+    preferences.object(forKey: key + ".size") != nil
+      || preferences.object(forKey: key + ".tabs") != nil
+  }
+  func resetIndentation() {
+    preferences.removeObject(forKey: key + ".size")
+    preferences.removeObject(forKey: key + ".tabs")
+  }
   var options: FormattingOptions {
     get {
       let size = preferences.integer(forKey: key + ".size")
       let small = ["elixir", "html", "json", "javascript", "typescript", "css"].contains(language)
       return FormattingOptions(
-        tabSize: [2, 4, 8].contains(size) ? size : small ? 2 : 4,
+        tabSize: (1...8).contains(size) ? size : small ? 2 : 4,
         insertSpaces: !preferences.bool(forKey: key + ".tabs"))
     }
     nonmutating set {
@@ -143,9 +151,25 @@ struct FormatterRegistry {
 }
 
 extension Workspace {
+  func setIndentation(size: Int? = nil, spaces: Bool? = nil) {
+    guard let registry = formatters else { return }
+    let base = usesDetectedIndentation ? indentation.options : registry.options
+    registry.options = FormattingOptions(
+      tabSize: size ?? base.tabSize, insertSpaces: spaces ?? base.insertSpaces)
+    formatterChanged()
+  }
+
+  var usesDetectedIndentation: Bool {
+    detectedIndentation != nil && !editorConfig.hasIndentationRules
+      && formatters?.hasIndentationPreference != true
+  }
   var indentation: Indentation {
-    editorConfig.indentation(
-      defaults: formatters?.options ?? FormattingOptions(tabSize: 4, insertSpaces: true))
+    let defaults = formatters?.options ?? FormattingOptions(tabSize: 4, insertSpaces: true)
+    if usesDetectedIndentation, let detectedIndentation {
+      let size = detectedIndentation.size ?? defaults.tabSize
+      return Indentation(spaces: detectedIndentation.spaces, size: size, width: size)
+    }
+    return editorConfig.indentation(defaults: defaults)
   }
   var formatters: FormatterRegistry? {
     languageService.language.map {
