@@ -26,6 +26,7 @@ enum SettingsSection: String, CaseIterable {
       case .appearance:
         "theme font size sidebar location left right icy violet monochromator markdown remote images badges"
           + " text editor wrap lines show whitespace spaces tabs selection never always"
+          + " auto save autosave delay focus change seconds"
       case .servers:
         "language server add restart semantic highlighting executable arguments suggestions completion signature help trigger manually"
       case .formatting:
@@ -146,6 +147,9 @@ private struct SettingsView: View {
         "Font Size · \(model.fontSize) pt",
         value: Binding(get: { model.fontSize }, set: model.resizeFont(to:)), in: Typography.range)
       Section("Text Editor") {
+        Picker("Auto Save", selection: $model.autoSave) {
+          ForEach(AutoSave.allCases, id: \.self) { Text($0.title).tag($0) }
+        }.help("Changes also save when the window loses focus or you switch or close files.")
         Toggle("Wrap Lines", isOn: $wrapLines)
           .help("Fit long lines to the editor width without changing the file.")
         Picker("Show Whitespace", selection: $whitespace) {

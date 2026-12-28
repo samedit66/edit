@@ -10,7 +10,10 @@ extension ProjectTests {
     let url = root.appendingPathComponent(".env")
     let original = "NAME=Привет\r\nN=1\r\n"
     try Data(original.utf8).write(to: url)
-    let model = Workspace(root: root, registry: ExtensionRegistry(directories: []))
+    let prefs = try #require(UserDefaults(suiteName: root.lastPathComponent))
+    defer { prefs.removePersistentDomain(forName: root.lastPathComponent) }
+    let model = Workspace(
+      root: root, preferences: prefs, registry: ExtensionRegistry(directories: []))
     try model.start(Target(url.path + ":2:3"))
     #expect(model.unsupported == nil)
     #expect(model.language == nil)

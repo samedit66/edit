@@ -8,7 +8,9 @@ extension ProjectTests {
   @Test @MainActor func temporaryDraft() async throws {
     defer { cleanup() }
     _ = NSApplication.shared
-    let model = Workspace(root: root, hasProject: false)
+    let prefs = try #require(UserDefaults(suiteName: root.lastPathComponent))
+    defer { prefs.removePersistentDomain(forName: root.lastPathComponent) }
+    let model = Workspace(root: root, preferences: prefs, hasProject: false)
     model.create()
     defer { model.discardDraft() }
     let temporary = try #require(model.activeURL)

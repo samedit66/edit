@@ -20,6 +20,26 @@ private enum DocumentSession {
   }
 }
 
+enum AutoSave: Int, CaseIterable {
+  case halfSecond = 500
+  case oneSecond = 1000
+  case twoSeconds = 2000
+  case fiveSeconds = 5000
+  case focusChange = 0
+
+  var delay: Duration? { self == .focusChange ? nil : .milliseconds(rawValue) }
+
+  var title: String {
+    switch self {
+    case .halfSecond: "After 500 ms"
+    case .oneSecond: "After 1 second"
+    case .twoSeconds: "After 2 seconds"
+    case .fiveSeconds: "After 5 seconds"
+    case .focusChange: "On Focus Change"
+    }
+  }
+}
+
 @MainActor
 final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
   var projectHistory: WorkspaceEditHistory?
@@ -258,6 +278,18 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     return canSave && document?.url == launchSession.saved.url
   }
   private var saveTask: Task<Void, Never>?
+  var autoSave: AutoSave {
+    get {
+      (preferences.object(forKey: "autoSaveDelay") as? Int).flatMap(AutoSave.init(rawValue:))
+        ?? .oneSecond
+    }
+    set {
+      guard newValue != autoSave else { return }
+      objectWillChange.send()
+      preferences.set(newValue.rawValue, forKey: "autoSaveDelay")
+      if dirty && !dialog && formattingID == nil { scheduleSave() }
+    }
+  }
   private var indexTask: Task<[Entry], Never>?
   private var paused = false
   private var dialog = false
@@ -542,9 +574,14 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
   }
   private func scheduleSave() {
     saveTask?.cancel()
-    saveTask = Task {
-      do { try await Task.sleep(for: .seconds(1)) } catch { return }
-      save()
+    guard let delay = autoSave.delay else {
+      saveTask = nil
+      return
+    }
+    saveTask = Task { [weak self] in
+      do { try await Task.sleep(for: delay) } catch { return }
+      guard !Task.isCancelled else { return }
+      self?.save()
     }
   }
   var canRefactor: Bool {
