@@ -606,6 +606,7 @@ struct EditWindow: View {
               if let path = model.trust.identity?.path { model.trust.forget(path) }
             }
           }
+          if let settings = model.toolSettings { ToolMenu(model: model, settings: settings) }
           if let registry = model.formatters {
             FormatterPicker(model: model, registry: registry)
             if let server = model.languageService.selected {

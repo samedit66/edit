@@ -304,9 +304,11 @@ final class LanguageService {
 
   func bind(url: URL?, format: FileFormat?, root: URL) {
     close()
+    editor.workspace?.tools = nil
     guard let url, let manifest = format?.manifest else { return }
     let language = manifest.languageServer?.languageId ?? manifest.id
     document = (url, language, manifest.languageServer?.default, root)
+    editor.workspace?.refreshTools()
     activate()
   }
 
@@ -340,7 +342,8 @@ final class LanguageService {
   private func activate() {
     defer { refresh() }
     guard let permit = editor.workspace?.toolPermit, let doc = document,
-      let provider = registry.selected(doc.language, fallback: doc.fallback)
+      let provider = registry.selected(
+        doc.language, fallback: doc.fallback, override: editor.workspace?.toolSettings?["server"])
     else { return }
     if let session = sessions[doc.language] {
       current = session
@@ -350,7 +353,11 @@ final class LanguageService {
     let session = Session(provider)
     sessions[doc.language] = session
     current = session
-    guard let file = LanguageServerRegistry.executable(provider.executable) else {
+    let tools = editor.workspace?.tools
+    guard
+      let file = LanguageServerRegistry.executable(
+        tools?.command(provider.executable) ?? provider.executable)
+    else {
       session.state = "Unavailable · \(provider.executable) not found"
       return
     }
@@ -361,7 +368,7 @@ final class LanguageService {
       do {
         let version = try await client.start(
           executable: file, arguments: provider.arguments, root: doc.root,
-          environment: Executable.environment(), permit: permit)
+          environment: tools?.environment ?? Executable.environment(), permit: permit)
         let support = await client.support
         guard self?.sessions[doc.language] === session else { return }
         session.support = support

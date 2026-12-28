@@ -223,6 +223,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     needsCleanup = false
   }
 
+  var tools: ToolContext?
   let trust: ProjectTrust
   func bindServer() {
     languageService.bind(url: isDraft ? nil : document?.url, format: language, root: root)

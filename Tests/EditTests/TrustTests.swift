@@ -60,3 +60,21 @@ extension ProjectTests {
     #expect(!FileManager.default.fileExists(atPath: marker.path))
   }
 }
+extension ProjectTests {
+  @Test func projectPins() throws {
+    defer { cleanup() }
+    let prefs = UserDefaults(suiteName: root.lastPathComponent)!
+    defer { prefs.removePersistentDomain(forName: root.lastPathComponent) }
+    let project = ToolSettings(defaults: prefs, workspace: root, language: "python", folder: root)
+    var child = project
+    child.folder = file.deletingLastPathComponent()
+    project.pin("python", file.path)
+    #expect(project["python"] == "notes/server.txt")
+    #expect(child.path("python") == file.path)
+    child.pin("python", "/missing/python")
+    #expect(child.path("python") == "/missing/python")
+    #expect(project.path("python") == file.path)
+    child.pin("python", nil)
+    #expect(child.path("python") == file.path)
+  }
+}

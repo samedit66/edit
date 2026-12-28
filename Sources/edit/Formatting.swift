@@ -93,6 +93,8 @@ enum FormattingProvider: Equatable {
 struct FormatterRegistry {
   let preferences: UserDefaults
   let language: String
+  var settings: ToolSettings? = nil
+  var context: ToolContext? = nil
   private var key: String { "formatter." + language }
   var custom: [CLIFormatter] {
     get {
@@ -103,10 +105,22 @@ struct FormatterRegistry {
       preferences.set(try? PropertyListEncoder().encode(newValue), forKey: key + ".tools")
     }
   }
-  var tools: [CLIFormatter] { (language == "python" ? CLIFormatter.python : []) + custom }
+  var tools: [CLIFormatter] {
+    (language == "python" ? CLIFormatter.python : []).map { tool in
+      var result = tool
+      result.executable = context?.command(tool.executable) ?? tool.executable
+      return result
+    } + custom
+  }
   var choice: String {
-    get { preferences.string(forKey: key) ?? "auto" }
-    nonmutating set { preferences.set(newValue, forKey: key) }
+    get { settings?["formatter"] ?? preferences.string(forKey: key) ?? "auto" }
+    nonmutating set {
+      if let settings {
+        settings["formatter"] = newValue
+      } else {
+        preferences.set(newValue, forKey: key)
+      }
+    }
   }
   var onSave: Bool {
     get { preferences.bool(forKey: key + ".save") }
@@ -144,7 +158,9 @@ extension Workspace {
   }
   var formatters: FormatterRegistry? {
     languageService.language.map {
-      FormatterRegistry(preferences: languageService.registry.preferences, language: $0)
+      FormatterRegistry(
+        preferences: languageService.registry.preferences, language: $0, settings: toolSettings,
+        context: tools)
     }
   }
   var serverFormatter: FormattingProvider? {

@@ -1,6 +1,7 @@
 import SwiftUI
 
 enum SettingsSection: String, CaseIterable {
+  case tools = "Tools & Trust"
   case appearance = "Appearance"
   case servers = "Language Servers"
   case formatting = "Formatting"
@@ -9,6 +10,7 @@ enum SettingsSection: String, CaseIterable {
 
   var icon: String {
     switch self {
+    case .tools: "lock"
     case .appearance: "circle.lefthalf.filled"
     case .servers: "server.rack"
     case .formatting: "slider.horizontal.3"
@@ -20,6 +22,7 @@ enum SettingsSection: String, CaseIterable {
   func matches(_ text: String) -> Bool {
     let keywords =
       switch self {
+      case .tools: "trust project tools path"
       case .appearance:
         "theme font size sidebar location left right icy violet monochromator markdown remote images badges"
           + " text editor wrap lines show whitespace spaces tabs selection never always"
@@ -133,6 +136,7 @@ private struct SettingsView: View {
   @ViewBuilder private var controls: some View {
     let service = model.languageService
     switch state.section {
+    case .tools: ToolPreferences(model: model)
     case .appearance:
       Picker("Theme", selection: $theme) {
         ForEach(Theme.allCases, id: \.self) { Text($0.rawValue).tag($0) }

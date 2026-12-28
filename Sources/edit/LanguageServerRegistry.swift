@@ -19,8 +19,10 @@ struct LanguageServerRegistry {
     (builtins + custom).filter { $0.languageID == language }
   }
 
-  func selected(_ language: String, fallback: String?) -> LanguageServerProvider? {
-    let id = preferences.string(forKey: "server.\(language)") ?? fallback
+  func selected(_ language: String, fallback: String?, override: String? = nil)
+    -> LanguageServerProvider?
+  {
+    let id = override ?? preferences.string(forKey: "server.\(language)") ?? fallback
     return servers(language).first { $0.id == id }
   }
 
