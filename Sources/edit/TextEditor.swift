@@ -392,7 +392,7 @@ final class TextEditor: NSTextView {
     insertionPointColor = NSColor(theme.cursor)
     gutterColor = NSColor(theme.muted)
     selectedTextAttributes = [
-      .backgroundColor: NSColor(theme.selection), .foregroundColor: NSColor(theme.text),
+      .backgroundColor: NSColor(theme.selection), .foregroundColor: NSColor(theme.prominent),
     ]
     needsDisplay = true
   }

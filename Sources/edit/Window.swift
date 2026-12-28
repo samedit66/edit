@@ -3,36 +3,6 @@ import Combine
 import PluginAPI
 import SwiftUI
 
-struct Shards: View {
-  let theme: Theme
-  var body: some View {
-    Canvas { context, size in
-      let w = size.width
-      let h = size.height
-      func facet(_ points: [CGPoint], _ color: Color) {
-        var path = Path()
-        path.addLines(points)
-        path.closeSubpath()
-        context.fill(path, with: .color(color))
-      }
-      let a = CGPoint(x: 6, y: 0)
-      let b = CGPoint(x: w - 3, y: 0)
-      let c = CGPoint(x: w - 10, y: h * 0.42)
-      let d = CGPoint(x: w, y: h * 0.7)
-      let e = CGPoint(x: w - 7, y: h)
-      let f = CGPoint(x: 1, y: h)
-      let g = CGPoint(x: 9, y: h * 0.65)
-      let i = CGPoint(x: 0, y: h * 0.4)
-      let j = CGPoint(x: 12, y: h * 0.28)
-      facet([a, b, c, d, e, f, g, i, j], theme.accent)
-      facet([b, c, CGPoint(x: w - 65, y: h)], .white.opacity(0.24))
-      facet([d, e, CGPoint(x: w - 56, y: h * 0.4)], theme.facet.opacity(0.22))
-      facet([a, j, CGPoint(x: 45, y: h)], .white.opacity(0.3))
-      facet([f, g, CGPoint(x: 50, y: h)], theme.facet.opacity(0.18))
-    }
-  }
-}
-
 struct Editor: NSViewRepresentable {
   let editor: TextEditor
   let wrapLines: Bool
@@ -293,7 +263,10 @@ struct EditWindow: View {
           if let url = model.activeURL { proxy.scrollTo(url) }
         }
       }
-    }.frame(width: 252).panelGlass(radius: 20).padding(.horizontal, 10).padding(.top, 4)
+    }.frame(width: 252)
+      .background(theme.panel, in: RoundedRectangle(cornerRadius: 20))
+      .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(theme.border) }
+      .padding(.horizontal, 10).padding(.top, 4)
   }
   private var treeRows: some View {
     LazyVStack(spacing: 1) {
@@ -314,22 +287,35 @@ struct EditWindow: View {
             if entry.folder {
               Image(systemName: "folder.fill").foregroundStyle(theme.accent)
             } else {
-              FileIcon(name: entry.name, tint: active ? theme.background : nil)
+              FileIcon(name: entry.name)
             }
-            Text(entry.name).fontWeight(active ? .medium : .regular).lineLimit(1)
+            Text(entry.name).fontWeight(active ? .semibold : .regular).lineLimit(1)
               .truncationMode(.middle)
             let count = model.languageService.problems.count(entry.url)
             if count.errors + count.warnings > 0 {
               Spacer(minLength: 0)
-              Text(String(count.errors + count.warnings)).monospacedDigit().foregroundStyle(
-                active ? theme.background : (count.errors > 0 ? theme.error : theme.warning)
-              ).padding(.trailing, 8)
+              HStack(spacing: 6) {
+                if count.errors > 0 {
+                  Label(String(count.errors), systemImage: "xmark.circle")
+                    .foregroundStyle(theme.error)
+                }
+                if count.warnings > 0 {
+                  Label(String(count.warnings), systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(theme.warning)
+                }
+              }.font(.system(size: 12, weight: .medium)).monospacedDigit()
+                .fixedSize().padding(.trailing, 8)
             }
           }.padding(.leading, CGFloat(min(entry.depth, 7)) * 13 + 10).frame(
             maxWidth: .infinity, minHeight: 30, alignment: .leading
           )
-          .foregroundStyle(active ? theme.background : theme.text).background {
-            if active { Shards(theme: theme).clipShape(RoundedRectangle(cornerRadius: 9)) }
+          .foregroundStyle(active ? theme.prominent : theme.text).background {
+            if active {
+              RoundedRectangle(cornerRadius: 8).fill(theme.result)
+                .overlay(alignment: .leading) {
+                  Capsule().fill(theme.accent).frame(width: 3, height: 16).padding(.leading, 3)
+                }
+            }
           }.contentShape(Rectangle())
         }.help(
           entry.folder
@@ -483,7 +469,7 @@ struct EditWindow: View {
           }
         }
         if model.languageService.selected != nil {
-          Circle().fill(model.languageService.ready ? theme.stringLiteral : theme.warning)
+          Circle().fill(model.languageService.ready ? theme.atom : theme.warning)
             .frame(width: 7, height: 7).help(model.languageService.status)
         }
         Menu {

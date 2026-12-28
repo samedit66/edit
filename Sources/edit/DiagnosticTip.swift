@@ -69,7 +69,7 @@ final class DiagnosticTip: NSView {
         title: "Quick Fix…", target: editor, action: #selector(TextEditor.quickFix(_:)))
       button.tag = offset
       button.bezelStyle = .rounded
-      button.bezelColor = NSColor(theme.facet)
+      button.bezelColor = NSColor(theme.selection)
       addSubview(button)
       fixButton = button
     }

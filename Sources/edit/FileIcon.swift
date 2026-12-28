@@ -2,7 +2,6 @@ import SwiftUI
 
 struct FileIcon: View {
   let name: String
-  var tint: Color?
 
   // Seti UI (jesseweed/seti-ui) and Eiffel (file-icons/icons). Licenses in Icons/.
   static let font: NSFont? = {
@@ -31,7 +30,7 @@ struct FileIcon: View {
         Image(systemName: "doc.text")
       }
     }
-    .foregroundStyle(tint ?? icon.color)
+    .foregroundStyle(icon.color)
     .frame(width: 16, height: 16)
     .accessibilityHidden(true)
   }

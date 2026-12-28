@@ -11,7 +11,7 @@ public struct ElixirSyntax: SyntaxProvider {
       (?x)
       (?<comment> \#[^\r\n]* )
       | (?<literal>
-          (?: ~[a-zA-Z]+ | : )? (?:
+          (?: ~[a-zA-Z]+ )? (?:
             (?<quote>"""|''') (?: \\[\s\S] | (?!\k<quote>)[^\\] )* (?:\k<quote>|\z)
             | " (?: \\[^\r\n] | [^"\\\r\n] )* "?
             | ' (?: \\[^\r\n] | [^'\\\r\n] )* '?
@@ -22,20 +22,24 @@ public struct ElixirSyntax: SyntaxProvider {
             | \[ (?: \\[^\r\n] | [^\]\\\r\n] )* \]
             | \( (?: \\[^\r\n] | [^)\\\r\n] )* \)
           ) [a-zA-Z]*
+        )
+      | (?<atom>
+            (?<!:) : (?: " (?: \\[^\r\n] | [^"\\\r\n] )* "? | ' (?: \\[^\r\n] | [^'\\\r\n] )* '? )
           | (?<!:) : [\p{L}_][\p{L}\p{N}_@]* [!?]?
           | \b[\p{L}_][\p{L}\p{N}_]* [!?]? : (?!:)
+          | (?<![.@]) \b(?:true|false|nil)\b (?![!?])
         )
       | (?<keyword>
           (?<![.@]) \b(?:after|alias|and|case|catch|cond|def|defdelegate|defexception|
           defguardp?|defimpl|defmacrop?|defmodule|defoverridable|defp|defprotocol|defstruct|
-          do|else|end|false|fn|for|if|import|in|nil|not|or|quote|raise|receive|require|
-          rescue|reraise|super|true|try|unless|unquote|unquote_splicing|use|when|with)\b (?![!?])
-          | \|> | -> | <-
+          do|else|end|fn|for|if|import|in|not|or|quote|raise|receive|require|
+          rescue|reraise|super|try|unless|unquote|unquote_splicing|use|when|with)\b (?![!?])
         )
       | (?<number> \b(?:0x[\da-fA-F_]+|0b[01_]+|0o[0-7_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?[\d_]+)?)\b )
       | @[\p{L}_][\p{L}\p{N}_]*
       | \b[A-Z]\w*(?:\.[A-Z]\w*)*
-      | \b[\p{L}_][\p{L}\p{N}_]*[!?]?(?=[ \t]*\()
+      | (?<function> \b[\p{L}_][\p{L}\p{N}_]*[!?]?(?=[ \t]*\() )
+      | (?<punctuation> ::? | [.,;(){}\[\]|&%<>=+*/-]+ )
       """####)
 
   public func spans(in source: String) -> [SyntaxSpan] {
@@ -53,6 +57,12 @@ public struct ElixirSyntax: SyntaxProvider {
         kind = .comment
       } else if match.range(withName: "literal").location != NSNotFound {
         kind = .string
+      } else if match.range(withName: "atom").location != NSNotFound {
+        kind = .atom
+      } else if match.range(withName: "function").location != NSNotFound {
+        kind = .function
+      } else if match.range(withName: "punctuation").location != NSNotFound {
+        kind = .punctuation
       } else if match.range(withName: "keyword").location != NSNotFound {
         kind = .keyword
       } else if match.range(withName: "number").location != NSNotFound {
