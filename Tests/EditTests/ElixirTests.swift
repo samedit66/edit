@@ -25,13 +25,16 @@ import Testing
   #expect(tokens(.comment) == ["# done"])
   #expect(
     tokens(.identifier) == [
-      "App.Greeter", "@doc", "greet", "is_binary", "check?", "String", "match?",
+      "App.Greeter", "@doc", "String",
     ])
-  #expect(tokens(.keyword) == ["defmodule", "do", "def", "when", "do", "end", "defp", "|>", "end"])
+  #expect(tokens(.keyword) == ["defmodule", "do", "def", "when", "do", "end", "defp", "end"])
   #expect(
     tokens(.string) == [
-      "\"\"\"\n  # Example\n  \"\"\"", ":ok", "\"Hello #{name}\"", "count:", "do:", "~r/abc#def/i",
+      "\"\"\"\n  # Example\n  \"\"\"", "\"Hello #{name}\"", "~r/abc#def/i",
     ])
+  #expect(tokens(.function) == ["greet", "is_binary", "check?", "match?"])
+  #expect(tokens(.atom) == [":ok", "count:", "do:"])
+  #expect(tokens(.punctuation).contains("|>"))
   #expect(tokens(.number) == ["42"])
 }
 

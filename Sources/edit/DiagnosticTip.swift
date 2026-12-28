@@ -79,7 +79,7 @@ final class DiagnosticTip: NSView {
       button.isHidden = true
       button.tag = offset
       button.bezelStyle = .rounded
-      button.bezelColor = NSColor(theme.facet)
+      button.bezelColor = NSColor(theme.selection)
       addSubview(button)
       fixButton = button
     }

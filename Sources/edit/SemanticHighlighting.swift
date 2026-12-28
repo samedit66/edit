@@ -4,15 +4,13 @@ import SwiftUI
 extension Theme {
   func semanticColor(_ token: SemanticToken) -> Color? {
     switch token.type {
-    case "class", "type", "interface", "struct", "enum", "typeParameter":
-      return color(0x78E1D2, 0x90DBD6)
-    case "method", "function", "macro": return accent
-    case "parameter": return color(0xEEC39C, 0xF5C2B2)
-    case "property", "event": return color(0xC4DDF6, 0xD6C8F6)
-    case "enumMember": return warning
-    case "variable": return token.readonly ? warning : text
-    case "namespace": return color(0xB9BADF, 0xAABCE6)
-    case "decorator": return color(0xF0AED1, 0xEEAFDE)
+    case "class", "type", "interface", "struct", "enum", "typeParameter", "namespace",
+      "method", "function", "macro":
+      return prominent
+    case "parameter", "property", "event": return text
+    case "enumMember": return atom
+    case "variable": return token.readonly ? atom : text
+    case "decorator": return keyword
     default: return nil
     }
   }

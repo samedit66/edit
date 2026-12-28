@@ -92,19 +92,29 @@ final class SourceHighlighting {
     for span in spans where span.range.fits(storage.length) {
       var style: [NSAttributedString.Key: Any] = [:]
       switch span.kind {
-      case .heading, .keyword:
+      case .heading:
         style[.font] = bold
         style[.foregroundColor] = NSColor(theme.accent)
+      case .keyword:
+        style[.font] = bold
+        style[.foregroundColor] = NSColor(theme.keyword)
+      case .function:
+        style[.foregroundColor] = NSColor(theme.prominent)
+        style[.obliqueness] = 0.18
+        if theme == .monochromator { style[.font] = bold }
+      case .atom: style[.foregroundColor] = NSColor(theme.atom)
       case .strong: style[.font] = bold
       case .emphasis: style[.obliqueness] = 0.18
-      case .marker, .identifier: style[.foregroundColor] = NSColor(theme.accent)
+      case .identifier: style[.foregroundColor] = NSColor(theme.prominent)
+      case .marker: style[.foregroundColor] = NSColor(theme.accent)
       case .link:
         style[.foregroundColor] = NSColor(theme.accent)
         style[.underlineStyle] = NSUnderlineStyle.single.rawValue
-      case .number, .code: style[.foregroundColor] = NSColor(theme.warning)
-      case .comment: style[.foregroundColor] = NSColor(theme.muted)
+      case .number, .code: style[.foregroundColor] = NSColor(theme.stringLiteral)
+      case .comment, .punctuation: style[.foregroundColor] = NSColor(theme.muted)
       case .deletion: style[.foregroundColor] = NSColor(theme.error)
-      case .addition, .string: style[.foregroundColor] = NSColor(theme.stringLiteral)
+      case .addition: style[.foregroundColor] = NSColor(theme.atom)
+      case .string: style[.foregroundColor] = NSColor(theme.stringLiteral)
       case .embedded: continue
       }
       storage.addAttributes(style, range: span.range)

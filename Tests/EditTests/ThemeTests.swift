@@ -1,4 +1,5 @@
 import AppKit
+import ElixirPlugin
 import Testing
 
 @testable import edit
@@ -10,7 +11,7 @@ import Testing
   editor.string = "Hello, мир"
   let selection = NSRange(location: 7, length: 3)
   editor.setSelectedRange(selection)
-  for theme in [Theme.icy, .violet, .icy] {
+  for theme in Theme.allCases + [.icy] {
     editor.apply(theme)
     #expect(editor.string == "Hello, мир")
     #expect(editor.selectedRange() == selection)
@@ -68,5 +69,34 @@ import Testing
         isARepeat: false, keyCode: UInt16(code)))
     #expect(menu.performKeyEquivalent(with: event))
     #expect(model.fontSize == size)
+  }
+}
+
+@Test @MainActor func elixirThemeStyles() async throws {
+  _ = NSApplication.shared
+  let editor = TextEditor()
+  editor.string = #"Worker.run(:ok, text: "hello", stream: true)"#
+  let storage = try #require(editor.textStorage)
+  func attributes(_ token: String) -> [NSAttributedString.Key: Any] {
+    storage.attributes(
+      at: (editor.string as NSString).range(of: token).location, effectiveRange: nil)
+  }
+  editor.highlighting.update(editor, syntax: ElixirSyntax(), registry: .builtins, typing: false)
+  for _ in 0..<100 where attributes("run")[.obliqueness] == nil {
+    try await Task.sleep(for: .milliseconds(10))
+  }
+  let selection = NSRange(location: 7, length: 3)
+  editor.setSelectedRange(selection)
+  for theme in Theme.allCases + [.icy] {
+    editor.apply(theme)
+    for token in [":ok", "text:", "true"] {
+      #expect(attributes(token)[.foregroundColor] as? NSColor == NSColor(theme.atom))
+    }
+    #expect(attributes("hello")[.foregroundColor] as? NSColor == NSColor(theme.stringLiteral))
+    #expect(attributes("Worker")[.obliqueness] == nil)
+    #expect(attributes("run")[.obliqueness] != nil)
+    let font = try #require(attributes("run")[.font] as? NSFont)
+    #expect(font.fontName == (theme == .monochromator ? "FiraCode-Bold" : "FiraCode-Regular"))
+    #expect(editor.selectedRange() == selection)
   }
 }

@@ -21,7 +21,7 @@ enum SettingsSection: String, CaseIterable {
     let keywords =
       switch self {
       case .appearance:
-        "theme font size sidebar location left right icy violet markdown remote images badges"
+        "theme font size sidebar location left right icy violet monochromator markdown remote images badges"
           + " text editor wrap lines show whitespace spaces tabs selection never always"
       case .servers: "language server add restart semantic highlighting executable arguments"
       case .formatting:
