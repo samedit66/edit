@@ -23,6 +23,30 @@ final class Delegate: NSObject, NSMenuItemValidation, NSApplicationDelegate, NSW
     contentRect: NSRect(x: 0, y: 0, width: 1120, height: 720),
     styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
     backing: .buffered, defer: false)
+  func application(_ application: NSApplication, open urls: [URL]) {
+    for url in urls where url.isFileURL {
+      do {
+        if try openInWelcomeWindow(url) { continue }
+        // Each project runs in its own process, including Git and --wait sessions.
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        NSWorkspace.shared.open(
+          [url], withApplicationAt: Bundle.main.bundleURL, configuration: configuration
+        ) { _, error in
+          if let error { Task { @MainActor in NSAlert(error: error).runModal() } }
+        }
+      } catch {
+        model.show(error)
+      }
+    }
+  }
+
+  func openInWelcomeWindow(_ url: URL) throws -> Bool {
+    guard !model.hasProject, model.activeURL == nil else { return false }
+    try model.start(Target(url.path, useGitRoot: false))
+    return true
+  }
+
   func applicationDidFinishLaunching(_ notification: Notification) {
     let bar = NSMenu()
     func menu(_ title: String) -> NSMenu {

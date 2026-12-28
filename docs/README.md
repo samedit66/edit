@@ -4,6 +4,8 @@
 
 Open edit from Finder and press **⌘O** to choose a file or folder, or **⌘N** to start a draft. Picking a file in this dialog opens its parent folder in the sidebar. Each window holds one project and one open file.
 
+In Finder, select one or more text files and choose **Open With → edit**, or drag them onto the app icon. Each file opens in its own window with its parent folder in the sidebar. An empty welcome window takes the first file. Existing projects, drafts, and waiting sessions stay open.
+
 ## Installation and updates
 
 Download `edit.dmg` and `edit.dmg.sha256` from the same [GitHub release](https://github.com/samedit66/edit/releases).
