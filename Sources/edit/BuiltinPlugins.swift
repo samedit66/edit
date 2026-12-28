@@ -46,7 +46,7 @@ extension ExtensionRegistry {
       servers: [pythonServer],
       previews: [MarkdownPreview(), HTMLPreview()],
       syntaxes: [
-        TokenSyntax.swift, TokenSyntax.eiffel, XMLSyntax(), TokenSyntax.yaml,
+        TokenSyntax.rust, TokenSyntax.swift, TokenSyntax.eiffel, XMLSyntax(), TokenSyntax.yaml,
         TokenSyntax.javascript, TokenSyntax.typescript, TokenSyntax.css, TokenSyntax.sql,
         TokenSyntax.diff,
         JSONSyntax(), TOMLSyntax(), HTMLSyntax(),

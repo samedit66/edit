@@ -78,3 +78,26 @@ extension ProjectTests {
     #expect(child.path("python") == file.path)
   }
 }
+extension ProjectTests {
+  @Test(arguments: [
+    "python": "pyproject.toml", "rust": "Cargo.toml", "swift": "Package.swift", "elixir": "mix.exs",
+    "javascript": "package.json", "typescript": "tsconfig.json", "eiffel": "app.ecf",
+  ])
+  func languageRoots(_ item: (key: String, value: String)) throws {
+    defer { cleanup() }
+    let dir = file.deletingLastPathComponent()
+    try Data().write(to: dir.appendingPathComponent(item.value))
+    #expect(ToolRoot.find(file, workspace: root, language: item.key).package.path == dir.path)
+  }
+  @Test func rootBoundary() throws {
+    defer { cleanup() }
+    try Data().write(to: root.appendingPathComponent("package.json"))
+    try Data().write(to: file.deletingLastPathComponent().appendingPathComponent(".git"))
+    #expect(ToolRoot.find(file, workspace: root, language: "javascript").ancestors.count == 1)
+    #expect(
+      ToolRoot.documentID("typescript", file: file.appendingPathExtension("tsx"))
+        == "typescriptreact")
+    #expect(
+      ExtensionRegistry.builtins.resolve(file.appendingPathExtension("rs"))?.manifest.id == "rust")
+  }
+}

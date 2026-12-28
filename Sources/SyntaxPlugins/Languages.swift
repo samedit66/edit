@@ -1,4 +1,14 @@
 extension TokenSyntax {
+  public static let rust = TokenSyntax(
+    "rust",
+    [
+      lineComment, blockComment, doubleQuoted, binding("let"),
+      (.literal, #"\b(?:true|false)\b"#),
+      keywords(
+        "as async await break const continue crate dyn else enum extern fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait type unsafe use where while"
+      ),
+      number, call, (.identifier, #"\b\p{Lu}\w*"#),
+    ])
   public static let swift = TokenSyntax(
     "swift",
     [

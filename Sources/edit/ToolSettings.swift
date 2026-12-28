@@ -35,6 +35,7 @@ struct ToolSettings {
 }
 struct ToolContext: Equatable, Sendable {
   let root: URL
+  var detected: ToolRoot? = nil
   var environment: [String: String]
   var paths: [String: String] = [:]
   var choices: [String: [String]] = [:]
@@ -46,20 +47,30 @@ extension Workspace {
   var toolSettings: ToolSettings? {
     guard let lang = languageService.language else { return nil }
     return ToolSettings(
-      defaults: languageService.registry.preferences, workspace: root, language: lang, folder: root)
+      defaults: languageService.registry.preferences, workspace: root, language: lang,
+      folder: tools?.detected?.package ?? root)
   }
   func refreshTools() {
     guard let settings = toolSettings else {
       tools = nil
       return
     }
+    guard let file = document?.url, file.isInside(root) else {
+      tools = nil
+      return
+    }
+    let detected = ToolRoot.find(file, workspace: root, language: settings.language)
+    var local = settings
+    local.folder = detected.package
+    let choice = detected.ancestors.first { $0.path == local.path("root") }
     var context = ToolContext(
-      root: root, environment: Executable.environment(extra: settings.extra))
+      root: choice ?? detected.package, detected: detected,
+      environment: Executable.environment(extra: settings.extra))
     let names = languageService.servers.map(\.executable) + (formatters?.tools.map(\.id) ?? [])
     for name in names where !name.contains("/") {
       let choices = Executable.candidates(name, path: context.environment["PATH"] ?? "").map(\.path)
       context.choices[name] = choices
-      context.paths[name] = settings.path(name) ?? choices.first
+      context.paths[name] = local.path(name) ?? choices.first
     }
     tools = context
   }
@@ -76,7 +87,18 @@ struct ToolMenu: View {
   var body: some View {
     Menu("Project Tools") {
       let tools = model.tools
-      Text(tools?.root.path ?? model.root.path)
+      Menu("Project Root · " + (tools?.root.lastPathComponent ?? model.root.lastPathComponent)) {
+        Button("Automatic · " + (tools?.detected?.marker ?? "Workspace")) {
+          settings.pin("root", nil)
+          model.updateTools()
+        }
+        ForEach(tools?.detected?.ancestors ?? [], id: \.self) { folder in
+          Button(folder.path) {
+            settings.pin("root", folder.path)
+            model.updateTools()
+          }
+        }
+      }
       Menu("Language Server") {
         Button("Use Global Setting") {
           settings["server"] = nil

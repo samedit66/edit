@@ -6,6 +6,7 @@ import PluginAPI
 final class LanguageService {
   @MainActor private final class Session {
     let client = LSPClient()
+    var context: ToolContext?
     let provider: LanguageServerProvider
     var state = "Starting…"
     var projectTask: Task<Void, Never>?
@@ -345,6 +346,16 @@ final class LanguageService {
       let provider = registry.selected(
         doc.language, fallback: doc.fallback, override: editor.workspace?.toolSettings?["server"])
     else { return }
+    let tools = editor.workspace?.tools
+    if let old = sessions[doc.language],
+      old.provider != provider || old.context?.root != tools?.root
+        || old.context?.environment != tools?.environment
+        || old.context?.command(provider.executable) != tools?.command(provider.executable)
+    {
+      sessions.removeValue(forKey: doc.language)
+      editor.workspace?.search.serverChanged(doc.language)
+      retire([old])
+    }
     if let session = sessions[doc.language] {
       current = session
       if session.ready { sendOpen(session) }
@@ -353,7 +364,7 @@ final class LanguageService {
     let session = Session(provider)
     sessions[doc.language] = session
     current = session
-    let tools = editor.workspace?.tools
+    session.context = tools
     guard
       let file = LanguageServerRegistry.executable(
         tools?.command(provider.executable) ?? provider.executable)
@@ -367,7 +378,7 @@ final class LanguageService {
       guard let session, self?.sessions[doc.language] === session else { return }
       do {
         let version = try await client.start(
-          executable: file, arguments: provider.arguments, root: doc.root,
+          executable: file, arguments: provider.arguments, root: tools?.root ?? doc.root,
           environment: tools?.environment ?? Executable.environment(), permit: permit)
         let support = await client.support
         guard self?.sessions[doc.language] === session else { return }
@@ -512,7 +523,9 @@ final class LanguageService {
     updateHints()
     editor.highlights.update(editor)
     enqueue { [client = session.client, version, text = editor.string] in
-      await client.open(url: doc.url, language: doc.language, text: text, version: version)
+      await client.open(
+        url: doc.url, language: ToolRoot.documentID(doc.language, file: doc.url), text: text,
+        version: version)
     }
   }
 
