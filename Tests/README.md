@@ -106,3 +106,9 @@ Use CalVer in the root `VERSION` file. The format is `YYYY.M.PATCH` with no lead
 2. Run `just release 2026.12.0` with the exact version from a clean main branch. This requires an authenticated GitHub CLI. The script checks for existing tags and releases and pushes an annotated tag.
 3. The **Draft release** workflow checks the tagged source, validates the version and arm64 architecture, and attaches `edit.dmg` and `edit.dmg.sha256` to a draft. To retry a failed build, run the workflow manually for the existing tag after checking for a partial draft.
 4. Download both draft assets and run `scripts/check-package.sh /path/to/downloads` from the same checkout after `just check`. Test first launch and review the release notes before manually publishing. Keep the asset names stable for the README download link.
+
+## Finder
+
+The Finder workflow runs on disposable GitHub-hosted Macs. It compares Launch Services before the build and after registration of the signed app. Each bundled plugin extension gets an empty file for the lookup. The job summary lists the default handlers and whether the installed copy of edit appears among the available apps. Missing handlers and changes to existing defaults fail the job. A first default for a previously unassigned extension is reported separately.
+
+The baseline uses the runner image as supplied. The editors job registers VS Code and Zed. The explicit job also selects VS Code for plain text, Swift and JSON and verifies that selection before building. These checks cover Launch Services. Visual menu layout and file decoding require separate checks.
