@@ -56,7 +56,7 @@ extension Workspace {
     zoom.isHidden = true
     zoom.allowsKeyEquivalentWhenHidden = true
   }
-  @objc func larger() { resizeFont(by: 1) }
-  @objc func smaller() { resizeFont(by: -1) }
-  @objc func resetSize() { resetFont() }
+  @objc func larger() { showingImage ? imageControls.zoom(by: 1.25) : resizeFont(by: 1) }
+  @objc func smaller() { showingImage ? imageControls.zoom(by: 0.8) : resizeFont(by: -1) }
+  @objc func resetSize() { showingImage ? imageControls.actualSize() : resetFont() }
 }

@@ -1,4 +1,5 @@
 import AppKit
+import ImagePlugin
 import LanguageServer
 import PluginAPI
 import SwiftUI
@@ -7,7 +8,11 @@ import SwiftUI
 private enum DocumentSession {
   case text(Document)
   case viewer(URL, FileFormat, @MainActor (PluginContext) -> AnyView)
-  case raw(BytePage, source: Document? = nil)
+  enum ByteSource {
+    case text(Document)
+    case image
+  }
+  case raw(BytePage, source: ByteSource? = nil)
 
   init(url: URL, registry: ExtensionRegistry) throws {
     let format = registry.resolve(url)
@@ -131,12 +136,22 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     editor.highlighting.update(editor, syntax: language?.syntax, registry: registry, typing: false)
     focusEditor()
   }
+  let imageControls = ImageControls()
+  var showingImage: Bool {
+    unsupported == nil
+      && (viewer?.format.viewer is ImageViewer
+        || (showingPreview && language?.preview is SVGPreview))
+  }
+  var canReturnToImage: Bool {
+    if case .raw(_, .image) = session { return true }
+    return false
+  }
   var canReturnToText: Bool {
-    if case .raw(_, .some) = session { return true }
+    if case .raw(_, .text) = session { return true }
     return false
   }
   func returnToText() {
-    guard case .raw(_, let source?) = session else { return }
+    guard case .raw(_, .text(let source)) = session else { return }
     session = .text(source)
     bindServer()
     checkDisk()
@@ -395,7 +410,7 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     } else {
       guard finish() else { return }
       do {
-        if raw?.url == url {
+        if raw?.url == url && !canReturnToImage {
           search.clear()
           pendingFile = nil
           if canReturnToText { returnToText() }
@@ -485,17 +500,19 @@ final class Workspace: NSObject, ObservableObject, NSTextViewDelegate {
     focusEditor()
   }
   func viewBytes(at offset: UInt64 = 0) {
-    guard finish(), let url = unsupported ?? raw?.url ?? document?.url else { return }
+    guard finish(), let url = activeURL else { return }
     do {
       let page = try BytePage(url, offset: offset)
       if pendingFile != nil {
         acceptPreview(.raw(page))
+      } else if viewer?.format.viewer is ImageViewer {
+        session = .raw(page, source: .image)
       } else if case .raw(_, let source) = session {
         session = .raw(page, source: source)
       } else if let file = document {
         showingPreview = false
         editor.keepScroll()
-        session = .raw(page, source: file)
+        session = .raw(page, source: .text(file))
         languageService.close()
       }
     } catch { show(error) }
@@ -964,7 +981,9 @@ extension Workspace: NSMenuItemValidation, NSToolbarItemValidation {
     preview.target = self
   }
   func validateMenuItem(_ item: NSMenuItem) -> Bool {
-    !(NSApp.keyWindow?.delegate is SettingsWindow) && canPerform(item.action)
+    if item.action == #selector(larger) { item.title = showingImage ? "Zoom In" : "Larger Text" }
+    if item.action == #selector(smaller) { item.title = showingImage ? "Zoom Out" : "Smaller Text" }
+    return !(NSApp.keyWindow?.delegate is SettingsWindow) && canPerform(item.action)
   }
   private func canPerform(_ action: Selector?) -> Bool {
     switch action {

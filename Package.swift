@@ -17,6 +17,7 @@ let package = Package(
     .target(name: "JSONPlugin", dependencies: ["PluginAPI"]),
     .target(name: "TOMLPlugin", dependencies: ["PluginAPI"]),
     .target(name: "HTMLPlugin", dependencies: ["PluginAPI"]),
+    .target(name: "ImagePlugin", dependencies: ["PluginAPI"]),
     .target(
       name: "MarkdownPlugin",
       dependencies: [
@@ -27,7 +28,7 @@ let package = Package(
     .executableTarget(
       name: "edit",
       dependencies: [
-        "LanguageServer", "SyntaxPlugins", "JSONPlugin", "TOMLPlugin", "HTMLPlugin",
+        "LanguageServer", "SyntaxPlugins", "JSONPlugin", "TOMLPlugin", "HTMLPlugin", "ImagePlugin",
         "PluginAPI", "GitPlugin", "MarkdownPlugin", "PythonPlugin", "ElixirPlugin", "ShellPlugin",
       ],
       resources: [.copy("Edit.icns"), .copy("Fonts"), .copy("Icons"), .copy("Plugins")]),
@@ -35,7 +36,7 @@ let package = Package(
       name: "EditTests",
       dependencies: [
         "edit", "PluginAPI", "GitPlugin", "MarkdownPlugin", "PythonPlugin", "ElixirPlugin",
-        "ShellPlugin", "LanguageServer", "JSONPlugin", "TOMLPlugin", "HTMLPlugin",
+        "ShellPlugin", "LanguageServer", "JSONPlugin", "TOMLPlugin", "HTMLPlugin", "ImagePlugin",
       ]),
   ]
 )

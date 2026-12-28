@@ -143,7 +143,9 @@ enum FileMark: Equatable {
     case "wasm": return .seti("\u{E09D}", .purple)
     case "asm", "s": return .seti("\u{E004}", .red)
     case "csv", "tsv": return .seti("\u{E01E}", .green)
-    case "png", "jpg", "jpeg", "gif", "webp", "avif", "heic", "ico", "icns", "bmp", "tif", "tiff":
+    case "png", "apng", "jpg", "jpeg", "gif", "webp", "avif", "heic", "heif", "ico", "icns", "bmp",
+      "tif",
+      "tiff":
       return .seti("\u{E04C}", .purple)
     case "svg": return .seti("\u{E091}", .orange)
     case "ttf", "otf", "woff", "woff2": return .seti("\u{E033}", .red)

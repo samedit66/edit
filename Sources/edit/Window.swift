@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import ImagePlugin
 import PluginAPI
 import SwiftUI
 
@@ -209,6 +210,7 @@ struct EditWindow: View {
       }
       footer
     }
+    .environmentObject(model.imageControls)
     .frame(minWidth: 800, minHeight: 500)
     .background(theme.background.ignoresSafeArea())
     .foregroundStyle(theme.text)
@@ -504,22 +506,26 @@ struct EditWindow: View {
         .labelsHidden().pickerStyle(.segmented).fixedSize()
         .help(model.showingPreview ? "Show Source (⇧⌘V)" : "Show Preview (⇧⌘V)")
       }
-      HStack(spacing: 1) {
-        Button {
-          model.resizeFont(by: -1)
-        } label: {
-          Image(systemName: "minus")
-        }
-        .disabled(model.fontSize == Typography.range.lowerBound).help("Smaller Text (⌘−)")
-        FontSizeControl(model: model)
-        Button {
-          model.resizeFont(by: 1)
-        } label: {
-          Image(systemName: "plus")
-        }
-        .disabled(model.fontSize == Typography.range.upperBound).help("Larger Text (⌘+)")
-      }.fixedSize().monospacedDigit().padding(.horizontal, 3).frame(height: 26).panelGlass(
-        radius: 13)
+      if model.showingImage {
+        ImageTools(model.imageControls, raster: model.viewer != nil)
+      } else {
+        HStack(spacing: 1) {
+          Button {
+            model.resizeFont(by: -1)
+          } label: {
+            Image(systemName: "minus")
+          }
+          .disabled(model.fontSize == Typography.range.lowerBound).help("Smaller Text (⌘−)")
+          FontSizeControl(model: model)
+          Button {
+            model.resizeFont(by: 1)
+          } label: {
+            Image(systemName: "plus")
+          }
+          .disabled(model.fontSize == Typography.range.upperBound).help("Larger Text (⌘+)")
+        }.fixedSize().monospacedDigit().padding(.horizontal, 3).frame(height: 26).panelGlass(
+          radius: 13)
+      }
       Menu {
         Picker("Theme", selection: $theme) {
           ForEach(Theme.allCases, id: \.self) { value in
@@ -539,9 +545,15 @@ struct EditWindow: View {
         if model.canReturnToText {
           Button("Back to Text", action: model.returnToText).foregroundStyle(theme.accent)
         }
+        if model.canReturnToImage, let url = model.raw?.url {
+          Button("Back to Image") { model.open(url) }.foregroundStyle(theme.accent)
+        }
       } else if let viewer = model.viewer {
         Label("Read Only", systemImage: "lock")
         Text(viewer.format.manifest.name)
+        if model.showingImage {
+          Button("View Raw Bytes") { model.viewBytes() }.foregroundStyle(theme.accent)
+        }
       } else if model.warning != nil {
         Button("Saving paused · Review") { model.resolve() }.foregroundStyle(theme.warning).help(
           "Review Unsaved Changes")

@@ -2,6 +2,7 @@ import ElixirPlugin
 import Foundation
 import GitPlugin
 import HTMLPlugin
+import ImagePlugin
 import JSONPlugin
 import MarkdownPlugin
 import PluginAPI
@@ -44,7 +45,7 @@ extension ExtensionRegistry {
     return ExtensionRegistry(
       directories: [bundle.resourceURL!.appendingPathComponent("Plugins")],
       servers: ToolProfile.all.compactMap(\.server),
-      previews: [MarkdownPreview(), HTMLPreview()],
+      previews: [MarkdownPreview(), HTMLPreview(), SVGPreview()],
       syntaxes: [
         TokenSyntax.rust, TokenSyntax.swift, TokenSyntax.eiffel, XMLSyntax(), TokenSyntax.yaml,
         TokenSyntax.javascript, TokenSyntax.typescript, TokenSyntax.css, TokenSyntax.sql,
@@ -52,7 +53,7 @@ extension ExtensionRegistry {
         JSONSyntax(), TOMLSyntax(), HTMLSyntax(),
         GitMessageSyntax(), GitRebaseSyntax(), MarkdownSyntax(), PythonSyntax(), ElixirSyntax(),
         ShellSyntax(), ShellSessionSyntax(),
-      ])
+      ], viewers: [ImageViewer()])
   }()
 }
 

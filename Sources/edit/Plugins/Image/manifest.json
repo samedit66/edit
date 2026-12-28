@@ -1,0 +1,9 @@
+{
+  "apiVersion": 1,
+  "id": "image",
+  "name": "Image",
+  "files": {
+    "extensions": ["png", "apng", "jpg", "jpeg", "webp", "avif", "gif", "heic", "heif", "bmp", "tif", "tiff", "ico", "icns"]
+  },
+  "viewer": "image.viewer"
+}

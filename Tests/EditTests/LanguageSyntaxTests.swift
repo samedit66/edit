@@ -10,7 +10,7 @@ struct LanguageSyntaxTests {
 
   @Test func formatsAndCodeFences() throws {
     let formats = [
-      "swift": "swift", "eiffel": "e", "xml": "xml ecf plist svg", "yaml": "yaml yml",
+      "swift": "swift", "eiffel": "e", "xml": "xml ecf plist", "yaml": "yaml yml",
       "javascript": "js mjs cjs jsx", "typescript": "ts mts cts tsx", "css": "css scss sass less",
       "sql": "sql", "diff": "diff patch",
     ]
@@ -25,6 +25,11 @@ struct LanguageSyntaxTests {
         #expect(registry.embeddedSyntax[String(ext)]?.id == format.syntax?.id)
       }
     }
+    let svg = try #require(registry.resolve(URL(fileURLWithPath: "/sample.SVG")))
+    #expect(svg.manifest.id == "svg")
+    #expect(svg.editable)
+    #expect(svg.syntax?.id == "xml.syntax")
+    #expect(registry.embeddedSyntax["svg"]?.id == "xml.syntax")
     let source = "🌊\r\n```e\r\nrequire ok\r\n```\r\n```patch\r\n+new\r\n```"
     let spans = registry.highlights(for: source, using: MarkdownSyntax())
     for (word, kind) in [("require", SyntaxSpan.Kind.keyword), ("+new", .addition)] {

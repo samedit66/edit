@@ -2,7 +2,7 @@
   "apiVersion": 1,
   "id": "xml",
   "name": "XML",
-  "files": { "extensions": ["xml", "ecf", "plist", "svg"] },
+  "files": { "extensions": ["xml", "ecf", "plist"] },
   "editor": "core.text",
   "syntax": "xml.syntax"
 }

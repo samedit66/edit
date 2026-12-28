@@ -135,7 +135,7 @@ extension ProjectTests {
     _ = NSApplication.shared
     let model = Workspace(root: root)
     #expect(model.registry.diagnostics.isEmpty)
-    #expect(model.registry.creatable.count == 18)
+    #expect(model.registry.creatable.count == 19)
     let url = root.appendingPathComponent("README.MD")
     try Data("# Hello\nBody".utf8).write(to: url)
     try model.start(Target(url.path + ":2:1"))

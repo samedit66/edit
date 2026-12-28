@@ -28,12 +28,12 @@
 | `files.extensions` | Непустой список уникальных суффиксов без точки по шаблону `[a-z0-9][a-z0-9_+-]*`. Первое расширение используется при выборе формата в диалоге создания |
 | `files.names` | Вместо `files.extensions` можно задать непустой список уникальных имён без расширения по шаблону `\.?[a-zA-Z0-9_][a-zA-Z0-9_-]*`. Регистр важен. Такие форматы не добавляются в меню ⌘N. Пример — [Git](../Sources/edit/Plugins/Git/manifest.json) |
 | `editor` | Идентификатор редактора. Встроенный `core.text` работает с UTF-8 без нулевых байтов |
-| `preview` | Необязательный обработчик предпросмотра для редактора. Доступны `markdown.preview` и `html.preview` |
+| `preview` | Необязательный обработчик предпросмотра для редактора. Доступны `markdown.preview`, `html.preview` и `svg.preview` |
 | `syntax` | Необязательная подсветка исходника. Доступны `markdown.syntax`, `python.syntax`, `elixir.syntax`, `json.syntax`, `toml.syntax`, `html.syntax`, `swift.syntax`, `eiffel.syntax`, `xml.syntax`, `yaml.syntax`, `javascript.syntax`, `typescript.syntax`, `css.syntax`, `sql.syntax`, `diff.syntax`, `shell.syntax`, `git.message` и `git.rebase` |
 | `embeddedSyntax` | Необязательный словарь дополнительных меток блоков и идентификаторов обработчиков. Требует поле `syntax` |
 | `languageServer` | Необязательный объект для editor. Поле `languageId` задаёт идентификатор LSP, поле `default` может ссылаться на встроенный сервер для этого языка |
 | `session` | Необязательная панель действий при запуске с файлом. Требует `editor` |
-| `viewer` | Отдельный обработчик файла только для чтения. Исключает editor, preview и syntax |
+| `viewer` | Отдельный обработчик файла только для чтения. Исключает editor, preview и syntax. Пример — [`image.viewer`](../Sources/edit/Plugins/Image/manifest.json) |
 
 Обязательны `apiVersion`, `id`, `name`, ровно одно из полей `files.extensions` и `files.names` и ровно одно из полей `editor` и `viewer`. Неизвестные поля и значения null запрещены. При открытии регистр расширения файла игнорируется.
 
