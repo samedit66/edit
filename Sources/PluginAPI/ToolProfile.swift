@@ -32,6 +32,10 @@ package struct ToolContext: Equatable, Sendable {
     self.environment = environment
   }
   package var pins: [String: String] = [:]
+  package var files = Set<String>()
+  package var values: [String: [String]] = [:]
+  package var settings: [String: String] = [:]
+  package var unavailable = Set<String>()
   package var options: Data?
   package var configuration: [String: String] = [:]
   package var preferredFormatter: String?

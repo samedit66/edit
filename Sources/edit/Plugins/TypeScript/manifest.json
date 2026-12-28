@@ -4,5 +4,6 @@
   "name": "TypeScript",
   "files": { "extensions": ["ts", "mts", "cts", "tsx"] },
   "editor": "core.text",
+  "languageServer": { "languageId": "typescript", "default": "typescript.tsls" },
   "syntax": "typescript.syntax"
 }

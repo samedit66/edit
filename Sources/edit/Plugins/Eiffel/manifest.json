@@ -4,5 +4,6 @@
   "name": "Eiffel",
   "files": { "extensions": ["e"] },
   "editor": "core.text",
+  "languageServer": { "languageId": "eiffel", "default": "eiffel.gelsp" },
   "syntax": "eiffel.syntax"
 }

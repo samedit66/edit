@@ -4,5 +4,6 @@
   "name": "Rust",
   "files": { "extensions": ["rs"] },
   "editor": "core.text",
+  "languageServer": { "languageId": "rust", "default": "rust.analyzer" },
   "syntax": "rust.syntax"
 }

@@ -4,5 +4,6 @@
   "name": "Swift",
   "files": { "extensions": ["swift"] },
   "editor": "core.text",
+  "languageServer": { "languageId": "swift", "default": "swift.sourcekit" },
   "syntax": "swift.syntax"
 }

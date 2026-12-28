@@ -74,3 +74,49 @@ extension ProjectTests {
     #expect(!model.languageService.needsShutdown)
   }
 }
+extension ProjectTests {
+  @Test @MainActor func builtinsByLanguage() throws {
+    defer { cleanup() }
+    let model = Workspace(root: root)
+    for (ext, name) in [
+      "py": "ty", "ex": "expert", "js": "typescript-language-server",
+      "tsx": "typescript-language-server", "swift": "sourcekit-lsp", "rs": "rust-analyzer",
+      "e": "gelsp",
+    ] {
+      model.open(try fixture("sample." + ext))
+      #expect(model.languageService.servers.first?.executable == name)
+      #expect(model.tools?.choices[name] != nil)
+      #expect(!model.languageService.needsShutdown)
+    }
+  }
+  @Test @MainActor func nodeAndRustTools() throws {
+    defer { cleanup() }
+    let model = Workspace(root: root)
+    _ = try fixture("package.json", "{}")
+    let bin = try fakeTool("node_modules/.bin/prettier")
+    let sdk = try fixture("node_modules/typescript/lib/tsserver.js")
+    model.open(try fixture("index.ts"))
+    #expect(model.tools?.paths["prettier"] == bin.path)
+    #expect(model.tools?.paths["TypeScript SDK"] == sdk.path)
+    _ = try fixture("Cargo.toml", "[package]\nedition = \"2021\"")
+    model.open(try fixture("main.rs"))
+    #expect(model.tools?.arguments["rustfmt"]?.last == "2021")
+  }
+  @Test @MainActor func eiffelConfiguration() throws {
+    defer { cleanup() }
+    let defaults = UserDefaults(suiteName: root.lastPathComponent)!
+    defer { defaults.removePersistentDomain(forName: root.lastPathComponent) }
+    let model = Workspace(root: root, preferences: defaults)
+    let a = try fixture("a.ecf", "<system><target name=\"test\"/><target name=\"app\"/></system>")
+    let b = try fixture("b.ecf", "<!DOCTYPE system><system/>")
+    model.open(try fixture("main.e"))
+    #expect(model.tools?.blocked != nil)
+    model.toolSettings?.pin("ECF", a.path)
+    model.toolSettings?["Target"] = "test"
+    model.updateTools()
+    #expect(model.tools?.configuration["gobo-eiffel.workspaceEcfTarget"] == "test")
+    model.toolSettings?.pin("ECF", b.path)
+    model.updateTools()
+    #expect(model.tools?.blocked != nil)
+  }
+}

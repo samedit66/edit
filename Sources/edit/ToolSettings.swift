@@ -59,10 +59,13 @@ extension Workspace {
       environment: Executable.environment(extra: settings.extra))
     let profile = ToolProfile.builtin(settings.language)
     let keys = Set(local.stored(root).keys).union(local.stored(local.folder).keys)
-    for key in keys { context.pins[key] = local.path(key) }
+    for key in keys {
+      context.pins[key] = local.path(key)
+      context.settings[key] = local[key]
+    }
     profile.configure(&context)
     let names = languageService.servers.map(\.executable) + profile.formatters.map(\.executable)
-    for name in names where !name.contains("/") {
+    for name in names where !name.contains("/") && context.choices[name] == nil {
       context.discover(name, pin: local.path(name))
     }
     tools = context
@@ -108,6 +111,21 @@ struct ToolMenu: View {
           model.updateTools()
         }
       }
+      if let reason = tools?.blocked { Text(reason) }
+      ForEach((tools?.values.keys.sorted() ?? []), id: \.self) { key in
+        Menu(key + " · " + (settings[key] ?? "Default")) {
+          Button("Default") {
+            settings[key] = nil
+            model.updateTools()
+          }
+          ForEach(tools?.values[key] ?? [], id: \.self) { value in
+            Button(value) {
+              settings[key] = value
+              model.updateTools()
+            }
+          }
+        }
+      }
       ForEach((tools?.choices.keys.map { $0 } ?? []).sorted(), id: \.self) { name in
         Menu(name + " · " + (tools?.paths[name] ?? "Missing")) {
           Button("Automatic") {
@@ -139,7 +157,8 @@ struct ToolMenu: View {
           Button("Choose…") {
             let panel = NSOpenPanel()
             if panel.runModal() == .OK, let url = panel.url,
-              LanguageServerRegistry.executable(url.path) != nil
+              tools?.files.contains(name) == true
+                || LanguageServerRegistry.executable(url.path) != nil
             {
               settings.pin(name, url.path)
               model.updateTools()

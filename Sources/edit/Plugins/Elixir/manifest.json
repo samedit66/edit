@@ -4,5 +4,6 @@
   "name": "Elixir",
   "files": { "extensions": ["ex", "exs"] },
   "editor": "core.text",
+  "languageServer": { "languageId": "elixir", "default": "elixir.expert" },
   "syntax": "elixir.syntax"
 }

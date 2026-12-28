@@ -83,6 +83,10 @@ struct FormatterRegistry {
   var tools: [CLIFormatter] {
     ToolProfile.builtin(language).formatters.map { tool in
       var result = tool
+      if context?.unavailable.contains(tool.id) == true {
+        result.executable = ""
+        return result
+      }
       result.arguments = context?.arguments[tool.id] ?? tool.arguments
       result.executable = context?.command(tool.executable) ?? tool.executable
       return result

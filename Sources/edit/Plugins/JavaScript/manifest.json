@@ -4,5 +4,6 @@
   "name": "JavaScript",
   "files": { "extensions": ["js", "mjs", "cjs", "jsx"] },
   "editor": "core.text",
+  "languageServer": { "languageId": "javascript", "default": "javascript.tsls" },
   "syntax": "javascript.syntax"
 }
